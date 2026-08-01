@@ -26,6 +26,29 @@ test('categories table has the expected columns', () => {
   db.close();
 });
 
+test('products table has the expected columns', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const columns = db.pragma('table_info(products)').map((column) => column.name);
+  assert.deepEqual(columns, [
+    'id',
+    'name',
+    'name_gu',
+    'name_hi',
+    'category_id',
+    'sell_by',
+    'vat_code',
+    'cost_cents',
+    'price_cents',
+    'pack_size',
+    'parent_product_id',
+    'units_per_parent',
+    'tile_order',
+    'active',
+  ]);
+  db.close();
+});
+
 test('users table has the expected columns', () => {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
