@@ -10,6 +10,14 @@ test('parseWeight("1.4") returns 1400 grams', () => {
   assert.equal(parseWeight('1.4'), 1400);
 });
 
+test('parseWeight("0.05") returns 50 grams', () => {
+  assert.equal(parseWeight('0.05'), 50);
+});
+
+test('parseWeight("abc") throws', () => {
+  assert.throws(() => parseWeight('abc'));
+});
+
 test('weightLineTotal(3500, 0) returns 0', () => {
   assert.equal(weightLineTotal(3500, 0), 0);
 });
