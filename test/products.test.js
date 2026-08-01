@@ -11,6 +11,7 @@ import {
   updateProduct,
   deactivateProduct,
   listTiles,
+  linkChildProduct,
 } from '../src/lib/products.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -150,6 +151,35 @@ test('listTiles returns active tiled products in order', () => {
   const names = listTiles(db).map((product) => product.name);
 
   assert.deepEqual(names, ['Single cigarette', 'Loose sweets']);
+
+  db.close();
+});
+
+function pack(db, name = 'PS 20s', cost_cents = 4300) {
+  return createProduct(db, {
+    name,
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 5500,
+    cost_cents,
+  });
+}
+
+function single(db, name = 'PS single') {
+  return createProduct(db, { name, sell_by: 'EACH', vat_code: 'STD', price_cents: 350 });
+}
+
+test('linkChildProduct sets the parent and the conversion factor', () => {
+  const db = freshDatabase();
+  const parentId = pack(db);
+  const childId = single(db);
+
+  linkChildProduct(db, childId, parentId, 20);
+
+  const row = db
+    .prepare('SELECT parent_product_id, units_per_parent FROM products WHERE id = ?')
+    .get(childId);
+  assert.deepEqual(row, { parent_product_id: parentId, units_per_parent: 20 });
 
   db.close();
 });

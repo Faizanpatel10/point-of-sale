@@ -63,6 +63,12 @@ export function deactivateProduct(db, id) {
   return db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id).changes;
 }
 
+export function linkChildProduct(db, childId, parentId, unitsPerParent) {
+  return db
+    .prepare('UPDATE products SET parent_product_id = ?, units_per_parent = ? WHERE id = ?')
+    .run(parentId, unitsPerParent, childId).changes;
+}
+
 export function listTiles(db) {
   return db
     .prepare(
