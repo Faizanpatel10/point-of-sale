@@ -38,11 +38,13 @@ export function addBarcode(db, productId, barcode) {
 }
 
 export function findByBarcode(db, barcode) {
-  return db
+  const product = db
     .prepare(
       `SELECT products.* FROM products
          JOIN product_barcodes ON product_barcodes.product_id = products.id
         WHERE product_barcodes.barcode = ?`
     )
     .get(barcode);
+
+  return product ?? null;
 }

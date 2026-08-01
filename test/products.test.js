@@ -48,6 +48,14 @@ test('findByBarcode returns the product', () => {
   db.close();
 });
 
+test('findByBarcode returns null for an unknown barcode', () => {
+  const db = freshDatabase();
+
+  assert.equal(findByBarcode(db, '0000000000000'), null);
+
+  db.close();
+});
+
 test('createProduct rejects a weighed product broken from a pack', () => {
   const db = freshDatabase();
   const pack = createProduct(db, {
