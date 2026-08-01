@@ -1,0 +1,14 @@
+CREATE TABLE settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  pin_hash TEXT NOT NULL,
+  pin_salt TEXT NOT NULL,
+  role TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT 'en',
+  active INTEGER NOT NULL DEFAULT 1
+);
