@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { weightLineTotal } from '../src/lib/weight.js';
+import { weightLineTotal, parseWeight } from '../src/lib/weight.js';
 
 test('weightLineTotal(3500, 1400) returns 4900', () => {
   assert.equal(weightLineTotal(3500, 1400), 4900);
+});
+
+test('parseWeight("1.4") returns 1400 grams', () => {
+  assert.equal(parseWeight('1.4'), 1400);
 });
 
 test('weightLineTotal(3500, 0) returns 0', () => {
