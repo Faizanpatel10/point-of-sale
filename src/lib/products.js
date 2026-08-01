@@ -1,0 +1,26 @@
+const DEFAULTS = {
+  name_gu: null,
+  name_hi: null,
+  category_id: null,
+  cost_cents: 0,
+  pack_size: 1,
+  parent_product_id: null,
+  units_per_parent: null,
+  tile_order: null,
+  active: 1,
+};
+
+export function createProduct(db, fields) {
+  const result = db
+    .prepare(
+      `INSERT INTO products
+         (name, name_gu, name_hi, category_id, sell_by, vat_code, cost_cents,
+          price_cents, pack_size, parent_product_id, units_per_parent, tile_order, active)
+       VALUES
+         (@name, @name_gu, @name_hi, @category_id, @sell_by, @vat_code, @cost_cents,
+          @price_cents, @pack_size, @parent_product_id, @units_per_parent, @tile_order, @active)`
+    )
+    .run({ ...DEFAULTS, ...fields });
+
+  return Number(result.lastInsertRowid);
+}
