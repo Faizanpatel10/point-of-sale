@@ -41,3 +41,7 @@ test('parseRands("49.999") throws', () => {
 test('addPercentage(10000, 3) returns 10300', () => {
   assert.equal(addPercentage(10000, 3), 10300);
 });
+
+test('addPercentage(4990, 3) returns 5140', () => {
+  assert.equal(addPercentage(4990, 3), 5140);
+});
