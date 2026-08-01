@@ -193,6 +193,32 @@ test('a product cannot be its own parent', () => {
   db.close();
 });
 
+test('pack breaking is one level deep only', () => {
+  const db = freshDatabase();
+  const caseOf10Packs = pack(db, 'PS case of 10', 43000);
+  const singlePack = single(db, 'PS 20s');
+  const cigarette = single(db, 'PS single');
+
+  linkChildProduct(db, singlePack, caseOf10Packs, 10);
+
+  assert.throws(() => linkChildProduct(db, cigarette, singlePack, 20));
+
+  db.close();
+});
+
+test('pack breaking is one level deep whichever order the links are made', () => {
+  const db = freshDatabase();
+  const caseOf10Packs = pack(db, 'PS case of 10', 43000);
+  const singlePack = single(db, 'PS 20s');
+  const cigarette = single(db, 'PS single');
+
+  linkChildProduct(db, cigarette, singlePack, 20);
+
+  assert.throws(() => linkChildProduct(db, singlePack, caseOf10Packs, 10));
+
+  db.close();
+});
+
 test('createProduct rejects a weighed product broken from a pack', () => {
   const db = freshDatabase();
   const pack = createProduct(db, {

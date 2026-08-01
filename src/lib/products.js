@@ -68,6 +68,20 @@ export function linkChildProduct(db, childId, parentId, unitsPerParent) {
     throw new Error('A product cannot be broken out of itself');
   }
 
+  // One level only, enforced from both ends: the parent may not itself be a
+  // broken unit, and a product that already has children may not become one.
+  const parent = db.prepare('SELECT parent_product_id FROM products WHERE id = ?').get(parentId);
+  if (parent?.parent_product_id != null) {
+    throw new Error('Pack breaking is one level deep: that pack is already a broken unit');
+  }
+
+  const children = db
+    .prepare('SELECT COUNT(*) AS n FROM products WHERE parent_product_id = ?')
+    .get(childId).n;
+  if (children > 0) {
+    throw new Error('Pack breaking is one level deep: that product is already broken into units');
+  }
+
   return db
     .prepare('UPDATE products SET parent_product_id = ?, units_per_parent = ? WHERE id = ?')
     .run(parentId, unitsPerParent, childId).changes;
