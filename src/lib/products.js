@@ -11,6 +11,10 @@ const DEFAULTS = {
 };
 
 export function createProduct(db, fields) {
+  if (fields.sell_by === 'WEIGHT' && fields.parent_product_id != null) {
+    throw new Error('A weighed product cannot be broken out of a pack');
+  }
+
   const result = db
     .prepare(
       `INSERT INTO products

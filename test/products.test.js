@@ -29,6 +29,29 @@ test('createProduct returns the new id', () => {
   db.close();
 });
 
+test('createProduct rejects a weighed product broken from a pack', () => {
+  const db = freshDatabase();
+  const pack = createProduct(db, {
+    name: 'Tomatoes 5kg box',
+    sell_by: 'EACH',
+    vat_code: 'ZER',
+    price_cents: 8000,
+  });
+
+  assert.throws(() =>
+    createProduct(db, {
+      name: 'Loose tomatoes',
+      sell_by: 'WEIGHT',
+      vat_code: 'ZER',
+      price_cents: 2500,
+      parent_product_id: pack,
+      units_per_parent: 5,
+    })
+  );
+
+  db.close();
+});
+
 test('createProduct rejects a missing price', () => {
   const db = freshDatabase();
 
