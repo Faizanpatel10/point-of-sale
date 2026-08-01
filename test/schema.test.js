@@ -108,7 +108,7 @@ test('a product can reference another product as its parent', () => {
     .prepare('SELECT parent_product_id, units_per_parent FROM products WHERE id = ?')
     .get(child.lastInsertRowid);
   assert.deepEqual(row, {
-    parent_product_id: Number(parent.lastInsertRowid),
+    parent_product_id: parent.lastInsertRowid,
     units_per_parent: 20,
   });
   db.close();
