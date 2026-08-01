@@ -14,9 +14,9 @@
 
 ## Task 0 — Prerequisites
 
-- [ ] Run `node --version`. Must be v20 or higher. If missing, install Node LTS from nodejs.org, then reopen the terminal.
-- [ ] Run `git --version`. If missing, install Git for Windows from git-scm.com, then reopen the terminal.
-- [ ] Run `claude --version`. Confirm it responds.
+- [x] Run `node --version`. Must be v20 or higher. If missing, install Node LTS from nodejs.org, then reopen the terminal.
+- [x] Run `git --version`. If missing, install Git for Windows from git-scm.com, then reopen the terminal.
+- [x] Run `claude --version`. Confirm it responds.
 
 **Verify:** All three commands print a version number.
 
@@ -26,12 +26,12 @@
 
 ## Task 1 — Initialise the project
 
-- [ ] Run `git init`
-- [ ] Create `.gitignore` containing: `node_modules/`, `.env`, `*.db`, `*.db-wal`, `*.db-shm`, `data/`
-- [ ] Run `npm init -y`
-- [ ] In `package.json`, set `"type": "module"` and add scripts: `"test": "node --test"`, `"dev": "node src/server.js"`
-- [ ] Run `npm install express better-sqlite3 ejs dotenv`
-- [ ] Run `git add -A && git commit -m "Initialise project"`
+- [x] Run `git init`
+- [x] Create `.gitignore` containing: `node_modules/`, `.env`, `*.db`, `*.db-wal`, `*.db-shm`, `data/`
+- [x] Run `npm init -y`
+- [x] In `package.json`, set `"type": "module"` and add scripts: `"test": "node --test"`, `"dev": "node src/server.js"`
+- [x] Run `npm install express better-sqlite3 ejs dotenv`
+- [x] Run `git add -A && git commit -m "Initialise project"`
 
 **Verify:** `npm test` runs and reports 0 tests without error. `git log` shows one commit.
 
@@ -43,28 +43,28 @@ This is the most important module in the codebase. Every rand the shop handles p
 
 All values are **integer cents**. No floats anywhere in this file.
 
-- [ ] Create `test/money.test.js`
-- [ ] Write a failing test: `parseRands("49.90")` returns `4990`
-- [ ] Run `npm test`. **Watch it fail.** Confirm it fails because the function doesn't exist, not because of a typo.
-- [ ] Create `src/lib/money.js` and write the minimal `parseRands` to pass
-- [ ] Run `npm test`. Confirm it passes.
-- [ ] Run `git commit -m "Add parseRands"`
+- [x] Create `test/money.test.js`
+- [x] Write a failing test: `parseRands("49.90")` returns `4990`
+- [x] Run `npm test`. **Watch it fail.** Confirm it fails because the function doesn't exist, not because of a typo.
+- [x] Create `src/lib/money.js` and write the minimal `parseRands` to pass
+- [x] Run `npm test`. Confirm it passes.
+- [x] Run `git commit -m "Add parseRands"`
 
 Now repeat that exact five-step cycle — failing test, watch it fail, minimal code, watch it pass, commit — for each of these:
 
-- [ ] `formatRands(4990)` returns `"R49.90"`
-- [ ] `formatRands(0)` returns `"R0.00"`
-- [ ] `formatRands(5)` returns `"R0.05"` (not `"R0.5"`)
-- [ ] `parseRands("49.9")` returns `4990` (single decimal place)
-- [ ] `parseRands("49")` returns `4900` (no decimal point)
-- [ ] `parseRands("R49.90")` returns `4990` (tolerates the currency symbol)
-- [ ] `parseRands("abc")` throws
-- [ ] `parseRands("49.999")` throws (more precision than a cent)
-- [ ] `addPercentage(10000, 3)` returns `10300` (the 3% card surcharge)
-- [ ] `addPercentage(4990, 3)` returns `5140` — verify the rounding rule by hand first: 4990 × 1.03 = 5139.7, rounds half-up to 5140
-- [ ] `addPercentage(1, 3)` returns `1` (rounding a single cent must not lose or invent money)
-- [ ] `sumCents([1990, 2500, 5])` returns `4495`
-- [ ] `sumCents([])` returns `0`
+- [x] `formatRands(4990)` returns `"R49.90"`
+- [x] `formatRands(0)` returns `"R0.00"`
+- [x] `formatRands(5)` returns `"R0.05"` (not `"R0.5"`)
+- [x] `parseRands("49.9")` returns `4990` (single decimal place)
+- [x] `parseRands("49")` returns `4900` (no decimal point)
+- [x] `parseRands("R49.90")` returns `4990` (tolerates the currency symbol)
+- [x] `parseRands("abc")` throws
+- [x] `parseRands("49.999")` throws (more precision than a cent)
+- [x] `addPercentage(10000, 3)` returns `10300` (the 3% card surcharge)
+- [x] `addPercentage(4990, 3)` returns `5140` — verify the rounding rule by hand first: 4990 × 1.03 = 5139.7, rounds half-up to 5140
+- [x] `addPercentage(1, 3)` returns `1` (rounding a single cent must not lose or invent money)
+- [x] `sumCents([1990, 2500, 5])` returns `4495`
+- [x] `sumCents([])` returns `0`
 
 **Verify:** `npm test` shows all money tests passing, zero failures.
 
@@ -74,14 +74,14 @@ Now repeat that exact five-step cycle — failing test, watch it fail, minimal c
 
 ## Task 3 — Database connection
 
-- [ ] Create `test/db.test.js`
-- [ ] Write a failing test: opening the database and querying `PRAGMA journal_mode` returns `"wal"`
-- [ ] Run `npm test`. Watch it fail.
-- [ ] Create `src/lib/db.js` that opens a SQLite file and sets `journal_mode = WAL` and `synchronous = FULL`
-- [ ] Run `npm test`. Confirm it passes.
-- [ ] Write a second failing test: `PRAGMA foreign_keys` returns `1`
-- [ ] Watch it fail, enable foreign keys, watch it pass
-- [ ] Commit
+- [x] Create `test/db.test.js`
+- [x] Write a failing test: opening the database and querying `PRAGMA journal_mode` returns `"wal"`
+- [x] Run `npm test`. Watch it fail.
+- [x] Create `src/lib/db.js` that opens a SQLite file and sets `journal_mode = WAL` and `synchronous = FULL`
+- [x] Run `npm test`. Confirm it passes.
+- [x] Write a second failing test: `PRAGMA foreign_keys` returns `1`
+- [x] Watch it fail, enable foreign keys, watch it pass
+- [x] Commit
 
 **Verify:** `npm test` passes. The test database file appears and is gitignored.
 
@@ -91,12 +91,12 @@ Now repeat that exact five-step cycle — failing test, watch it fail, minimal c
 
 ## Task 4 — Migration runner
 
-- [ ] Write a failing test: running migrations against an empty database creates a `schema_migrations` table
-- [ ] Watch it fail
-- [ ] Create `src/lib/migrate.js` — reads `.sql` files from `migrations/` in filename order, applies any not yet recorded, records each one
-- [ ] Watch it pass, commit
-- [ ] Write a failing test: running migrations twice applies each file only once
-- [ ] Watch it fail, fix, watch it pass, commit
+- [x] Write a failing test: running migrations against an empty database creates a `schema_migrations` table
+- [x] Watch it fail
+- [x] Create `src/lib/migrate.js` — reads `.sql` files from `migrations/` in filename order, applies any not yet recorded, records each one
+- [x] Watch it pass, commit
+- [x] Write a failing test: running migrations twice applies each file only once
+- [x] Watch it fail, fix, watch it pass, commit
 
 **Verify:** `npm test` passes. Running the migration function twice in a row produces no error and no duplicate work.
 
@@ -106,11 +106,11 @@ Keep this file small. It reads a directory, compares against a table, runs SQL i
 
 ## Task 5 — First migration
 
-- [ ] Create `migrations/001_initial.sql` with two tables only:
+- [x] Create `migrations/001_initial.sql` with two tables only:
   - `settings` — `key TEXT PRIMARY KEY`, `value TEXT NOT NULL`
   - `users` — `id INTEGER PRIMARY KEY`, `name TEXT NOT NULL`, `pin_hash TEXT NOT NULL`, `pin_salt TEXT NOT NULL`, `role TEXT NOT NULL`, `language TEXT NOT NULL DEFAULT 'en'`, `active INTEGER NOT NULL DEFAULT 1`
-- [ ] Write a failing test: after migrating, both tables exist and `users` has the expected columns
-- [ ] Watch it fail, run the migration, watch it pass, commit
+- [x] Write a failing test: after migrating, both tables exist and `users` has the expected columns
+- [x] Watch it fail, run the migration, watch it pass, commit
 
 **Verify:** `npm test` passes.
 
@@ -122,12 +122,12 @@ Keep this file small. It reads a directory, compares against a table, runs SQL i
 
 Use `node:crypto` `scrypt`. No bcrypt, no argon2 — the standard library covers this and every dependency is a thing that can break.
 
-- [ ] Write a failing test: `verifyPin` returns true for a correct PIN against its own hash
-- [ ] Watch it fail, implement `hashPin` and `verifyPin` in `src/lib/pin.js`, watch it pass, commit
-- [ ] Write a failing test: `verifyPin` returns false for a wrong PIN
-- [ ] Watch it fail, watch it pass, commit
-- [ ] Write a failing test: hashing the same PIN twice produces two different hashes (salts must differ)
-- [ ] Watch it fail, watch it pass, commit
+- [x] Write a failing test: `verifyPin` returns true for a correct PIN against its own hash
+- [x] Watch it fail, implement `hashPin` and `verifyPin` in `src/lib/pin.js`, watch it pass, commit
+- [x] Write a failing test: `verifyPin` returns false for a wrong PIN
+- [x] Watch it fail, watch it pass, commit
+- [x] Write a failing test: hashing the same PIN twice produces two different hashes (salts must differ)
+- [x] Watch it fail, watch it pass, commit
 
 **Verify:** `npm test` passes. Search the codebase for the string `pin` and confirm no plaintext PIN is ever logged or stored.
 
@@ -135,11 +135,11 @@ Use `node:crypto` `scrypt`. No bcrypt, no argon2 — the standard library covers
 
 ## Task 7 — Server boots
 
-- [ ] Write a failing test: `GET /health` returns status 200 and a JSON body containing `{ ok: true }`
-- [ ] Watch it fail
-- [ ] Create `src/server.js` — Express app, EJS view engine, one `/health` route, runs migrations on startup, listens on a port from `.env`
-- [ ] Create `.env.example` with `PORT=3000` and `DB_PATH=./data/pos.db`. Commit the example, never the real `.env`.
-- [ ] Watch it pass, commit
+- [x] Write a failing test: `GET /health` returns status 200 and a JSON body containing `{ ok: true }`
+- [x] Watch it fail
+- [x] Create `src/server.js` — Express app, EJS view engine, one `/health` route, runs migrations on startup, listens on a port from `.env`
+- [x] Create `.env.example` with `PORT=3000` and `DB_PATH=./data/pos.db`. Commit the example, never the real `.env`.
+- [x] Watch it pass, commit
 
 **Verify:**
 - `npm test` — all tests pass, zero failures
@@ -152,12 +152,12 @@ Use `node:crypto` `scrypt`. No bcrypt, no argon2 — the standard library covers
 
 Confirm every line below by running the command, not by memory:
 
-- [ ] `npm test` — all pass, zero failures
-- [ ] `npm run dev` — server starts clean, no warnings
-- [ ] `git status` — working tree clean
-- [ ] `git log --oneline` — a commit per task, messages explain *why*
-- [ ] Search the whole codebase for `parseFloat`, `Number(`, and `.toFixed(` — the only permitted hits are inside `src/lib/money.js`
-- [ ] Disconnect the internet, run `npm test` and `npm run dev` again — both must work
+- [x] `npm test` — all pass, zero failures
+- [x] `npm run dev` — server starts clean, no warnings
+- [x] `git status` — working tree clean
+- [x] `git log --oneline` — a commit per task, messages explain *why*
+- [x] Search the whole codebase for `parseFloat`, `Number(`, and `.toFixed(` — the only permitted hits are inside `src/lib/money.js`
+- [x] Disconnect the internet, run `npm test` and `npm run dev` again — both must work
 
 **Only when all six pass is Phase 0 complete.**
 
