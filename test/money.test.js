@@ -53,3 +53,7 @@ test('addPercentage(1, 3) returns 1', () => {
 test('sumCents([1990, 2500, 5]) returns 4495', () => {
   assert.equal(sumCents([1990, 2500, 5]), 4495);
 });
+
+test('sumCents([]) returns 0', () => {
+  assert.equal(sumCents([]), 0);
+});
