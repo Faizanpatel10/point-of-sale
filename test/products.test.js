@@ -184,6 +184,15 @@ test('linkChildProduct sets the parent and the conversion factor', () => {
   db.close();
 });
 
+test('a product cannot be its own parent', () => {
+  const db = freshDatabase();
+  const id = pack(db);
+
+  assert.throws(() => linkChildProduct(db, id, id, 20));
+
+  db.close();
+});
+
 test('createProduct rejects a weighed product broken from a pack', () => {
   const db = freshDatabase();
   const pack = createProduct(db, {

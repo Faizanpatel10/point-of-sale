@@ -64,6 +64,10 @@ export function deactivateProduct(db, id) {
 }
 
 export function linkChildProduct(db, childId, parentId, unitsPerParent) {
+  if (childId === parentId) {
+    throw new Error('A product cannot be broken out of itself');
+  }
+
   return db
     .prepare('UPDATE products SET parent_product_id = ?, units_per_parent = ? WHERE id = ?')
     .run(parentId, unitsPerParent, childId).changes;
