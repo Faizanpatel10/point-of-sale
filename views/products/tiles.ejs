@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('tiles.title') %></title>
+  </head>
+  <body>
+    <h1><%= t('tiles.title') %></h1>
+
+    <h2><%= t('tiles.preview') %></h2>
+    <% if (tiles.length === 0) { %>
+      <p><%= t('tiles.empty') %></p>
+    <% } else { %>
+      <ol>
+        <% tiles.forEach(function (tile) { %>
+          <li><%= tile.name %></li>
+        <% }); %>
+      </ol>
+    <% } %>
+
+    <h2><%= t('products.title') %></h2>
+    <p><%= t('tiles.positionHelp') %></p>
+
+    <form method="post" action="/products/tiles">
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('products.name') %></th>
+            <th><%= t('tiles.position') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% products.forEach(function (product) { %>
+            <tr>
+              <td><%= product.name %></td>
+              <td>
+                <input
+                  type="number"
+                  min="1"
+                  name="order_<%= product.id %>"
+                  value="<%= product.tile_order === null ? '' : product.tile_order %>"
+                />
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+
+      <button type="submit"><%= t('tiles.save') %></button>
+    </form>
+
+    <p><a href="/products"><%= t('products.title') %></a></p>
+  </body>
+</html>

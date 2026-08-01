@@ -7,6 +7,7 @@ import {
   reactivateProduct,
   findAnyByBarcode,
   addBarcode,
+  listTiles,
 } from '../lib/products.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { t } from '../lib/strings.js';
@@ -111,6 +112,31 @@ export function productRoutes(db) {
     })();
 
     return response.redirect('/products');
+  });
+
+  router.get('/tiles', (request, response) => {
+    response.render('products/tiles', {
+      products: listProducts(db),
+      tiles: listTiles(db),
+      t,
+    });
+  });
+
+  // Also registered ahead of POST /:id, which would otherwise treat "tiles"
+  // as a product id.
+  router.post('/tiles', (request, response) => {
+    const positions = Object.entries(request.body).filter(([key]) => key.startsWith('order_'));
+
+    db.transaction(() => {
+      for (const [key, value] of positions) {
+        const id = key.slice('order_'.length);
+        const position = String(value).trim();
+        // A blank box means "not on the grid" rather than position zero.
+        updateProduct(db, id, { tile_order: position === '' ? null : position });
+      }
+    })();
+
+    response.redirect('/products/tiles');
   });
 
   router.get('/:id/edit', (request, response) => {
