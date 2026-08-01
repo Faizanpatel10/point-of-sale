@@ -120,16 +120,21 @@ export function listTiles(db) {
     .all();
 }
 
-export function listProducts(db, search = '') {
+export function listProducts(db, search = '', includeDeactivated = false) {
   return db
     .prepare(
       `SELECT products.*, categories.name AS category_name
          FROM products
          LEFT JOIN categories ON categories.id = products.category_id
-        WHERE products.active = 1 AND products.name LIKE ?
-        ORDER BY products.name`
+        WHERE (products.active = 1 OR @includeDeactivated = 1)
+          AND products.name LIKE @search
+        ORDER BY products.active DESC, products.name`
     )
-    .all(`%${search}%`);
+    .all({ search: `%${search}%`, includeDeactivated: includeDeactivated ? 1 : 0 });
+}
+
+export function reactivateProduct(db, id) {
+  return db.prepare('UPDATE products SET active = 1 WHERE id = ?').run(id).changes;
 }
 
 export function searchByName(db, text) {

@@ -27,6 +27,57 @@ async function stopApp(server, db) {
   db.close();
 }
 
+test('GET /products hides deactivated products unless asked', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Retired biscuits',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 1200,
+  });
+  createProduct(db, { name: 'Fresh milk', sell_by: 'EACH', vat_code: 'ZER', price_cents: 2000 });
+  db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
+  const { server, base } = await startApp(db);
+
+  try {
+    const withoutFilter = await (await fetch(`${base}/products`)).text();
+    assert.doesNotMatch(withoutFilter, /Retired biscuits/);
+    assert.match(withoutFilter, /Fresh milk/);
+
+    const withFilter = await (await fetch(`${base}/products?deactivated=1`)).text();
+    assert.match(withFilter, /Retired biscuits/);
+    assert.match(withFilter, /Fresh milk/, 'active products stay visible alongside');
+    assert.match(withFilter, /reactivate/i, 'a deactivated row offers reactivation');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('POST /products/:id/reactivate brings a product back', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Seasonal mangoes',
+    sell_by: 'WEIGHT',
+    vat_code: 'ZER',
+    price_cents: 4500,
+  });
+  db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/products/${id}/reactivate`, {
+      method: 'POST',
+      redirect: 'manual',
+    });
+
+    assert.equal(response.status, 302);
+    const row = db.prepare('SELECT name, price_cents, active FROM products WHERE id = ?').get(id);
+    assert.deepEqual(row, { name: 'Seasonal mangoes', price_cents: 4500, active: 1 });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('GET /products/:id/edit prefills the form', async () => {
   const db = freshDatabase();
   const id = createProduct(db, {

@@ -13,6 +13,10 @@
         <%= t('products.search') %>
         <input type="search" name="q" value="<%= search %>" placeholder="<%= t('products.searchPlaceholder') %>" />
       </label>
+      <label>
+        <input type="checkbox" name="deactivated" value="1" <%= includeDeactivated ? 'checked' : '' %> />
+        <%= t('products.showDeactivated') %>
+      </label>
       <button type="submit"><%= t('products.search') %></button>
     </form>
 
@@ -34,7 +38,12 @@
         <tbody>
           <% products.forEach(function (product) { %>
             <tr>
-              <td><%= product.name %></td>
+              <td>
+                <%= product.name %>
+                <% if (!product.active) { %>
+                  <em>(<%= t('products.deactivatedFlag') %>)</em>
+                <% } %>
+              </td>
               <td>
                 <%= formatRands(product.price_cents) %><% if (product.sell_by === 'WEIGHT') { %> / kg<% } %>
               </td>
@@ -42,9 +51,15 @@
               <td><%= product.category_name || '' %></td>
               <td>
                 <a href="/products/<%= product.id %>/edit"><%= t('products.edit') %></a>
-                <form method="post" action="/products/<%= product.id %>/deactivate">
-                  <button type="submit"><%= t('products.deactivate') %></button>
-                </form>
+                <% if (product.active) { %>
+                  <form method="post" action="/products/<%= product.id %>/deactivate">
+                    <button type="submit"><%= t('products.deactivate') %></button>
+                  </form>
+                <% } else { %>
+                  <form method="post" action="/products/<%= product.id %>/reactivate">
+                    <button type="submit"><%= t('products.reactivate') %></button>
+                  </form>
+                <% } %>
               </td>
             </tr>
           <% }); %>

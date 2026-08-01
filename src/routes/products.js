@@ -4,6 +4,7 @@ import {
   createProduct,
   updateProduct,
   deactivateProduct,
+  reactivateProduct,
 } from '../lib/products.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { t } from '../lib/strings.js';
@@ -83,11 +84,19 @@ export function productRoutes(db) {
     response.redirect('/products');
   });
 
+  // Back to the deactivated view, which is where the button was pressed.
+  router.post('/:id/reactivate', (request, response) => {
+    reactivateProduct(db, request.params.id);
+    response.redirect('/products?deactivated=1');
+  });
+
   router.get('/', (request, response) => {
     const search = request.query.q ?? '';
+    const includeDeactivated = request.query.deactivated === '1';
     response.render('products/list', {
-      products: listProducts(db, search),
+      products: listProducts(db, search, includeDeactivated),
       search,
+      includeDeactivated,
       formatRands,
       t,
     });
