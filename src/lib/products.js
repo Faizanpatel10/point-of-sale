@@ -37,6 +37,12 @@ export function addBarcode(db, productId, barcode) {
   return Number(result.lastInsertRowid);
 }
 
+export function searchByName(db, text) {
+  return db
+    .prepare('SELECT * FROM products WHERE name LIKE ? ORDER BY name')
+    .all(`%${text}%`);
+}
+
 export function findByBarcode(db, barcode) {
   const product = db
     .prepare(

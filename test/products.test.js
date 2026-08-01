@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
-import { createProduct, addBarcode, findByBarcode } from '../src/lib/products.js';
+import {
+  createProduct,
+  addBarcode,
+  findByBarcode,
+  searchByName,
+} from '../src/lib/products.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
@@ -52,6 +57,19 @@ test('findByBarcode returns null for an unknown barcode', () => {
   const db = freshDatabase();
 
   assert.equal(findByBarcode(db, '0000000000000'), null);
+
+  db.close();
+});
+
+test('searchByName matches partial text, ignoring case', () => {
+  const db = freshDatabase();
+  for (const name of ['Brown bread', 'White BREAD', 'Milk 1L']) {
+    createProduct(db, { name, sell_by: 'EACH', vat_code: 'ZER', price_cents: 1000 });
+  }
+
+  const names = searchByName(db, 'bre').map((product) => product.name).sort();
+
+  assert.deepEqual(names, ['Brown bread', 'White BREAD']);
 
   db.close();
 });
