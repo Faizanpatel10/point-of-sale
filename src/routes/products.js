@@ -25,7 +25,7 @@ const BLANK_PRODUCT = {
 function fieldsFromForm(body) {
   return {
     name: body.name,
-    sell_by: body.sell_by,
+    sell_by: body.sell_by ?? 'EACH',
     vat_code: body.vat_code,
     // Left as the submitted string: the column has INTEGER affinity, so SQLite
     // stores it as a number without any conversion here.
@@ -80,6 +80,37 @@ export function productRoutes(db) {
       formatRands,
       t,
     });
+  });
+
+  router.post('/quick-add', (request, response) => {
+    const { barcode } = request.body;
+    const existing = findAnyByBarcode(db, barcode);
+
+    // The barcode is UNIQUE, so an active owner means this is not a new
+    // product at all. Send the user to the editor instead of failing on a
+    // constraint they cannot see.
+    if (existing?.active) return response.redirect(`/products/${existing.id}/edit`);
+
+    const fields = { ...fieldsFromForm(request.body), sell_by: 'EACH' };
+
+    if (existing) {
+      // Deactivated: the form has just shown the old details and asked for the
+      // price to be confirmed, so bring it back at the price that was typed.
+      db.transaction(() => {
+        updateProduct(db, existing.id, fields);
+        reactivateProduct(db, existing.id);
+      })();
+      return response.redirect('/products');
+    }
+
+    // One transaction: a product without its barcode would be invisible to the
+    // scan that created it.
+    db.transaction(() => {
+      const id = createProduct(db, fields);
+      addBarcode(db, id, barcode);
+    })();
+
+    return response.redirect('/products');
   });
 
   router.get('/:id/edit', (request, response) => {
