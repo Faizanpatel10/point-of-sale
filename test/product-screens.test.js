@@ -27,6 +27,86 @@ async function stopApp(server, db) {
   db.close();
 }
 
+test('GET /products/:id/edit prefills the form', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Tomatoes',
+    sell_by: 'WEIGHT',
+    vat_code: 'ZER',
+    price_cents: 3500,
+  });
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/products/${id}/edit`);
+    const html = await response.text();
+
+    assert.equal(response.status, 200);
+    assert.match(html, /value="Tomatoes"/);
+    assert.match(html, /value="35\.00"/);
+    assert.match(html, /Price per kg/, 'a weighed product prices per kilogram');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('POST /products/:id updates the product', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Sugar 2kg',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 3999,
+    cost_cents: 3100,
+  });
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/products/${id}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        name: 'Sugar 2kg',
+        sell_by: 'EACH',
+        vat_code: 'STD',
+        price: '42.50',
+        cost: '31.00',
+      }),
+      redirect: 'manual',
+    });
+
+    assert.equal(response.status, 302);
+    const row = db.prepare('SELECT price_cents, cost_cents FROM products WHERE id = ?').get(id);
+    assert.deepEqual(row, { price_cents: 4250, cost_cents: 3100 });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('POST /products/:id/deactivate deactivates without deleting', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Discontinued',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 500,
+  });
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/products/${id}/deactivate`, {
+      method: 'POST',
+      redirect: 'manual',
+    });
+
+    assert.equal(response.status, 302);
+    const row = db.prepare('SELECT name, active FROM products WHERE id = ?').get(id);
+    assert.deepEqual(row, { name: 'Discontinued', active: 0 });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('GET /products/new renders the form', async () => {
   const db = freshDatabase();
   const { server, base } = await startApp(db);

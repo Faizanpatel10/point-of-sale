@@ -1,5 +1,10 @@
 import express from 'express';
-import { listProducts, createProduct } from '../lib/products.js';
+import {
+  listProducts,
+  createProduct,
+  updateProduct,
+  deactivateProduct,
+} from '../lib/products.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { t } from '../lib/strings.js';
 
@@ -54,6 +59,27 @@ export function productRoutes(db) {
 
   router.post('/', (request, response) => {
     createProduct(db, fieldsFromForm(request.body));
+    response.redirect('/products');
+  });
+
+  router.get('/:id/edit', (request, response) => {
+    const product = db.prepare('SELECT * FROM products WHERE id = ?').get(request.params.id);
+    if (!product) return response.status(404).send('Not found');
+
+    return renderForm(response, {
+      product,
+      action: `/products/${product.id}`,
+      title: t('products.editTitle'),
+    });
+  });
+
+  router.post('/:id', (request, response) => {
+    updateProduct(db, request.params.id, fieldsFromForm(request.body));
+    response.redirect('/products');
+  });
+
+  router.post('/:id/deactivate', (request, response) => {
+    deactivateProduct(db, request.params.id);
     response.redirect('/products');
   });
 
