@@ -56,6 +56,22 @@ test('findByBarcode returns the product', () => {
   db.close();
 });
 
+test('findByBarcode ignores a deactivated product', () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Discontinued cooldrink',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 1500,
+  });
+  addBarcode(db, id, '6009999999999');
+  deactivateProduct(db, id);
+
+  assert.equal(findByBarcode(db, '6009999999999'), null);
+
+  db.close();
+});
+
 test('findByBarcode returns null for an unknown barcode', () => {
   const db = freshDatabase();
 

@@ -82,7 +82,7 @@ export function findByBarcode(db, barcode) {
     .prepare(
       `SELECT products.* FROM products
          JOIN product_barcodes ON product_barcodes.product_id = products.id
-        WHERE product_barcodes.barcode = ?`
+        WHERE product_barcodes.barcode = ? AND products.active = 1`
     )
     .get(barcode);
 
