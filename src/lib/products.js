@@ -28,3 +28,21 @@ export function createProduct(db, fields) {
 
   return Number(result.lastInsertRowid);
 }
+
+export function addBarcode(db, productId, barcode) {
+  const result = db
+    .prepare('INSERT INTO product_barcodes (product_id, barcode) VALUES (?, ?)')
+    .run(productId, barcode);
+
+  return Number(result.lastInsertRowid);
+}
+
+export function findByBarcode(db, barcode) {
+  return db
+    .prepare(
+      `SELECT products.* FROM products
+         JOIN product_barcodes ON product_barcodes.product_id = products.id
+        WHERE product_barcodes.barcode = ?`
+    )
+    .get(barcode);
+}

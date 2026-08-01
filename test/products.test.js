@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
-import { createProduct } from '../src/lib/products.js';
+import { createProduct, addBarcode, findByBarcode } from '../src/lib/products.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
@@ -25,6 +25,25 @@ test('createProduct returns the new id', () => {
 
   const row = db.prepare('SELECT name, price_cents, vat_code FROM products WHERE id = ?').get(id);
   assert.deepEqual(row, { name: 'Brown bread', price_cents: 1750, vat_code: 'ZER' });
+
+  db.close();
+});
+
+test('findByBarcode returns the product', () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Coke 2L',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 2499,
+  });
+  addBarcode(db, id, '6001234567890');
+
+  const product = findByBarcode(db, '6001234567890');
+
+  assert.equal(product.id, id);
+  assert.equal(product.name, 'Coke 2L');
+  assert.equal(product.price_cents, 2499);
 
   db.close();
 });
