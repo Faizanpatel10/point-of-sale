@@ -13,3 +13,7 @@ test('formatRands(4990) returns "R49.90"', () => {
 test('formatRands(0) returns "R0.00"', () => {
   assert.equal(formatRands(0), 'R0.00');
 });
+
+test('formatRands(5) returns "R0.05"', () => {
+  assert.equal(formatRands(5), 'R0.05');
+});
