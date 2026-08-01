@@ -27,6 +27,57 @@ async function stopApp(server, db) {
   db.close();
 }
 
+test('GET /products/new renders the form', async () => {
+  const db = freshDatabase();
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/products/new`);
+    const html = await response.text();
+
+    assert.equal(response.status, 200);
+    assert.match(html, /Each/);
+    assert.match(html, /By weight/);
+    assert.match(html, /Zero-rated/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('POST /products creates the product with the price in cents', async () => {
+  const db = freshDatabase();
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/products`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        name: 'Maize meal 5kg',
+        sell_by: 'EACH',
+        vat_code: 'ZER',
+        price: '89.99',
+        cost: '72.50',
+      }),
+      redirect: 'manual',
+    });
+
+    assert.equal(response.status, 302);
+
+    const row = db
+      .prepare('SELECT name, price_cents, cost_cents, vat_code FROM products')
+      .get();
+    assert.deepEqual(row, {
+      name: 'Maize meal 5kg',
+      price_cents: 8999,
+      cost_cents: 7250,
+      vat_code: 'ZER',
+    });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('GET /products?q= filters the list', async () => {
   const db = freshDatabase();
   for (const name of ['Brown bread', 'Milk 1L']) {

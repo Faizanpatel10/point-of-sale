@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= title %></title>
+  </head>
+  <body>
+    <h1><%= title %></h1>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <form method="post" action="<%= action %>">
+      <p>
+        <label>
+          <%= t('products.name') %>
+          <input name="name" value="<%= product.name %>" required />
+        </label>
+      </p>
+
+      <fieldset>
+        <legend><%= t('products.sellBy') %></legend>
+        <label>
+          <input type="radio" name="sell_by" value="EACH" <%= product.sell_by === 'WEIGHT' ? '' : 'checked' %> />
+          <%= t('products.sellByEach') %>
+        </label>
+        <label>
+          <input type="radio" name="sell_by" value="WEIGHT" <%= product.sell_by === 'WEIGHT' ? 'checked' : '' %> />
+          <%= t('products.sellByWeight') %>
+        </label>
+      </fieldset>
+
+      <p>
+        <label>
+          <%= product.sell_by === 'WEIGHT' ? t('products.pricePerKg') : t('products.price') %>
+          <input name="price" value="<%= priceRands %>" required />
+        </label>
+      </p>
+
+      <p>
+        <label>
+          <%= t('products.cost') %>
+          <input name="cost" value="<%= costRands %>" />
+        </label>
+      </p>
+
+      <p>
+        <label>
+          <%= t('products.vatCode') %>
+          <select name="vat_code">
+            <% ['STD', 'ZER', 'EXE'].forEach(function (code) { %>
+              <option value="<%= code %>" <%= product.vat_code === code ? 'selected' : '' %>>
+                <%= t('vat.' + code) %>
+              </option>
+            <% }); %>
+          </select>
+        </label>
+      </p>
+
+      <p>
+        <label>
+          <%= t('products.category') %>
+          <select name="category_id">
+            <option value=""></option>
+            <% categories.forEach(function (category) { %>
+              <option value="<%= category.id %>" <%= product.category_id === category.id ? 'selected' : '' %>>
+                <%= category.name %>
+              </option>
+            <% }); %>
+          </select>
+        </label>
+      </p>
+
+      <button type="submit"><%= t('products.save') %></button>
+    </form>
+
+    <p><a href="/products"><%= t('products.title') %></a></p>
+  </body>
+</html>

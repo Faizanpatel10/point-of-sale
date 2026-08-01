@@ -1,10 +1,61 @@
 import express from 'express';
-import { listProducts } from '../lib/products.js';
-import { formatRands } from '../lib/money.js';
+import { listProducts, createProduct } from '../lib/products.js';
+import { formatRands, parseRands } from '../lib/money.js';
 import { t } from '../lib/strings.js';
+
+const BLANK_PRODUCT = {
+  name: '',
+  sell_by: 'EACH',
+  vat_code: 'STD',
+  category_id: null,
+  price_cents: 0,
+  cost_cents: 0,
+};
+
+// Prices are typed in rands and stored in cents. parseRands is the only thing
+// that reads a decimal string; nothing here parses money itself.
+function fieldsFromForm(body) {
+  return {
+    name: body.name,
+    sell_by: body.sell_by,
+    vat_code: body.vat_code,
+    // Left as the submitted string: the column has INTEGER affinity, so SQLite
+    // stores it as a number without any conversion here.
+    category_id: body.category_id || null,
+    price_cents: parseRands(body.price),
+    cost_cents: body.cost ? parseRands(body.cost) : 0,
+  };
+}
 
 export function productRoutes(db) {
   const router = express.Router();
+
+  const renderForm = (response, { product, action, title, error = null }) =>
+    response.render('products/form', {
+      product,
+      action,
+      title,
+      error,
+      // formatRands without its leading R: a form input wants 17.50, not
+      // R17.50. Dividing by 100 here would be float arithmetic on money.
+      priceRands: formatRands(product.price_cents).slice(1),
+      costRands: formatRands(product.cost_cents).slice(1),
+      categories: db.prepare('SELECT id, name FROM categories ORDER BY name').all(),
+      t,
+    });
+
+  router.get('/new', (request, response) =>
+    renderForm(response, {
+      product: BLANK_PRODUCT,
+      action: '/products',
+      title: t('products.newTitle'),
+    })
+  );
+
+  router.post('/', (request, response) => {
+    createProduct(db, fieldsFromForm(request.body));
+    response.redirect('/products');
+  });
 
   router.get('/', (request, response) => {
     const search = request.query.q ?? '';
