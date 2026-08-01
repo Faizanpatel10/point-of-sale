@@ -87,6 +87,31 @@ export function linkChildProduct(db, childId, parentId, unitsPerParent) {
     .run(parentId, unitsPerParent, childId).changes;
 }
 
+// Cost of one broken-out unit, in whole cents.
+//
+// Rounding is half up, matching addPercentage in money.js — one convention
+// across everything that touches money. Half up is unbiased, which matters
+// because this figure is used in both directions: it feeds the margin alert
+// (where understating cost hides a squeeze) and the suggested selling price
+// (where overstating cost pushes shelf prices up).
+//
+// A pack of 20 at 4300c gives 215c exactly. At 4295c it is 214.75c, so 215c.
+// The half cent left over stays in the pack cost, which is the recorded truth.
+export function costPerChildUnit(db, childId) {
+  const child = db
+    .prepare(
+      `SELECT parent.cost_cents AS pack_cost_cents, child.units_per_parent AS units
+         FROM products AS child
+         JOIN products AS parent ON parent.id = child.parent_product_id
+        WHERE child.id = ?`
+    )
+    .get(childId);
+
+  if (!child) return null;
+
+  return Math.floor((2 * child.pack_cost_cents + child.units) / (2 * child.units));
+}
+
 export function listTiles(db) {
   return db
     .prepare(

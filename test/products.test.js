@@ -12,6 +12,7 @@ import {
   deactivateProduct,
   listTiles,
   linkChildProduct,
+  costPerChildUnit,
 } from '../src/lib/products.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -215,6 +216,31 @@ test('pack breaking is one level deep whichever order the links are made', () =>
   linkChildProduct(db, cigarette, singlePack, 20);
 
   assert.throws(() => linkChildProduct(db, singlePack, caseOf10Packs, 10));
+
+  db.close();
+});
+
+test('costPerChildUnit divides the pack cost by the conversion factor', () => {
+  const db = freshDatabase();
+  const parentId = pack(db, 'PS 20s', 4300);
+  const childId = single(db);
+  linkChildProduct(db, childId, parentId, 20);
+
+  assert.equal(costPerChildUnit(db, childId), 215);
+
+  db.close();
+});
+
+test('costPerChildUnit rounds half up', () => {
+  const db = freshDatabase();
+
+  const roundsUp = single(db, 'Rounds up');
+  linkChildProduct(db, roundsUp, pack(db, 'Pack 4295', 4295), 20);
+  assert.equal(costPerChildUnit(db, roundsUp), 215, '214.75 rounds to 215');
+
+  const roundsDown = single(db, 'Rounds down');
+  linkChildProduct(db, roundsDown, pack(db, 'Pack 4285', 4285), 20);
+  assert.equal(costPerChildUnit(db, roundsDown), 214, '214.25 rounds to 214');
 
   db.close();
 });
