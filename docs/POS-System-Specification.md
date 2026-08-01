@@ -1,0 +1,545 @@
+# Spaza Shop POS System — Full Specification
+
+**Version 1.0 · Drafted August 2026 · South Africa**
+
+---
+
+## 1. What we are building
+
+A complete point-of-sale and shop-management system for a single VAT-registered general dealer / spaza shop, built in-house rather than purchased.
+
+The system replaces four things that are currently done by hand:
+
+1. Reading the price off the product and taking cash
+2. Writing credit customers into a paper book
+3. Working out cost price and markup off supplier bills
+4. Having no idea what actually happened in the shop on any given day
+
+It must run entirely on one computer in the shop, keep working when the internet is down, and be usable by staff who are not comfortable with computers.
+
+**This system is for the owner's own use. It is not for resale.**
+
+---
+
+## 2. The shop
+
+| Aspect | Detail |
+|---|---|
+| Type | General dealer / spaza, single location |
+| Product lines | 500–800 |
+| Barcodes | Products carry manufacturer barcodes; the shop has never scanned them |
+| Current pricing | Price written on the product by hand |
+| Payment methods | Cash, card (tap & insert), EFT, and credit |
+| Card handling | 3% surcharge currently added to the customer |
+| Credit terms | Settled end of day, end of week, or end of month |
+| Airtime / electricity | Separate machine — **out of scope** |
+| Power | Generator or inverter — the shop keeps trading through load shedding |
+| VAT | Registered vendor |
+| Languages | English, Gujarati, Hindi |
+| Owner presence | Not at the shop every day — remote visibility required |
+
+---
+
+## 3. Design principles
+
+These are non-negotiable. Every design decision below traces back to one of them.
+
+**1. The shop must never stop selling.**
+No internet dependency, no cloud dependency, no login server. If the network is down for a week the till keeps working.
+
+**2. A cashier must learn it in ten minutes.**
+Big buttons, few screens, no jargon, no nested menus. If a screen needs explaining, it is wrong.
+
+**3. Every rand that leaves must have a name on it.**
+Discounts, rounding, giveaways and credit are four different things. Recording them as one number is how shops get robbed.
+
+**4. The owner sees the shop from their phone.**
+Read-only, no ability to break anything remotely.
+
+**5. Zero monthly software cost.**
+The only recurring cost in this system is card transaction fees, which exist anyway.
+
+**6. Boring technology.**
+Every dependency is a thing that can break at 7am on a Saturday. Fewer is better.
+
+---
+
+## 4. Technology stack
+
+### Recommendation
+
+| Layer | Choice | Why |
+|---|---|---|
+| Runtime | Node.js (LTS) | Well known to the developer, excellent AI-assisted tooling |
+| Web framework | Express | Minimal, stable, nothing clever |
+| Database | SQLite (via `better-sqlite3`), WAL mode | Single file. Survives power loss. No server to install or maintain. |
+| Templating | EJS, server-rendered | Page loads are instant; no build step to break |
+| Till interactivity | Vanilla JavaScript | The till screen is the one thing that must never fail |
+| Receipt printing | ESC/POS over USB | Universal thermal printer standard |
+| Barcode scanner | HID keyboard-wedge | Plugs in and acts as a keyboard. No driver, no code. |
+| Authentication | 4-digit PIN per user | Cashiers will not type passwords fifty times a day |
+| Remote dashboard | Cloudflare Workers + D1 | Free tier, always on |
+| Backups | Encrypted push to Cloudflare R2 | Free tier, 10 GB |
+| Remote access to the PC | Tailscale (Personal plan, free) | Private network, no port forwarding |
+| Version control | Git + private GitHub repo | |
+
+### Note on the alternative
+
+An ASP.NET Core + SQLite build would also work, and the developer has coursework experience with it. The choice matters far less than these three things, which apply either way:
+
+- SQLite in **WAL mode** with synchronous writes
+- Backups that are actually tested by restoring them
+- A till screen with no network calls in the critical path
+
+Node is recommended because it iterates faster with Claude Code and has a smaller deployment footprint, not because .NET is wrong.
+
+### Deliberately excluded
+
+- **SQL Server** — a separate service to install, patch and break. Unnecessary at this scale.
+- **Cloud-hosted application** — makes the shop unable to trade during an outage.
+- **React / heavy frontend framework** — build step, dependency churn, more failure modes on the one screen that matters most.
+- **Card machine integration** — certification burden, no benefit. The cashier taps the card on the existing machine, then presses "Card" on the till.
+
+---
+
+## 5. Architecture
+
+```
+                        THE SHOP
+    ┌──────────────────────────────────────────────┐
+    │  Shop PC                                     │
+    │                                              │
+    │   Browser (kiosk mode)                       │
+    │        │                                     │
+    │   Express app  ──── SQLite file  ← THE TRUTH │
+    │        │                                     │
+    │   ├── Barcode scanner (USB, keyboard-wedge)  │
+    │   ├── Thermal receipt printer (USB)          │
+    │   └── Cash drawer (opens off the printer)    │
+    │                                              │
+    │   Card machine — standalone, not connected   │
+    └──────────────────┬───────────────────────────┘
+                       │  when internet is available
+                       │  (queued if not)
+                       ▼
+    ┌──────────────────────────────────────────────┐
+    │  Encrypted DB snapshot  →  Cloudflare R2     │
+    │  Summary data           →  Workers + D1      │
+    └──────────────────┬───────────────────────────┘
+                       ▼
+              Owner's phone (read-only dashboard)
+```
+
+**The critical rule: the arrow only points outward.** The cloud never writes back into the shop database. That single constraint eliminates an entire category of sync bugs, conflicts and corruption.
+
+If the internet is down, sales queue locally and push when it returns. Nothing is lost and nothing is blocked.
+
+---
+
+## 6. Hardware
+
+Hardware is being sourced separately. Confirm these before purchase:
+
+| Item | Requirement | Notes |
+|---|---|---|
+| PC | Any machine from the last ~8 years; SSD strongly preferred | An SSD matters more than the CPU |
+| **UPS on the till** | 600–1000 VA | **Still required even with a generator.** Generator switchover has a gap of several seconds, and generator power is dirty. This is what stops a half-written sale corrupting the database. |
+| Barcode scanner | USB, HID keyboard-wedge mode | Do not buy a "programmable" scanner that needs software |
+| Receipt printer | 80mm thermal, ESC/POS, USB | Epson TM-T20 series or an ESC/OS-compatible clone |
+| Cash drawer | RJ11 kick-out port | Plugs into the printer, not the PC |
+| Backup drive | Any USB stick or external drive | Second line of defence |
+| Card machine | Already owned | Stays standalone |
+
+The UPS is the single most important item on this list. Everything else is a convenience; the UPS is what protects the data.
+
+---
+
+## 7. Database design
+
+### Core tables
+
+| Table | Purpose | Key fields |
+|---|---|---|
+| `users` | Staff who can log in | name, pin_hash, role, language, active |
+| `products` | The catalogue | name, name_gu, name_hi, category_id, cost_per_unit, selling_price, pack_size, vat_code, stock_qty, reorder_level, active |
+| `product_barcodes` | One product may have several barcodes | product_id, barcode |
+| `categories` | Grouping and default markup | name, default_markup_pct |
+| `customers` | Credit account holders | name, phone, credit_limit, terms, notes, active |
+| `suppliers` | Who stock is bought from | name, contact, address, vat_number |
+
+### Transaction tables
+
+| Table | Purpose | Key fields |
+|---|---|---|
+| `sales` | One row per completed sale | sale_number, user_id, datetime, subtotal, vat_total, card_surcharge, total, invoice_type, customer_id |
+| `sale_items` | Line items | sale_id, product_id, description, qty, unit_price, vat_code, line_total |
+| `payments` | How a sale was paid — **many rows per sale** | sale_id, method, amount, reference |
+| `adjustments` | Money given away, with a reason | sale_id, type, amount, reason, authorised_by, customer_id |
+| `purchases` | Supplier invoices | supplier_id, invoice_number, date, subtotal, vat, total, captured_by |
+| `purchase_items` | What was bought | purchase_id, product_id, qty, pack_size, cost_per_pack, cost_per_unit, vat_code |
+| `customer_ledger` | The credit book | customer_id, type, amount, balance_after, sale_id, datetime, user_id |
+| `stock_movements` | Every change in stock, ever | product_id, type, qty_change, reference, reason, datetime, user_id |
+| `shifts` | Cash-up per person per day | user_id, opened_at, opening_float, closed_at, counted_cash, expected_cash, variance |
+| `price_history` | Every price change | product_id, old_price, new_price, reason, changed_at, user_id |
+| `audit_log` | Every sensitive action | datetime, user_id, action, entity, entity_id, before, after |
+| `settings` | Shop name, VAT number, markup defaults, printer config | key, value |
+
+### Two design decisions worth defending
+
+**`payments` is a separate table, not a column on `sales`.** A customer can pay R50 cash and put R30 on credit. The moment you model payment as a single field you have to rewrite the whole system to support split payments — and split payments are normal in a shop like this.
+
+**`stock_movements` records everything, including giveaways and write-offs.** Stock level is not a number you edit; it is the sum of its movements. This means you can always answer "why does the system think I have 12 loaves?" — which you cannot do today.
+
+---
+
+## 8. Modules
+
+### 8.1 The Till
+
+The screen where 95% of the working day happens.
+
+**Adding items** — three ways, all equally valid:
+
+1. **Scan the barcode.** Adds to the cart instantly.
+2. **Tap a tile.** A grid of picture buttons for things with no barcode — loose sweets, single cigarettes, repacked goods, bread from a local baker.
+3. **Search by name.** Type a few letters.
+
+**Unknown barcode?** A box appears: *name, cost, selling price*. Fifteen seconds. The sale continues. This is how the catalogue builds itself — see §9.
+
+**Payment.** Buttons for Cash, Card, EFT, Credit. Multiple can be used on one sale. Card automatically adds the 3% surcharge and shows the new total. Cash shows change due.
+
+**Rules enforced by the till:**
+- If the sale exceeds R5,000, prompt for customer name, address and VAT number, and print a full tax invoice
+- If Credit is selected, a customer must be chosen and their balance is checked against their limit
+- A sale cannot be completed until payments plus adjustments equal the total
+
+### 8.2 Money adjustments — the leakage problem
+
+Four things currently look identical in the cash drawer. They get four separate buttons, and each one records **who authorised it**.
+
+| Button | What it means | Recorded as |
+|---|---|---|
+| **Round down** | Customer pays R48 on R49.50 | Small variance. Expected and normal. |
+| **Discount** | Customer negotiated R5 off | Comes out of gross margin |
+| **Giveaway** | Bread and milk to someone who needs it | Stock out, no revenue. Not a sale. |
+| **Credit** | Written to the customer's account | Money owed, not money lost |
+
+At month-end this produces four numbers instead of one mystery:
+
+> Rounding R340 · Discounts R890 · Giveaways R210 · Outstanding credit R4,300
+
+**Why this matters more than it looks.** With everything lumped together, "the customer was short R5" is unfalsifiable. Repeated fifty times a month it is R250 that cannot be distinguished from theft. Splitting these apart, attaching a reason, and attaching a name is the single most valuable control in this system — and it costs nothing to build.
+
+Set a threshold in settings: adjustments above (say) R20 require a manager PIN. Below it, the cashier can act freely.
+
+### 8.3 Credit book
+
+This replaces the paper book, and it is the reason this system will beat anything you could buy.
+
+**Per customer:** name, phone, credit limit, terms (daily / weekly / monthly), current balance.
+
+**Features:**
+- Charge a sale to an account from the till
+- Record a payment against an account (partial payments allowed)
+- Full transaction history — every purchase and payment, dated
+- Printable or shareable statement
+- Ageing view: who owes what, and for how long
+- Over-limit warning at the till, overridable with a manager PIN
+- Overdue list on the owner's dashboard
+
+**Why the paper book loses:** it cannot tell you total exposure, cannot age the debt, cannot be read from home, and cannot be recovered if it is lost or burnt. This can do all four.
+
+### 8.4 Product catalogue
+
+Every product carries:
+
+- Name (English, plus optional Gujarati and Hindi)
+- One or more barcodes
+- Category
+- **Pack size** — see below
+- Cost per unit
+- Selling price
+- **VAT code** — Standard (15%), Zero-rated, or Exempt
+- Stock quantity and reorder level
+
+**Pack size is critical.** A case of 24 Cokes costs R180. The real cost is R7.50 per can. Without pack size, every profit figure the system produces is wrong. The system does this division automatically on every purchase capture.
+
+### 8.5 Purchases and the pricing engine
+
+This replaces the manual calculation done on every supplier bill today.
+
+**The workflow:**
+
+1. Capture the supplier invoice — supplier, invoice number, date, line items, quantities, pack sizes, totals
+2. System calculates true cost per single unit
+3. System suggests a selling price using the category markup, or a markup you type
+4. You accept or override. You always have the final say.
+5. Stock increases automatically. Cost price updates. Input VAT is captured for the VAT201.
+
+**The feature that pays for the whole project:**
+
+> ⚠ Bread cost rose from R14.00 to R16.00. You are still selling at R17.00. Margin is now 5.9%, down from 17.6%.
+
+Right now, when a supplier quietly raises a price and nobody notices, that margin is lost silently and permanently. This is the number one way small shops lose money without knowing it, and the alert costs nothing to implement.
+
+### 8.6 VAT
+
+South African VAT is 15%, with a significant range of basic foodstuffs zero-rated — brown bread, maize meal, samp, dried beans, lentils, rice, eggs, fresh fruit and vegetables, milk, vegetable oil, tinned pilchards, and illuminating paraffin among them. For a shop like this, a large portion of stock is zero-rated.
+
+**Every product must be assigned a VAT code before go-live. Have the shop's accountant review the classifications.** This is the one part of the build with legal consequences for getting it wrong, and it is not a software judgement call.
+
+**The system produces:**
+- Output VAT (from sales), split standard vs zero-rated
+- Input VAT (from captured supplier invoices)
+- Net VAT payable, per VAT period — the VAT201 figures
+
+**Receipts must be compliant.** Three tiers apply, based on the VAT-inclusive value:
+
+| Sale value | Document required |
+|---|---|
+| R50 or less | Till slip showing VAT charged |
+| R50 – R5,000 | Abridged tax invoice |
+| Over R5,000 | Full tax invoice, including customer details |
+
+An abridged tax invoice must show: the words "Tax Invoice", the shop's name, address and VAT number, a serial number, the date, a description of goods, quantity, and the value plus VAT. A full tax invoice adds the customer's name, address, and VAT number where they are a vendor.
+
+**Note on the 3% card surcharge.** The surcharge forms part of the consideration, so VAT applies to it. Separately, card scheme rules in South Africa place restrictions on surcharging customers — this should be confirmed with the card provider. The system will handle either approach; it is a business decision, not a technical one.
+
+### 8.7 Receipts
+
+Three modes, chosen per sale:
+
+- **Print** (default)
+- **No receipt** — one button, sale still recorded in full
+- **Reprint** — pulls up the last sale, or any past sale
+
+Receipts are in English regardless of the till language, because they are tax documents.
+
+### 8.8 Stock
+
+- Live quantity per product, driven entirely by `stock_movements`
+- Low-stock list, sorted by how fast the item moves
+- Stock take mode: count, enter, system records the variance as its own movement type with a reason
+- Waste and expiry write-offs, with a reason
+
+### 8.9 Users and permissions
+
+| Role | Can do |
+|---|---|
+| Cashier | Sell, take payment, small adjustments, look up credit balances |
+| Manager | All of the above, plus large discounts, price changes, capture purchases, run reports |
+| Owner | Everything, including user management, settings and VAT reports |
+
+Login is a 4-digit PIN. Every sale, adjustment, price change and stock movement carries the user who did it.
+
+### 8.10 Shift cash-up
+
+At the end of a shift: count the cash, type the number. The system shows expected versus counted and the variance, and stores it.
+
+Over a month this tells you which shifts consistently balance and which do not — quietly, without accusing anyone of anything.
+
+### 8.11 Reports
+
+**Daily** — sales total, split by cash / card / EFT / credit; adjustments by type; cash-up variance; top sellers.
+
+**Weekly and monthly** — sales trend, gross margin, credit issued versus collected, giveaway and discount totals, slow-moving stock, supplier spend.
+
+**Standing** — debtors ageing, low stock, margin squeeze alerts, price change log.
+
+### 8.12 Remote dashboard
+
+Read-only, on the owner's phone. Shows: today's takings, payment split, adjustments made and by whom, outstanding credit and who is overdue, low stock, and whether the till has synced recently.
+
+**It cannot change anything.** If the phone is lost, nothing in the shop is at risk.
+
+### 8.13 Backups
+
+| Layer | Frequency | Where |
+|---|---|---|
+| SQLite WAL checkpoint | Continuous | Shop PC |
+| Local snapshot | Hourly during trading | Second folder on the PC |
+| USB drive copy | Daily | Physical drive at the shop |
+| Encrypted cloud snapshot | Daily, plus on demand | Cloudflare R2 |
+
+**A backup that has never been restored is not a backup.** Once a month, restore the cloud snapshot onto a different machine and confirm yesterday's sales are in it. Put it in the calendar.
+
+---
+
+## 9. Building the catalogue
+
+500–800 products is where this project will succeed or fail. More POS projects die in data entry than in development.
+
+**Do not try to enter everything before going live.** At a realistic 45 seconds per product that is ten hours of tedious work, and it will be abandoned somewhere around product 200.
+
+| Stage | What | Effort |
+|---|---|---|
+| Seed | Enter the ~150 fastest-moving lines — bread, milk, cooldrinks, cigarettes, maize meal, whatever sells daily. **Include everything with no barcode**, since there is no fallback for those. | ~2 hours |
+| Go live | Those 150 lines cover the large majority of transactions on a normal day | — |
+| Learn | Unknown barcode scanned → 15-second popup → sale continues | Zero extra |
+| Complete | After 3–4 weeks of trading, the catalogue has built itself | — |
+
+The system learns the shop while the shop keeps trading.
+
+**Optional accelerator:** on scanning an unknown barcode, attempt a lookup against a public product database to pre-fill the name. Coverage of South African products is patchy, so this must be treated as a convenience only — never a dependency, and it must fail silently when offline.
+
+---
+
+## 10. Screens
+
+```
+PIN login
+   │
+   ├── TILL ─────────── the default screen, 95% of the day
+   │      ├── Scan / tile grid / search
+   │      ├── Cart
+   │      ├── Payment (cash / card / EFT / credit / split)
+   │      ├── Adjustments (round / discount / giveaway)
+   │      └── Receipt
+   │
+   ├── CREDIT
+   │      ├── Customer list with balances
+   │      ├── Customer detail + history
+   │      ├── Take payment
+   │      └── Statements
+   │
+   ├── PRODUCTS
+   │      ├── List / search
+   │      ├── Add / edit
+   │      └── Tile grid layout editor
+   │
+   ├── PURCHASES
+   │      ├── Capture supplier invoice
+   │      ├── Suggested prices
+   │      └── Purchase history
+   │
+   ├── STOCK
+   │      ├── Levels + low stock
+   │      ├── Stock take
+   │      └── Write-offs
+   │
+   ├── REPORTS
+   │      ├── Daily / weekly / monthly
+   │      ├── Debtors ageing
+   │      └── VAT
+   │
+   └── SETTINGS  (owner only)
+          ├── Shop + VAT details
+          ├── Users
+          ├── Categories + markups
+          └── Printer
+```
+
+The till is the home screen. A cashier should never need to leave it.
+
+---
+
+## 11. Language handling
+
+Three languages: English, Gujarati, Hindi. Built in from the start — retrofitting internationalisation is painful.
+
+- Language is a per-user setting, applied at login
+- All UI strings live in translation files, never hardcoded
+- Product names can carry Gujarati and Hindi variants alongside English
+- Fonts must include Devanagari and Gujarati script coverage — Noto Sans Devanagari and Noto Sans Gujarati, bundled locally, not loaded from the web
+- **Receipts stay in English** — they are tax documents
+
+**Open decision:** whether the Gujarati and Hindi options should use their native scripts or romanised text. Many speakers in South Africa read romanised more fluently than the script. Ask the actual users before building this.
+
+---
+
+## 12. Costs
+
+### Recurring
+
+| Item | Service | Monthly |
+|---|---|---|
+| Application and database | Shop PC | **R0** |
+| Encrypted backups | Cloudflare R2 free tier (10 GB) | **R0** |
+| Remote dashboard | Cloudflare Workers + D1 free tier | **R0** |
+| Secure remote access | Tailscale Personal (free, up to 6 users) | **R0** |
+| Domain name *(optional)* | .co.za | ~R15 |
+| **Total software cost** | | **R0 – R15** |
+
+The database will be well under 200 MB even after several years. The free tiers are not a trial; they are permanent and generous.
+
+For comparison, commercial POS subscriptions run roughly R300–R900 per month per till, indefinitely.
+
+### Card transaction fees
+
+The only meaningful ongoing cost, and it exists regardless of this project. Roughly 2.5%–3% depending on provider and volume, plus VAT on the fee. Instant EFT rails such as Ozow and PayShap run cheaper at around 1.5%–2% with no chargeback risk, which is worth reviewing given EFT is already accepted.
+
+### Once-off
+
+Hardware is being sourced separately. The UPS is the only item that should not be economised on.
+
+---
+
+## 13. Build roadmap
+
+| Phase | Deliverable | Done when |
+|---|---|---|
+| **0. Foundation** | Repo, schema, migrations, PIN login, settings, printer test | A test receipt prints |
+| **1. Catalogue** | Product CRUD, barcodes, categories, VAT codes, tile grid, quick-add. Seed 150 products. | 150 products scan correctly |
+| **2. Till** | Cart, scan/tile/search, cash + card + EFT, surcharge, adjustments, receipt, cash-up | A full day can be sold on it |
+| **3. Credit** | Customers, charge to account, take payment, balances, statements | ▶ **GO LIVE** — the paper book can be retired |
+| **4. Purchases** | Supplier invoices, pack sizes, cost calculation, price suggestions, margin alerts, stock in | One real supplier invoice captured end to end |
+| **5. Reports** | Daily / weekly / monthly, debtors ageing, adjustment breakdown | Owner uses it instead of asking |
+| **6. Cloud** | Backups to R2, sync, phone dashboard, Tailscale | Yesterday's sales visible from home |
+| **7. VAT** | Output/input VAT, VAT201 figures, full tax invoice above R5,000 | Accountant signs off |
+| **8. Hardening** | Restore test, staff training, documentation, parallel run | Two weeks with no data loss |
+
+**Go-live is at the end of Phase 3, not Phase 8.** Credit is how this shop trades — a till that cannot handle it is not usable. Everything after Phase 3 is built while the system is already in daily use.
+
+**Run in parallel for two weeks.** Keep the paper book going alongside the system. Compare them every evening. Only retire the book once they match for ten consecutive days. This is not a lack of confidence in the software; it is what every sensible business does during a system changeover.
+
+---
+
+## 14. Risks
+
+| Risk | Severity | Mitigation |
+|---|---|---|
+| Catalogue data entry is abandoned halfway | High | Seed only 150; let the rest build organically during trading |
+| Staff reject the system and revert to the book | High | Ten-minute training, PIN not password, parallel run, involve them early |
+| Power event corrupts the database | High | UPS, SQLite WAL, hourly snapshots, tested restores |
+| PC is stolen, burnt or dies | High | Daily encrypted offsite backup; documented one-hour recovery procedure |
+| Wrong VAT codes on products | High | Accountant reviews all classifications before go-live |
+| Scope creep — the build never finishes | High | Ship at Phase 3. Resist every feature that is not on this document. |
+| Only one person can fix it | Medium | Written documentation, clean commits, README that a stranger could follow |
+| Card surcharge turns out to be non-compliant | Medium | Confirm with the card provider before go-live |
+
+The last one on the list deserves emphasis. **The most likely cause of failure is not a technical problem — it is building for eleven months and never going live.** The phase structure exists specifically to prevent that.
+
+---
+
+## 15. Open questions
+
+Still to be answered before Phase 1:
+
+1. Should Gujarati and Hindi appear in native script or romanised?
+2. Is the 3% card surcharge permitted under the current card provider's agreement?
+3. Do staff or family take stock for personal use? If so it needs its own adjustment type, separate from giveaways.
+4. Are any goods sold by weight?
+5. Are single cigarettes ("loosies") or other broken-pack items sold? These need pack-breaking logic.
+6. Who is allowed to authorise a discount, and above what amount should a manager PIN be required?
+7. How many people work the till, and how many at once?
+
+---
+
+## 16. What success looks like
+
+Twelve months from now:
+
+- The paper book is gone
+- The owner can see the day's takings from anywhere
+- Nobody has to calculate a markup by hand
+- The shop knows what it actually makes on every product
+- A supplier price increase gets noticed the same week
+- Debtors are visible, aged and chased
+- If the computer is stolen, everything is back within an hour
+- Software cost for the year: under R200
+
+And a system that a stranger could pick up, read this document, and continue.
+
+---
+
+*This specification is a working document. It should be updated as decisions are made, not left to go stale.*
