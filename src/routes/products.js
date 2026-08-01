@@ -5,6 +5,8 @@ import {
   updateProduct,
   deactivateProduct,
   reactivateProduct,
+  findAnyByBarcode,
+  addBarcode,
 } from '../lib/products.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { t } from '../lib/strings.js';
@@ -61,6 +63,23 @@ export function productRoutes(db) {
   router.post('/', (request, response) => {
     createProduct(db, fieldsFromForm(request.body));
     response.redirect('/products');
+  });
+
+  // Registered before the /:id routes so that "quick-add" is never read as an id.
+  router.get('/quick-add', (request, response) => {
+    const barcode = request.query.barcode ?? '';
+    const existing = findAnyByBarcode(db, barcode);
+
+    // An active product means the scan should have found it already; send the
+    // user to the full editor rather than a second way of changing it.
+    if (existing?.active) return response.redirect(`/products/${existing.id}/edit`);
+
+    return response.render('products/quick-add', {
+      barcode,
+      existing,
+      formatRands,
+      t,
+    });
   });
 
   router.get('/:id/edit', (request, response) => {

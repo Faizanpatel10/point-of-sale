@@ -21,6 +21,12 @@
   "products.save": "Save",
   "products.newTitle": "New product",
   "products.editTitle": "Edit product",
+  "quickAdd.title": "Quick add",
+  "quickAdd.barcode": "Barcode",
+  "quickAdd.deactivatedFound": "This barcode belongs to a product that was deactivated. Check the price before bringing it back.",
+  "quickAdd.lastPrice": "Price when it was deactivated",
+  "quickAdd.confirmPrice": "Confirm price",
+  "quickAdd.reactivateAndSave": "Reactivate at this price",
   "vat.STD": "Standard 15%",
   "vat.ZER": "Zero-rated",
   "vat.EXE": "Exempt"

@@ -133,6 +133,21 @@ export function listProducts(db, search = '', includeDeactivated = false) {
     .all({ search: `%${search}%`, includeDeactivated: includeDeactivated ? 1 : 0 });
 }
 
+// Unlike findByBarcode, this sees deactivated products too. Quick-add needs
+// it: the barcode is UNIQUE, so a retired product still owns its barcode and
+// the cashier has to be told rather than shown a duplicate-key error.
+export function findAnyByBarcode(db, barcode) {
+  const product = db
+    .prepare(
+      `SELECT products.* FROM products
+         JOIN product_barcodes ON product_barcodes.product_id = products.id
+        WHERE product_barcodes.barcode = ?`
+    )
+    .get(barcode);
+
+  return product ?? null;
+}
+
 export function reactivateProduct(db, id) {
   return db.prepare('UPDATE products SET active = 1 WHERE id = ?').run(id).changes;
 }
