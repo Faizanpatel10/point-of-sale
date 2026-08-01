@@ -114,6 +114,14 @@ test('a product can reference another product as its parent', () => {
   db.close();
 });
 
+test('product_barcodes table has the expected columns', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const columns = db.pragma('table_info(product_barcodes)').map((column) => column.name);
+  assert.deepEqual(columns, ['id', 'product_id', 'barcode']);
+  db.close();
+});
+
 test('users table has the expected columns', () => {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
