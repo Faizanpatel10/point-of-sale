@@ -4,6 +4,7 @@ import { openDatabase } from './lib/db.js';
 import { migrate } from './lib/migrate.js';
 import { verifyPin } from './lib/pin.js';
 import { createSession } from './lib/session.js';
+import { productRoutes } from './routes/products.js';
 
 export function createApp(db) {
   const app = express();
@@ -11,6 +12,8 @@ export function createApp(db) {
   app.use(express.urlencoded({ extended: false }));
 
   app.get('/health', (request, response) => response.json({ ok: true }));
+
+  app.use('/products', productRoutes(db));
 
   app.post('/login', (request, response) => {
     const user = db

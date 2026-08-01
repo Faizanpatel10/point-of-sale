@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('products.title') %></title>
+  </head>
+  <body>
+    <h1><%= t('products.title') %></h1>
+
+    <form method="get" action="/products">
+      <label>
+        <%= t('products.search') %>
+        <input type="search" name="q" value="<%= search %>" placeholder="<%= t('products.searchPlaceholder') %>" />
+      </label>
+      <button type="submit"><%= t('products.search') %></button>
+    </form>
+
+    <p><a href="/products/new"><%= t('products.new') %></a></p>
+
+    <% if (products.length === 0) { %>
+      <p><%= t('products.none') %></p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('products.name') %></th>
+            <th><%= t('products.price') %></th>
+            <th><%= t('products.vatCode') %></th>
+            <th><%= t('products.category') %></th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% products.forEach(function (product) { %>
+            <tr>
+              <td><%= product.name %></td>
+              <td>
+                <%= formatRands(product.price_cents) %><% if (product.sell_by === 'WEIGHT') { %> / kg<% } %>
+              </td>
+              <td><%= product.vat_code %></td>
+              <td><%= product.category_name || '' %></td>
+              <td>
+                <a href="/products/<%= product.id %>/edit"><%= t('products.edit') %></a>
+                <form method="post" action="/products/<%= product.id %>/deactivate">
+                  <button type="submit"><%= t('products.deactivate') %></button>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </body>
+</html>

@@ -120,6 +120,18 @@ export function listTiles(db) {
     .all();
 }
 
+export function listProducts(db, search = '') {
+  return db
+    .prepare(
+      `SELECT products.*, categories.name AS category_name
+         FROM products
+         LEFT JOIN categories ON categories.id = products.category_id
+        WHERE products.active = 1 AND products.name LIKE ?
+        ORDER BY products.name`
+    )
+    .all(`%${search}%`);
+}
+
 export function searchByName(db, text) {
   return db
     .prepare('SELECT * FROM products WHERE name LIKE ? ORDER BY name')
