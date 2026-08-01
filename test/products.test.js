@@ -28,3 +28,13 @@ test('createProduct returns the new id', () => {
 
   db.close();
 });
+
+test('createProduct rejects a missing price', () => {
+  const db = freshDatabase();
+
+  assert.throws(() =>
+    createProduct(db, { name: 'Mystery item', sell_by: 'EACH', vat_code: 'STD' })
+  );
+
+  db.close();
+});
