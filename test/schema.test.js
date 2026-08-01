@@ -122,6 +122,21 @@ test('product_barcodes table has the expected columns', () => {
   db.close();
 });
 
+test('two products cannot share a barcode', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const first = insertProduct(db, { name: 'Coke 2L' });
+  const second = insertProduct(db, { name: 'Coke 500ml' });
+  const addBarcode = db.prepare(
+    'INSERT INTO product_barcodes (product_id, barcode) VALUES (?, ?)'
+  );
+
+  addBarcode.run(first.lastInsertRowid, '6001234567890');
+  assert.throws(() => addBarcode.run(second.lastInsertRowid, '6001234567890'));
+
+  db.close();
+});
+
 test('users table has the expected columns', () => {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
