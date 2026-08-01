@@ -168,6 +168,25 @@ test('users rejects an unknown role', () => {
   db.close();
 });
 
+test('the shop categories are seeded', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const names = db.prepare('SELECT name FROM categories ORDER BY id').all().map((row) => row.name);
+  assert.deepEqual(names, [
+    'Bread',
+    'Milk & Dairy',
+    'Cooldrinks',
+    'Cigarettes',
+    'Maize & Rice',
+    'Tinned',
+    'Sweets & Snacks',
+    'Fruit & Veg',
+    'Spices',
+    'Household',
+  ]);
+  db.close();
+});
+
 test('users table has the expected columns', () => {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
