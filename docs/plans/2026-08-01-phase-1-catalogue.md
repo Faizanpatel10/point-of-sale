@@ -180,7 +180,7 @@ These belong in `src/lib/weight.js`, beside `money.js`. Same discipline: integer
 
 First visible UI. Server-rendered EJS, no frontend framework.
 
-- [ ] `GET /products` — list, searchable, shows name, price, VAT code, stock
+- [ ] `GET /products` — list, searchable, shows name, price, VAT code, category
 - [ ] `GET /products/new` — form
 - [ ] `POST /products` — creates, redirects to the list
 - [ ] `GET /products/:id/edit` — form, prefilled
