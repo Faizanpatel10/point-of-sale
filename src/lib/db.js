@@ -7,5 +7,6 @@ export function openDatabase(path) {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = FULL');
+  db.pragma('foreign_keys = ON');
   return db;
 }
