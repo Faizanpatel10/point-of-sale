@@ -17,6 +17,10 @@ export function addPercentage(cents, percent) {
   return remainder * 2 >= 100 ? base + 1 : base;
 }
 
+export function sumCents(centsList) {
+  return centsList.reduce((total, cents) => total + cents, 0);
+}
+
 export function formatRands(cents) {
   const rands = Math.floor(cents / 100);
   const remainder = cents % 100;
