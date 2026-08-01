@@ -173,7 +173,6 @@ One phase at a time. One task at a time. Commit often.
 
 **Go-live is at the end of Phase 3.** Everything after that is built while the shop is already using the system. A feature that isn't in the shop isn't finished — it's just code.
 
-Add this section to the end of CLAUDE.md, then commit it. Nothing else.
 ## Autonomy
 
 Decide and proceed without asking. Pick the best option
