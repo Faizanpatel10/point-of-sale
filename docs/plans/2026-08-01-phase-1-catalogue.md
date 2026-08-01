@@ -209,10 +209,13 @@ The mechanism that lets the catalogue build itself during trading.
 - [ ] `POST /products/quick-add` — creates the product and its barcode in one transaction
 - [ ] Failing test: quick-adding an existing barcode returns the existing product rather than creating a duplicate
 - [ ] Failing test: the created product defaults to `sell_by = 'EACH'` and `active = 1`
+- [ ] Failing test: quick-adding a barcode owned by a **deactivated** product shows that product's details and offers to reactivate it, with the price confirmed — it must not create a duplicate, and must not reactivate silently
 
 **Verify:** `npm test` passes.
 
 Four fields. Nothing else. This runs mid-sale with a customer waiting — every extra field is a queue.
+
+**The deactivated case is not an edge case.** `findByBarcode` ignores deactivated products, so a discontinued line scans exactly like an unknown one — and its barcode is still on the packet in the customer's hand. The barcode is `UNIQUE`, so creating a second row is impossible anyway; the question is what the cashier sees. Reactivating silently would sell at whatever price was last set, possibly a year ago, which is the quiet kind of loss this system exists to stop. Show the old name and price, make someone confirm the price, then reactivate.
 
 ---
 
