@@ -137,6 +137,26 @@ test('two products cannot share a barcode', () => {
   db.close();
 });
 
+test('one product can have two barcodes', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const product = insertProduct(db, { name: 'Brown bread' });
+  const addBarcode = db.prepare(
+    'INSERT INTO product_barcodes (product_id, barcode) VALUES (?, ?)'
+  );
+
+  addBarcode.run(product.lastInsertRowid, '6001111111111');
+  addBarcode.run(product.lastInsertRowid, '6002222222222');
+
+  const barcodes = db
+    .prepare('SELECT barcode FROM product_barcodes WHERE product_id = ? ORDER BY barcode')
+    .all(product.lastInsertRowid)
+    .map((row) => row.barcode);
+  assert.deepEqual(barcodes, ['6001111111111', '6002222222222']);
+
+  db.close();
+});
+
 test('users table has the expected columns', () => {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
