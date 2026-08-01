@@ -8,6 +8,9 @@ import {
   findAnyByBarcode,
   addBarcode,
   listTiles,
+  linkChildProduct,
+  listParentCandidates,
+  costPerChildUnit,
 } from '../lib/products.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { t } from '../lib/strings.js';
@@ -36,15 +39,35 @@ function fieldsFromForm(body) {
   };
 }
 
+// Linking always goes through linkChildProduct, never through a direct write
+// of parent_product_id: that function holds the self-parent and one-level-deep
+// guards, and a form post must not be able to walk around them.
+function applyParentLink(db, childId, body) {
+  const parentId = body.parent_product_id;
+
+  if (!parentId) {
+    updateProduct(db, childId, { parent_product_id: null, units_per_parent: null });
+    return;
+  }
+
+  const units = String(body.units_per_parent ?? '').trim();
+  if (units === '') {
+    throw new Error('A pack needs the number of units it breaks into');
+  }
+
+  linkChildProduct(db, childId, parentId, units);
+}
+
 export function productRoutes(db) {
   const router = express.Router();
 
-  const renderForm = (response, { product, action, title, error = null }) =>
-    response.render('products/form', {
+  const renderForm = (response, { product, action, title, error = null, status = 200 }) =>
+    response.status(status).render('products/form', {
       product,
       action,
       title,
       error,
+      parentCandidates: listParentCandidates(db, product.id ?? null),
       // formatRands without its leading R: a form input wants 17.50, not
       // R17.50. Dividing by 100 here would be float arithmetic on money.
       priceRands: formatRands(product.price_cents).slice(1),
@@ -62,8 +85,22 @@ export function productRoutes(db) {
   );
 
   router.post('/', (request, response) => {
-    createProduct(db, fieldsFromForm(request.body));
-    response.redirect('/products');
+    try {
+      db.transaction(() => {
+        const id = createProduct(db, fieldsFromForm(request.body));
+        if (request.body.parent_product_id) applyParentLink(db, id, request.body);
+      })();
+    } catch (error) {
+      return renderForm(response, {
+        product: { ...BLANK_PRODUCT, ...request.body },
+        action: '/products',
+        title: t('products.newTitle'),
+        error: error.message,
+        status: 400,
+      });
+    }
+
+    return response.redirect('/products');
   });
 
   // Registered before the /:id routes so that "quick-add" is never read as an id.
@@ -151,8 +188,27 @@ export function productRoutes(db) {
   });
 
   router.post('/:id', (request, response) => {
-    updateProduct(db, request.params.id, fieldsFromForm(request.body));
-    response.redirect('/products');
+    const { id } = request.params;
+
+    try {
+      // One transaction: a rejected link must not leave the name and price
+      // edits applied on their own.
+      db.transaction(() => {
+        updateProduct(db, id, fieldsFromForm(request.body));
+        applyParentLink(db, id, request.body);
+      })();
+    } catch (error) {
+      const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+      return renderForm(response, {
+        product,
+        action: `/products/${id}`,
+        title: t('products.editTitle'),
+        error: error.message,
+        status: 400,
+      });
+    }
+
+    return response.redirect('/products');
   });
 
   router.post('/:id/deactivate', (request, response) => {
@@ -169,8 +225,13 @@ export function productRoutes(db) {
   router.get('/', (request, response) => {
     const search = request.query.q ?? '';
     const includeDeactivated = request.query.deactivated === '1';
+    const products = listProducts(db, search, includeDeactivated).map((product) => ({
+      ...product,
+      // Only meaningful for a product broken out of a pack.
+      unitCostCents: product.parent_product_id ? costPerChildUnit(db, product.id) : null,
+    }));
     response.render('products/list', {
-      products: listProducts(db, search, includeDeactivated),
+      products,
       search,
       includeDeactivated,
       formatRands,

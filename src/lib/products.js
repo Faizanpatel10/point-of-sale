@@ -64,7 +64,9 @@ export function deactivateProduct(db, id) {
 }
 
 export function linkChildProduct(db, childId, parentId, unitsPerParent) {
-  if (childId === parentId) {
+  // Compared as strings: ids arrive from a form as text and from the database
+  // as numbers, and 3 !== '3' would let a product be its own parent.
+  if (String(childId) === String(parentId)) {
     throw new Error('A product cannot be broken out of itself');
   }
 
@@ -146,6 +148,18 @@ export function findAnyByBarcode(db, barcode) {
     .get(barcode);
 
   return product ?? null;
+}
+
+// Products that may be chosen as a pack: active, not themselves broken out of
+// something else (one level only), and never the product being edited.
+export function listParentCandidates(db, excludeId = null) {
+  return db
+    .prepare(
+      `SELECT id, name FROM products
+        WHERE active = 1 AND parent_product_id IS NULL AND id IS NOT ?
+        ORDER BY name`
+    )
+    .all(excludeId);
 }
 
 export function reactivateProduct(db, id) {

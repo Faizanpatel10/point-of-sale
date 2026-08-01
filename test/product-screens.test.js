@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
-import { createProduct } from '../src/lib/products.js';
+import { createProduct, linkChildProduct, costPerChildUnit } from '../src/lib/products.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -26,6 +26,147 @@ async function stopApp(server, db) {
   await once(server, 'close');
   db.close();
 }
+
+const editProduct = (base, id, fields) =>
+  fetch(`${base}/products/${id}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      name: 'PS single',
+      sell_by: 'EACH',
+      vat_code: 'STD',
+      price: '3.50',
+      cost: '0',
+      ...fields,
+    }),
+    redirect: 'manual',
+  });
+
+function packAndSingle(db) {
+  const pack = createProduct(db, {
+    name: 'PS 20s',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 5500,
+    cost_cents: 4300,
+  });
+  const single = createProduct(db, {
+    name: 'PS single',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 350,
+  });
+  return { pack, single };
+}
+
+test('the edit form offers a parent pack and a units field', async () => {
+  const db = freshDatabase();
+  const { pack, single } = packAndSingle(db);
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/products/${single}/edit`)).text();
+
+    assert.match(html, /name="parent_product_id"/);
+    assert.match(html, /name="units_per_parent"/);
+
+    // Scoped to the parent dropdown: category ids share the same small numbers
+    // as product ids, so searching the whole page would match either list.
+    const start = html.indexOf('id="parent-select"');
+    const parentSelect = html.slice(start, html.indexOf('</select>', start));
+
+    assert.match(parentSelect, new RegExp(`value="${pack}"`), 'the pack is offered as a parent');
+    assert.doesNotMatch(
+      parentSelect,
+      new RegExp(`value="${single}"`),
+      'a product is not offered as its own parent'
+    );
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('POST /products/:id links a single to its pack', async () => {
+  const db = freshDatabase();
+  const { pack, single } = packAndSingle(db);
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await editProduct(base, single, {
+      parent_product_id: String(pack),
+      units_per_parent: '20',
+    });
+
+    assert.equal(response.status, 302);
+    const row = db
+      .prepare('SELECT parent_product_id, units_per_parent FROM products WHERE id = ?')
+      .get(single);
+    assert.deepEqual(row, { parent_product_id: pack, units_per_parent: 20 });
+    assert.equal(costPerChildUnit(db, single), 215, '4300c over 20 units');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('POST /products/:id with no parent clears an existing link', async () => {
+  const db = freshDatabase();
+  const { pack, single } = packAndSingle(db);
+  linkChildProduct(db, single, pack, 20);
+  const { server, base } = await startApp(db);
+
+  try {
+    await editProduct(base, single, { parent_product_id: '', units_per_parent: '' });
+
+    const row = db
+      .prepare('SELECT parent_product_id, units_per_parent FROM products WHERE id = ?')
+      .get(single);
+    assert.deepEqual(row, { parent_product_id: null, units_per_parent: null });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the form cannot build a two-level pack chain', async () => {
+  const db = freshDatabase();
+  const { pack, single } = packAndSingle(db);
+  linkChildProduct(db, single, pack, 20);
+  const third = createProduct(db, {
+    name: 'PS puff',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 50,
+  });
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await editProduct(base, third, {
+      name: 'PS puff',
+      parent_product_id: String(single),
+      units_per_parent: '10',
+    });
+
+    assert.notEqual(response.status, 302, 'the depth guard is not bypassed by the form');
+    const row = db.prepare('SELECT parent_product_id FROM products WHERE id = ?').get(third);
+    assert.equal(row.parent_product_id, null);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the product list shows cost per unit for a linked product', async () => {
+  const db = freshDatabase();
+  const { pack, single } = packAndSingle(db);
+  linkChildProduct(db, single, pack, 20);
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/products`)).text();
+
+    assert.match(html, /R2\.15/, 'cost per broken-out unit is shown');
+  } finally {
+    await stopApp(server, db);
+  }
+});
 
 test('GET /products hides deactivated products unless asked', async () => {
   const db = freshDatabase();

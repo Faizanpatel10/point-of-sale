@@ -73,8 +73,49 @@
         </label>
       </p>
 
+      <p>
+        <label>
+          <%= t('products.parent') %>
+          <select name="parent_product_id" id="parent-select">
+            <option value=""><%= t('products.parentNone') %></option>
+            <% parentCandidates.forEach(function (candidate) { %>
+              <option value="<%= candidate.id %>" <%= String(product.parent_product_id) === String(candidate.id) ? 'selected' : '' %>>
+                <%= candidate.name %>
+              </option>
+            <% }); %>
+          </select>
+        </label>
+      </p>
+
+      <p id="units-row">
+        <label>
+          <%= t('products.unitsPerParent') %>
+          <input
+            type="number"
+            min="1"
+            name="units_per_parent"
+            value="<%= product.units_per_parent === null || product.units_per_parent === undefined ? '' : product.units_per_parent %>"
+          />
+        </label>
+        <small><%= t('products.unitsPerParentHelp') %></small>
+      </p>
+
       <button type="submit"><%= t('products.save') %></button>
     </form>
+
+    <script>
+      // The units field only means anything once a pack is chosen. Without
+      // JavaScript both stay visible, which is harmless.
+      (function () {
+        var select = document.getElementById('parent-select');
+        var row = document.getElementById('units-row');
+        function sync() {
+          row.hidden = select.value === '';
+        }
+        select.addEventListener('change', sync);
+        sync();
+      })();
+    </script>
 
     <p><a href="/products"><%= t('products.title') %></a></p>
   </body>

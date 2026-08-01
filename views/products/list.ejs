@@ -30,6 +30,7 @@
           <tr>
             <th><%= t('products.name') %></th>
             <th><%= t('products.price') %></th>
+            <th><%= t('products.unitCost') %></th>
             <th><%= t('products.vatCode') %></th>
             <th><%= t('products.category') %></th>
             <th></th>
@@ -47,6 +48,7 @@
               <td>
                 <%= formatRands(product.price_cents) %><% if (product.sell_by === 'WEIGHT') { %> / kg<% } %>
               </td>
+              <td><%= product.unitCostCents === null ? '' : formatRands(product.unitCostCents) %></td>
               <td><%= product.vat_code %></td>
               <td><%= product.category_name || '' %></td>
               <td>
