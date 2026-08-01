@@ -10,6 +10,7 @@ import {
   searchByName,
   updateProduct,
   deactivateProduct,
+  listTiles,
 } from '../src/lib/products.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -115,6 +116,24 @@ test('deactivateProduct keeps the row', () => {
 
   const row = db.prepare('SELECT name, active FROM products WHERE id = ?').get(id);
   assert.deepEqual(row, { name: 'Discontinued sweets', active: 0 });
+
+  db.close();
+});
+
+test('listTiles returns active tiled products in order', () => {
+  const db = freshDatabase();
+  const tile = (name, tile_order) =>
+    createProduct(db, { name, sell_by: 'EACH', vat_code: 'ZER', price_cents: 500, tile_order });
+
+  tile('Loose sweets', 2);
+  tile('Single cigarette', 1);
+  createProduct(db, { name: 'Not on grid', sell_by: 'EACH', vat_code: 'STD', price_cents: 900 });
+  const retired = tile('Old tile', 3);
+  deactivateProduct(db, retired);
+
+  const names = listTiles(db).map((product) => product.name);
+
+  assert.deepEqual(names, ['Single cigarette', 'Loose sweets']);
 
   db.close();
 });

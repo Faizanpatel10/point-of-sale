@@ -63,6 +63,14 @@ export function deactivateProduct(db, id) {
   return db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id).changes;
 }
 
+export function listTiles(db) {
+  return db
+    .prepare(
+      'SELECT * FROM products WHERE tile_order IS NOT NULL AND active = 1 ORDER BY tile_order'
+    )
+    .all();
+}
+
 export function searchByName(db, text) {
   return db
     .prepare('SELECT * FROM products WHERE name LIKE ? ORDER BY name')
