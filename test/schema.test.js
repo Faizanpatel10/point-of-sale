@@ -157,6 +157,17 @@ test('one product can have two barcodes', () => {
   db.close();
 });
 
+test('users rejects an unknown role', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  assert.throws(() =>
+    db
+      .prepare('INSERT INTO users (name, pin_hash, pin_salt, role) VALUES (?, ?, ?, ?)')
+      .run('Test user', 'hash', 'salt', 'wizard')
+  );
+  db.close();
+});
+
 test('users table has the expected columns', () => {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
