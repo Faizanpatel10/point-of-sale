@@ -8,6 +8,7 @@ import {
   addBarcode,
   findByBarcode,
   searchByName,
+  updateProduct,
 } from '../src/lib/products.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -70,6 +71,32 @@ test('searchByName matches partial text, ignoring case', () => {
   const names = searchByName(db, 'bre').map((product) => product.name).sort();
 
   assert.deepEqual(names, ['Brown bread', 'White BREAD']);
+
+  db.close();
+});
+
+test('updateProduct changes only the fields given', () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Sugar 2kg',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 3999,
+    cost_cents: 3100,
+  });
+
+  updateProduct(db, id, { price_cents: 4250 });
+
+  const row = db
+    .prepare('SELECT name, price_cents, cost_cents, vat_code, active FROM products WHERE id = ?')
+    .get(id);
+  assert.deepEqual(row, {
+    name: 'Sugar 2kg',
+    price_cents: 4250,
+    cost_cents: 3100,
+    vat_code: 'STD',
+    active: 1,
+  });
 
   db.close();
 });

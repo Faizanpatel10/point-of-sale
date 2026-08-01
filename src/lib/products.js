@@ -37,6 +37,26 @@ export function addBarcode(db, productId, barcode) {
   return Number(result.lastInsertRowid);
 }
 
+// Column names cannot be bound as parameters, so an update may only name
+// columns from this list. Values are always bound.
+const UPDATABLE = new Set(Object.keys(DEFAULTS).concat(['name', 'sell_by', 'vat_code', 'price_cents']));
+
+export function updateProduct(db, id, fields) {
+  const columns = Object.keys(fields);
+  for (const column of columns) {
+    if (!UPDATABLE.has(column)) {
+      throw new Error(`Not an updatable product column: ${column}`);
+    }
+  }
+
+  const assignments = columns.map((column) => `${column} = @${column}`).join(', ');
+  const result = db
+    .prepare(`UPDATE products SET ${assignments} WHERE id = @id`)
+    .run({ ...fields, id });
+
+  return result.changes;
+}
+
 export function searchByName(db, text) {
   return db
     .prepare('SELECT * FROM products WHERE name LIKE ? ORDER BY name')
