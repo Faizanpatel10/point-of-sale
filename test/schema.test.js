@@ -49,6 +49,52 @@ test('products table has the expected columns', () => {
   db.close();
 });
 
+function insertProduct(db, overrides = {}) {
+  const product = {
+    name: 'Test product',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 1000,
+    parent_product_id: null,
+    units_per_parent: null,
+    ...overrides,
+  };
+  return db
+    .prepare(
+      `INSERT INTO products (name, sell_by, vat_code, price_cents, parent_product_id, units_per_parent)
+       VALUES (@name, @sell_by, @vat_code, @price_cents, @parent_product_id, @units_per_parent)`
+    )
+    .run(product);
+}
+
+test('products rejects an unknown sell_by', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  assert.throws(() => insertProduct(db, { sell_by: 'BANANA' }));
+  db.close();
+});
+
+test('products rejects an unknown vat_code', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  assert.throws(() => insertProduct(db, { vat_code: 'VAT' }));
+  db.close();
+});
+
+test('products rejects a parent without units_per_parent', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const parent = insertProduct(db, { name: 'PS 20s' });
+  assert.throws(() =>
+    insertProduct(db, {
+      name: 'PS single',
+      parent_product_id: parent.lastInsertRowid,
+      units_per_parent: null,
+    })
+  );
+  db.close();
+});
+
 test('users table has the expected columns', () => {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);

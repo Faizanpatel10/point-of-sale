@@ -12,5 +12,6 @@ CREATE TABLE products (
   parent_product_id INTEGER REFERENCES products(id),
   units_per_parent INTEGER,
   tile_order INTEGER,
-  active INTEGER NOT NULL DEFAULT 1
+  active INTEGER NOT NULL DEFAULT 1,
+  CHECK (parent_product_id IS NULL OR units_per_parent IS NOT NULL)
 );
