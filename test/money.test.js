@@ -33,3 +33,7 @@ test('parseRands("R49.90") returns 4990', () => {
 test('parseRands("abc") throws', () => {
   assert.throws(() => parseRands('abc'));
 });
+
+test('parseRands("49.999") throws', () => {
+  assert.throws(() => parseRands('49.999'));
+});
