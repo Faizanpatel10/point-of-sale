@@ -1,4 +1,9 @@
+const RANDS_PATTERN = /^R?\d+(\.\d{1,2})?$/;
+
 export function parseRands(input) {
+  if (!RANDS_PATTERN.test(input)) {
+    throw new Error(`Invalid rands string: ${input}`);
+  }
   const stripped = input.startsWith('R') ? input.slice(1) : input;
   const [rands, cents = '0'] = stripped.split('.');
   const centsPadded = cents.padEnd(2, '0');
