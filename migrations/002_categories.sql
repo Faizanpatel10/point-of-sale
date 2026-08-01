@@ -1,0 +1,6 @@
+CREATE TABLE categories (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  default_markup_pct INTEGER NOT NULL DEFAULT 25,
+  active INTEGER NOT NULL DEFAULT 1
+);

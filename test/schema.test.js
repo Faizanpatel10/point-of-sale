@@ -18,6 +18,14 @@ test('initial migration creates the settings and users tables', () => {
   db.close();
 });
 
+test('categories table has the expected columns', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const columns = db.pragma('table_info(categories)').map((column) => column.name);
+  assert.deepEqual(columns, ['id', 'name', 'default_markup_pct', 'active']);
+  db.close();
+});
+
 test('users table has the expected columns', () => {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
