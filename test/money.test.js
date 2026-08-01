@@ -45,3 +45,7 @@ test('addPercentage(10000, 3) returns 10300', () => {
 test('addPercentage(4990, 3) returns 5140', () => {
   assert.equal(addPercentage(4990, 3), 5140);
 });
+
+test('addPercentage(1, 3) returns 1', () => {
+  assert.equal(addPercentage(1, 3), 1);
+});
