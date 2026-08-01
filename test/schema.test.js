@@ -95,6 +95,25 @@ test('products rejects a parent without units_per_parent', () => {
   db.close();
 });
 
+test('a product can reference another product as its parent', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const parent = insertProduct(db, { name: 'PS 20s' });
+  const child = insertProduct(db, {
+    name: 'PS single',
+    parent_product_id: parent.lastInsertRowid,
+    units_per_parent: 20,
+  });
+  const row = db
+    .prepare('SELECT parent_product_id, units_per_parent FROM products WHERE id = ?')
+    .get(child.lastInsertRowid);
+  assert.deepEqual(row, {
+    parent_product_id: Number(parent.lastInsertRowid),
+    units_per_parent: 20,
+  });
+  db.close();
+});
+
 test('users table has the expected columns', () => {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
