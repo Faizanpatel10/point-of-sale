@@ -201,3 +201,25 @@ even if deleting looks obviously correct.
 
 Exception: the TDD rule stands. Code written before its
 failing test gets deleted, and that needs no permission.
+
+Add this section to the end of CLAUDE.md, then commit it. Nothing else.
+## Change report
+
+End every task with a plain list of everything touched,
+under the heading "Changed in this task":
+
+- files created
+- files edited, and what changed in each
+- files deleted
+- dependencies added or removed
+- config or settings altered
+- commits made, with hashes
+
+Include anything done beyond the literal task instruction,
+and say why it was needed. Small edits count — a tidy-up,
+a rename, a fixed typo, a gitignore line.
+
+If nothing extra was done, say so explicitly.
+
+This list is not a summary of the work. It is a record of
+what changed on disk, so nothing happens unnoticed.
