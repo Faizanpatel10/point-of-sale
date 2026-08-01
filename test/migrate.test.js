@@ -15,3 +15,12 @@ test('migrate creates schema_migrations on an empty database', () => {
   assert.ok(table);
   db.close();
 });
+
+test('migrate applies each file only once', () => {
+  const db = openDatabase(':memory:');
+  migrate(db, FIXTURES);
+  migrate(db, FIXTURES);
+  const applied = db.prepare('SELECT name FROM schema_migrations').all();
+  assert.deepEqual(applied, [{ name: '001_create_widgets.sql' }]);
+  db.close();
+});
