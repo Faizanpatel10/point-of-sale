@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRands } from '../src/lib/money.js';
+import { parseRands, formatRands } from '../src/lib/money.js';
 
 test('parseRands("49.90") returns 4990', () => {
   assert.equal(parseRands('49.90'), 4990);
+});
+
+test('formatRands(4990) returns "R49.90"', () => {
+  assert.equal(formatRands(4990), 'R49.90');
 });
