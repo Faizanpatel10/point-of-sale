@@ -140,6 +140,9 @@ This system holds cash records, customer debt, and personal information — POPI
 - English, Gujarati, Hindi. Fonts bundled locally, never fetched from a CDN.
 - Receipts are always English — they are tax documents.
 
+### Scratch files
+- Throwaway verification scripts go in `scratch/`, which is gitignored. Never write them outside the repo.
+
 ---
 
 ## Definition of done
