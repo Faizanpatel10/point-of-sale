@@ -202,7 +202,6 @@ even if deleting looks obviously correct.
 Exception: the TDD rule stands. Code written before its
 failing test gets deleted, and that needs no permission.
 
-Add this section to the end of CLAUDE.md, then commit it. Nothing else.
 ## Change report
 
 End every task with a plain list of everything touched,
