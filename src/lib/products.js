@@ -57,6 +57,12 @@ export function updateProduct(db, id, fields) {
   return result.changes;
 }
 
+// Products are never deleted: a deleted row breaks every past sale that
+// referenced it.
+export function deactivateProduct(db, id) {
+  return db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id).changes;
+}
+
 export function searchByName(db, text) {
   return db
     .prepare('SELECT * FROM products WHERE name LIKE ? ORDER BY name')

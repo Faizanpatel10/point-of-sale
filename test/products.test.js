@@ -9,6 +9,7 @@ import {
   findByBarcode,
   searchByName,
   updateProduct,
+  deactivateProduct,
 } from '../src/lib/products.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -97,6 +98,23 @@ test('updateProduct changes only the fields given', () => {
     vat_code: 'STD',
     active: 1,
   });
+
+  db.close();
+});
+
+test('deactivateProduct keeps the row', () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Discontinued sweets',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 250,
+  });
+
+  deactivateProduct(db, id);
+
+  const row = db.prepare('SELECT name, active FROM products WHERE id = ?').get(id);
+  assert.deepEqual(row, { name: 'Discontinued sweets', active: 0 });
 
   db.close();
 });
