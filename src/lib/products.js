@@ -26,7 +26,7 @@ export function createProduct(db, fields) {
     )
     .run({ ...DEFAULTS, ...fields });
 
-  return Number(result.lastInsertRowid);
+  return result.lastInsertRowid;
 }
 
 export function addBarcode(db, productId, barcode) {
@@ -34,7 +34,7 @@ export function addBarcode(db, productId, barcode) {
     .prepare('INSERT INTO product_barcodes (product_id, barcode) VALUES (?, ?)')
     .run(productId, barcode);
 
-  return Number(result.lastInsertRowid);
+  return result.lastInsertRowid;
 }
 
 // Column names cannot be bound as parameters, so an update may only name
