@@ -27,6 +27,23 @@ async function stopApp(server, db) {
   db.close();
 }
 
+test('GET /products?q= filters the list', async () => {
+  const db = freshDatabase();
+  for (const name of ['Brown bread', 'Milk 1L']) {
+    createProduct(db, { name, sell_by: 'EACH', vat_code: 'ZER', price_cents: 1500 });
+  }
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/products?q=bre`)).text();
+
+    assert.match(html, /Brown bread/);
+    assert.doesNotMatch(html, /Milk 1L/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('GET /products lists products with price, VAT code and category', async () => {
   const db = freshDatabase();
   const categoryId = db
