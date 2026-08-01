@@ -17,3 +17,7 @@ test('formatRands(0) returns "R0.00"', () => {
 test('formatRands(5) returns "R0.05"', () => {
   assert.equal(formatRands(5), 'R0.05');
 });
+
+test('parseRands("49.9") returns 4990', () => {
+  assert.equal(parseRands('49.9'), 4990);
+});

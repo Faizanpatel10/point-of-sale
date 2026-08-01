@@ -1,6 +1,7 @@
 export function parseRands(input) {
-  const [rands, cents] = input.split('.');
-  return Number(rands) * 100 + Number(cents);
+  const [rands, cents = '0'] = input.split('.');
+  const centsPadded = cents.padEnd(2, '0');
+  return Number(rands) * 100 + Number(centsPadded);
 }
 
 export function formatRands(cents) {
