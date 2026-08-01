@@ -9,3 +9,7 @@ test('parseRands("49.90") returns 4990', () => {
 test('formatRands(4990) returns "R49.90"', () => {
   assert.equal(formatRands(4990), 'R49.90');
 });
+
+test('formatRands(0) returns "R0.00"', () => {
+  assert.equal(formatRands(0), 'R0.00');
+});
