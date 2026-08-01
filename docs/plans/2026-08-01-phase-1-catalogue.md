@@ -65,10 +65,10 @@ The central table of the whole system. Get it right.
 | `pack_size` | INTEGER NOT NULL DEFAULT 1 | units per supplier case |
 | `parent_product_id` | INTEGER | FK → products, null unless broken from a pack |
 | `units_per_parent` | INTEGER | e.g. 20 for a single cigarette |
-| `stock_qty` | INTEGER NOT NULL DEFAULT 0 | units, or grams if WEIGHT |
-| `reorder_level` | INTEGER NOT NULL DEFAULT 0 | |
 | `tile_order` | INTEGER | position on the tile grid, null = not on grid |
 | `active` | INTEGER NOT NULL DEFAULT 1 | |
+
+**Stock lives in `stock_movements`, not on `products`.** There is deliberately no `stock_qty` and no `reorder_level` column here — stock level is the sum of its movements, per `CLAUDE.md`. A quantity column that nothing maintains drifts from reality and cannot answer "why does the system think I have 12 loaves?". Both arrive with `stock_movements`, in the phase that first moves stock.
 
 - [ ] Watch it pass, commit
 
