@@ -25,3 +25,7 @@ test('parseRands("49.9") returns 4990', () => {
 test('parseRands("49") returns 4900', () => {
   assert.equal(parseRands('49'), 4900);
 });
+
+test('parseRands("R49.90") returns 4990', () => {
+  assert.equal(parseRands('R49.90'), 4990);
+});

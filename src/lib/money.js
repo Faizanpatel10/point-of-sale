@@ -1,5 +1,6 @@
 export function parseRands(input) {
-  const [rands, cents = '0'] = input.split('.');
+  const stripped = input.startsWith('R') ? input.slice(1) : input;
+  const [rands, cents = '0'] = stripped.split('.');
   const centsPadded = cents.padEnd(2, '0');
   return Number(rands) * 100 + Number(centsPadded);
 }
