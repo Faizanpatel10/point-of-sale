@@ -228,9 +228,9 @@ test('GET /products?q= filters the list', async () => {
 
 test('GET /products lists products with price, VAT code and category', async () => {
   const db = freshDatabase();
-  const categoryId = db
-    .prepare('INSERT INTO categories (name) VALUES (?)')
-    .run('Bread').lastInsertRowid;
+  // Bread is one of the seeded categories, so use it rather than adding a
+  // second one with the same name.
+  const categoryId = db.prepare('SELECT id FROM categories WHERE name = ?').get('Bread').id;
   createProduct(db, {
     name: 'Brown bread',
     sell_by: 'EACH',
