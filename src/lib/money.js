@@ -10,6 +10,13 @@ export function parseRands(input) {
   return Number(rands) * 100 + Number(centsPadded);
 }
 
+export function addPercentage(cents, percent) {
+  const numerator = cents * (100 + percent);
+  const base = Math.floor(numerator / 100);
+  const remainder = numerator % 100;
+  return remainder * 2 >= 100 ? base + 1 : base;
+}
+
 export function formatRands(cents) {
   const rands = Math.floor(cents / 100);
   const remainder = cents % 100;

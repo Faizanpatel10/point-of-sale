@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRands, formatRands } from '../src/lib/money.js';
+import { parseRands, formatRands, addPercentage } from '../src/lib/money.js';
 
 test('parseRands("49.90") returns 4990', () => {
   assert.equal(parseRands('49.90'), 4990);
@@ -36,4 +36,8 @@ test('parseRands("abc") throws', () => {
 
 test('parseRands("49.999") throws', () => {
   assert.throws(() => parseRands('49.999'));
+});
+
+test('addPercentage(10000, 3) returns 10300', () => {
+  assert.equal(addPercentage(10000, 3), 10300);
 });
