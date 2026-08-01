@@ -1,10 +1,31 @@
-{
-  "permissions": {
-    "allow": [
-      "PowerShell(git init)",
-      "PowerShell(npm init -y)"
-    ]
-  },
+"permissions": {
+  "allow": [
+    "Bash(npm test)",
+    "Bash(npm run dev)",
+    "Bash(npm install *)",
+    "Bash(git add *)",
+    "Bash(git commit *)",
+    "Bash(git status)",
+    "Bash(git log *)",
+    "Bash(git diff *)",
+    "Bash(node *)",
+    "Read(*)",
+    "Write(src/**)",
+    "Write(test/**)",
+    "Write(migrations/**)",
+    "Edit(src/**)",
+    "Edit(test/**)"
+  ],
+  "deny": [
+    "Bash(rm *)",
+    "Bash(git rm *)",
+    "Bash(git reset --hard *)",
+    "Bash(git checkout -- *)",
+    "Bash(git push --force *)",
+    "Write(docs/**)",
+    "Write(CLAUDE.md)"
+  ]
+},
   "enabledPlugins": {
     "superpowers@superpowers-marketplace": true
   }
