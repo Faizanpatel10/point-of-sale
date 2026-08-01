@@ -1,270 +1,273 @@
 # Phase 1: Catalogue — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Read `CLAUDE.md` before starting.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:executing-plans`. Read `CLAUDE.md` first. One task at a time, verification output shown after each.
 
-**Goal:** A product catalogue the shop can actually load 150 lines into, where every barcode scans to the right product at the right price with the right VAT code — and nothing else built.
+**Goal:** A product catalogue that handles the three ways this shop sells things, plus the screens to manage it. Seeded with the fastest-moving lines.
 
-**Done when:** 150 real products are in the database and each one scans correctly.
+**Depends on:** Phase 0 complete. `money.js`, `db.js`, `migrate.js`, `pin.js` all exist and are tested.
 
-**Architecture:** Same single process as Phase 0. EJS pages served by the existing Express app, reading and writing the local SQLite file through the existing `openDatabase`. No new dependencies. No network calls anywhere.
-
-**Builds on Phase 0:** `src/lib/money.js`, `src/lib/db.js`, `src/lib/migrate.js`, `src/lib/pin.js`, `src/server.js`. Reuse them; do not reimplement.
+**Out of scope:** the till, sales, payments, stock movements, purchases, reports, login screens. Products get created and edited here; they get *sold* in Phase 2.
 
 ---
 
-## Decisions taken before writing this plan
+## The three selling modes
 
-Three of the spec's §15 open questions had to be answered first, because each one changes the schema:
+Every product is exactly one of these. The mode is a column, not a guess.
 
-| Question | Answer | Consequence |
+| Mode | Example | Identified by | Quantity |
+|---|---|---|---|
+| `EACH` | Tin of pilchards, 2L Coke | Barcode scan | Whole numbers |
+| `WEIGHT` | Tomatoes, mealie meal, spice | Tile tap | Grams (integer) |
+| `EACH` (broken from a pack) | Single cigarette | Tile tap | Whole numbers |
+
+**Weight is stored in grams as an integer.** Never kilograms as a float. `0.1 + 0.2` breaks weight exactly as it breaks money. Price for a weight product is stored as **cents per kilogram**.
+
+**Pack breaking** is two linked product rows, not one clever row. "PS 20s" is a normal `EACH` product with a barcode. "PS single" is a separate `EACH` product with no barcode, a `parent_product_id` pointing at the pack, and `units_per_parent = 20`. The operation that converts one into the other is a stock movement and belongs to a later phase — Phase 1 only models the relationship.
+
+---
+
+## Task 1 — Migration 002: categories
+
+- [ ] Failing test: after migrating, `categories` exists with the expected columns
+- [ ] Watch it fail
+- [ ] Create `migrations/002_categories.sql`:
+  - `id INTEGER PRIMARY KEY`
+  - `name TEXT NOT NULL UNIQUE`
+  - `default_markup_pct INTEGER NOT NULL DEFAULT 25`
+  - `active INTEGER NOT NULL DEFAULT 1`
+- [ ] Watch it pass, commit
+
+**Verify:** `npm test` passes.
+
+Markup is a whole-number percentage. No decimals — nobody prices at 25.5%.
+
+---
+
+## Task 2 — Migration 003: products
+
+The central table of the whole system. Get it right.
+
+- [ ] Failing test: `products` exists with the expected columns
+- [ ] Watch it fail
+- [ ] Create `migrations/003_products.sql`:
+
+| Column | Type | Notes |
 |---|---|---|
-| Goods sold by weight? | **Yes, some** | Quantity cannot be a plain integer count |
-| Loosies / broken packs sold? | **Yes** | The unit sold differs from the unit bought |
-| Gujarati / Hindi script? | **Deferred** | `name_gu` / `name_hi` exist, stay empty, no fonts bundled yet |
+| `id` | INTEGER PRIMARY KEY | |
+| `name` | TEXT NOT NULL | English |
+| `name_gu` | TEXT | Gujarati, nullable |
+| `name_hi` | TEXT | Hindi, nullable |
+| `category_id` | INTEGER | FK → categories |
+| `sell_by` | TEXT NOT NULL | `CHECK (sell_by IN ('EACH','WEIGHT'))` |
+| `vat_code` | TEXT NOT NULL | `CHECK (vat_code IN ('STD','ZER','EXE'))` |
+| `cost_cents` | INTEGER NOT NULL DEFAULT 0 | per unit, or per kg if WEIGHT |
+| `price_cents` | INTEGER NOT NULL | per unit, or per kg if WEIGHT |
+| `pack_size` | INTEGER NOT NULL DEFAULT 1 | units per supplier case |
+| `parent_product_id` | INTEGER | FK → products, null unless broken from a pack |
+| `units_per_parent` | INTEGER | e.g. 20 for a single cigarette |
+| `stock_qty` | INTEGER NOT NULL DEFAULT 0 | units, or grams if WEIGHT |
+| `reorder_level` | INTEGER NOT NULL DEFAULT 0 | |
+| `tile_order` | INTEGER | position on the tile grid, null = not on grid |
+| `active` | INTEGER NOT NULL DEFAULT 1 | |
 
-### Quantity is integer thousandths. Always.
-
-The same rule as money, applied to weight. `1.35 kg` is stored as `1350`. A packet of six is stored as `6000`.
-
-```js
-// WRONG — the money rule exists for exactly this reason
-const qty = 1.35;              // 0.1 + 0.2 problems, now in your stock figures
-
-// RIGHT
-const qtyMilli = 1350;         // thousandths of a unit
-```
-
-Name variables `_milli` so a mistake is visible on sight. Database columns are `INTEGER`. A weight that silently loses precision is a stock count that never reconciles.
-
-### Pack size means two different things — keep them apart
-
-- `units_per_pack` — how many sellable units come in one purchase pack. A case of 24 Cokes: `24`. A carton of 20 cigarettes sold as loosies: `20`. Used to divide purchase cost, per spec §8.4.
-- **Stock is always counted in sellable units**, never in packs. Buying one carton adds 20 units, not 1.
-
-That single rule is what makes loosies work without special cases.
-
----
-
-## Out of scope for Phase 1
-
-Do not build these here. They belong to the phases that use them:
-
-- The till, cart, or any selling (Phase 2)
-- `stock_movements` and live stock levels — **nothing moves stock in Phase 1**, so the table belongs to the phase that first does. Per `CLAUDE.md`, stock is never a column you edit, so `products` gets **no `stock_qty` column**.
-- Purchases, supplier invoices, cost recalculation, margin alerts (Phase 4)
-- Customers and credit (Phase 3)
-- Tile images. Tiles are **text plus a colour** in Phase 1. Picture buttons need file upload and storage; add them when someone asks.
-- Product-database barcode lookup (spec §9 "optional accelerator") — a network call, explicitly a convenience, never a dependency
-
----
-
-## Outstanding from Phase 0
-
-The spec's Phase 0 row (§13) lists **PIN login, settings and a printer test**. The Phase 0 plan scoped those out and they were never built.
-
-- **PIN login — resolved.** It is Task 1 of this plan, built before any catalogue page exists, so no product-editing URL is ever open.
-- **Settings UI and printer test — still outstanding.** Neither blocks the catalogue. The printer test belongs with receipts in Phase 2; settings belongs with whatever first needs a configurable value.
-- **`users.role` has no database constraint.** SQLite cannot add a `CHECK` to an existing table without rebuilding it, and rebuilding means dropping a table that has already run in a migration. Role is validated in application code for now; the constraint is a forward-only migration for whenever the table next changes.
-
----
-
-## Task 1 — PIN login and session
-
-The catalogue is built behind this, not in front of it.
-
-**No new dependency.** Sessions are an in-memory `Map` keyed by a random token in a cookie — this is one process on one PC. A server restart logs everyone out, which costs a cashier four digits. `express-session` and a session store are not worth their weight here.
-
-- [ ] Failing test: `POST /login` with a correct name and PIN returns a session cookie
-- [ ] Watch it fail, implement `src/lib/session.js` and the route using the existing `verifyPin`, watch it pass, commit
-- [ ] Failing test: `POST /login` with a wrong PIN sets no cookie and re-renders with an error
-- [ ] Failing test: the error message does not reveal whether the *name* or the *PIN* was wrong
-- [ ] Failing test: `GET /products` without a session redirects to `/login`
-- [ ] Failing test: `GET /products` with a valid session returns 200
-- [ ] Failing test: `POST /logout` invalidates the session; reusing the old cookie redirects to `/login`
-- [ ] Each: watch it fail, watch it pass, commit
-- [ ] Add a `create-user` script that reads the PIN from **stdin, never argv**, so it cannot land in shell history
-
-**Verify:** `npm test` passes. Create a user with the script, log in through the browser, confirm `/products` is unreachable when logged out.
-
-**Never log the PIN, the session token, or the hash.** Not at any log level, not in an error message.
-
----
-
-## Task 2 — Migration 002: categories, products, barcodes
-
-- [ ] Write a failing test: after migrating, `categories`, `products` and `product_barcodes` exist with their expected columns
-- [ ] Watch it fail
-- [ ] Create `migrations/002_catalogue.sql`:
-  - `categories` — `id INTEGER PRIMARY KEY`, `name TEXT NOT NULL UNIQUE`, `default_markup_pct INTEGER NOT NULL DEFAULT 0`
-  - `products` — `id INTEGER PRIMARY KEY`, `name TEXT NOT NULL`, `name_gu TEXT`, `name_hi TEXT`, `category_id INTEGER REFERENCES categories(id)`, `unit_of_measure TEXT NOT NULL DEFAULT 'each'`, `units_per_pack INTEGER NOT NULL DEFAULT 1`, `cost_per_unit_cents INTEGER`, `selling_price_cents INTEGER NOT NULL`, `vat_code TEXT NOT NULL`, `reorder_level_milli INTEGER`, `tile_position INTEGER`, `tile_colour TEXT`, `active INTEGER NOT NULL DEFAULT 1`
-  - `product_barcodes` — `id INTEGER PRIMARY KEY`, `product_id INTEGER NOT NULL REFERENCES products(id)`, `barcode TEXT NOT NULL UNIQUE`
-- [ ] Add `CHECK (vat_code IN ('STD','ZER','EXE'))` and `CHECK (unit_of_measure IN ('each','kg'))`
 - [ ] Watch it pass, commit
 
-**Verify:** `npm test` passes. Migration runs twice with no error (the Phase 0 runner already guarantees this — prove it, don't assume it).
+Then, each as its own red-green-commit cycle:
 
-**Why `UNIQUE` on barcode:** two products sharing a barcode means the till picks one at random. Let the database refuse.
-
-**Why a `CHECK` on `vat_code`:** a typo'd VAT code is a SARS problem, not a display bug. Getting it wrong has legal consequences (spec §8.6).
-
----
-
-## Task 3 — Quantity module (TDD)
-
-Mirrors `money.js`. All values are **integer thousandths**. No floats in this file.
-
-- [ ] Create `test/quantity.test.js`
-- [ ] Write a failing test: `parseQuantity("1.35")` returns `1350`
-- [ ] Run `npm test`. **Watch it fail.** Confirm it fails because the function doesn't exist, not because of a typo.
-- [ ] Create `src/lib/quantity.js`, minimal code to pass
-- [ ] Watch it pass, commit
-
-Then the same five-step cycle for each of these:
-
-- [ ] `parseQuantity("2")` returns `2000`
-- [ ] `parseQuantity("0.5")` returns `500`
-- [ ] `parseQuantity("1.005")` returns `1005` (three decimals is the limit)
-- [ ] `parseQuantity("1.0005")` throws (finer than a thousandth)
-- [ ] `parseQuantity("abc")` throws
-- [ ] `parseQuantity("-1")` throws (negative quantity is not a thing you can sell)
-- [ ] `formatQuantity(1350, 'kg')` returns `"1.35 kg"`
-- [ ] `formatQuantity(6000, 'each')` returns `"6"` (whole units show no decimals)
-- [ ] `formatQuantity(500, 'kg')` returns `"0.5 kg"`
-
-**Verify:** `npm test` shows all quantity tests passing, zero failures.
-
-**Do not** add quantity × price here. That produces a line total, which belongs to the till in Phase 2.
-
----
-
-## Task 4 — Category repository (TDD)
-
-- [ ] Failing test: `createCategory(db, { name: 'Bread', defaultMarkupPct: 25 })` returns an id, and the row reads back
-- [ ] Watch it fail, implement in `src/lib/categories.js`, watch it pass, commit
-- [ ] Failing test: two categories with the same name is rejected
-- [ ] Watch it fail, watch it pass, commit
-- [ ] Failing test: `listCategories(db)` returns them ordered by name
-- [ ] Watch it fail, watch it pass, commit
-
-**Verify:** `npm test` passes. Parameterised queries only — no string-concatenated SQL.
-
----
-
-## Task 5 — Product repository (TDD)
-
-- [ ] Failing test: `createProduct(db, {...})` with name, price, VAT code and category returns an id and reads back with every field intact
-- [ ] Watch it fail, implement in `src/lib/products.js`, watch it pass, commit
-- [ ] Failing test: a product with `vat_code: 'XXX'` is rejected
-- [ ] Failing test: a product with a negative `selling_price_cents` is rejected
-- [ ] Failing test: `updateProduct` changes the selling price and leaves other fields untouched
-- [ ] Failing test: `deactivateProduct` sets `active = 0` and the row still exists
-- [ ] Each: watch it fail, watch it pass, commit
+- [ ] Inserting `sell_by = 'BANANA'` throws
+- [ ] Inserting `vat_code = 'VAT'` throws
+- [ ] A product with `parent_product_id` set and `units_per_parent` null throws
+- [ ] A product row can reference another product as its parent
 
 **Verify:** `npm test` passes.
 
-**Never delete a product.** It may appear on a past sale. Deactivate it.
+**Do not** add `barcode` as a column here. One product can carry several barcodes — that's Task 3.
 
 ---
 
-## Task 6 — Barcode lookup (TDD)
+## Task 3 — Migration 004: barcodes
 
-This is the function the whole phase is judged on — 150 products scanning correctly means this working 150 times.
+- [ ] Failing test: `product_barcodes` exists, `barcode` is UNIQUE
+- [ ] Watch it fail
+- [ ] Create `migrations/004_barcodes.sql`:
+  - `id INTEGER PRIMARY KEY`
+  - `product_id INTEGER NOT NULL` FK → products
+  - `barcode TEXT NOT NULL UNIQUE`
+- [ ] Watch it pass, commit
+- [ ] Failing test: two products cannot share a barcode
+- [ ] Watch it fail, watch it pass, commit
+- [ ] Failing test: one product can have two barcodes
+- [ ] Watch it fail, watch it pass, commit
 
-- [ ] Failing test: `addBarcode(db, productId, '6001234567890')` then `findByBarcode(db, '6001234567890')` returns that product
-- [ ] Watch it fail, implement, watch it pass, commit
-- [ ] Failing test: `findByBarcode` returns `undefined` for an unknown barcode (it must not throw — the till shows the quick-add box instead)
-- [ ] Failing test: one product can hold two barcodes and both find it
-- [ ] Failing test: the same barcode on two products is rejected
-- [ ] Failing test: an inactive product is not returned by `findByBarcode`
-- [ ] Each: watch it fail, watch it pass, commit
+**Verify:** `npm test` passes.
+
+**Why a separate table:** the same product often carries a different barcode after a packaging change, and you will scan both for months. One product, many barcodes.
+
+---
+
+## Task 4 — Migration 005: role constraint
+
+Settles the open question from Phase 0.
+
+- [ ] Failing test: inserting a user with `role = 'wizard'` throws
+- [ ] Watch it fail
+- [ ] Create `migrations/005_user_roles.sql` — rebuild `users` with `CHECK (role IN ('cashier','manager','owner'))`
+- [ ] Watch it pass, commit
+
+**Verify:** `npm test` passes. Existing user tests still pass.
+
+SQLite cannot add a CHECK constraint to an existing table. This means create-new, copy, drop-old, rename — inside a transaction. **This migration deletes and recreates a table, so ask before running it.**
+
+---
+
+## Task 5 — Product repository
+
+Plain functions over the database. No ORM, no class hierarchy.
+
+Create `src/lib/products.js`. Each of these is its own red-green-commit cycle:
+
+- [ ] `createProduct(db, fields)` returns the new id
+- [ ] `createProduct` rejects a missing `price_cents`
+- [ ] `createProduct` rejects `sell_by = 'WEIGHT'` combined with a `parent_product_id` (you cannot break a pack of loose tomatoes)
+- [ ] `findByBarcode(db, barcode)` returns the product
+- [ ] `findByBarcode` returns null for an unknown barcode
+- [ ] `searchByName(db, text)` matches partial, case-insensitive
+- [ ] `updateProduct(db, id, fields)` changes only the fields given
+- [ ] `deactivateProduct(db, id)` sets `active = 0` and does **not** delete the row
+- [ ] `listTiles(db)` returns active products with a `tile_order`, in order
+
+**Verify:** `npm test` passes.
+
+**Products are never deleted.** A deleted product breaks every past sale that referenced it. Deactivate instead — always.
+
+---
+
+## Task 6 — Pack breaking model
+
+- [ ] Failing test: `linkChildProduct(db, childId, parentId, unitsPerParent)` sets both fields
+- [ ] Watch it fail, watch it pass, commit
+- [ ] Failing test: a child cannot be its own parent
+- [ ] Watch it fail, watch it pass, commit
+- [ ] Failing test: a child cannot itself have children (one level only)
+- [ ] Watch it fail, watch it pass, commit
+- [ ] Failing test: `costPerChildUnit(db, childId)` returns parent cost ÷ `units_per_parent`, rounded, in cents
+- [ ] Watch it fail, watch it pass, commit
+
+**Verify:** `npm test` passes.
+
+Rounding matters here. A pack costing 4300 cents ÷ 20 = 215 exactly. A pack costing 4295 ÷ 20 = 214.75 — decide the rule, test it, write it down in the code comment.
+
+---
+
+## Task 7 — Weight handling
+
+- [ ] Failing test: `weightLineTotal(pricePerKgCents, grams)` — 3500 c/kg × 1400 g returns 4900
+- [ ] Watch it fail, watch it pass, commit
+- [ ] `weightLineTotal(3500, 0)` returns 0
+- [ ] `weightLineTotal(3500, 1)` returns 4 — check the rounding by hand first: 3.5 c, rounds to 4
+- [ ] `weightLineTotal(3500, 999999)` does not overflow
+- [ ] `parseWeight("1.4")` returns 1400 grams
+- [ ] `parseWeight("0.05")` returns 50
+- [ ] `parseWeight("abc")` throws
+
+These belong in `src/lib/weight.js`, beside `money.js`. Same discipline: integers in, integers out.
 
 **Verify:** `npm test` passes.
 
 ---
 
-## Task 7 — Product list and search page
+## Task 8 — Product screens
 
-- [ ] Failing test: `GET /products` returns 200 and the page contains a product created in the test
-- [ ] Watch it fail
-- [ ] Create `views/products/list.ejs` and the route, reusing the app factory in `src/server.js`
-- [ ] Watch it pass, commit
-- [ ] Failing test: `GET /products?q=bre` returns products matching "bre" and excludes non-matching ones
-- [ ] Watch it fail, watch it pass, commit
+First visible UI. Server-rendered EJS, no frontend framework.
 
-**Verify:** `npm test` passes. `npm run dev`, open `/products`, see the list.
+- [ ] `GET /products` — list, searchable, shows name, price, VAT code, stock
+- [ ] `GET /products/new` — form
+- [ ] `POST /products` — creates, redirects to the list
+- [ ] `GET /products/:id/edit` — form, prefilled
+- [ ] `POST /products/:id` — updates
+- [ ] `POST /products/:id/deactivate` — deactivates
 
-**All user-facing strings go in translation files** (`CLAUDE.md`). Set that structure up here, on the first page that has any — English only for now.
+Each route gets a test that asserts status code and that the database changed as expected.
 
----
+Form rules:
+- Prices are typed in rands, converted with `parseRands` on submit
+- `sell_by` is a radio: "Each" or "By weight"
+- `vat_code` is a dropdown: Standard 15% / Zero-rated / Exempt
+- If `sell_by = WEIGHT`, the price label reads "Price per kg"
 
-## Task 8 — Add and edit product form
+**Verify:** `npm test` passes. `npm run dev`, then create, edit and deactivate a product in the browser.
 
-- [ ] Failing test: `POST /products` with valid fields creates the product and redirects
-- [ ] Watch it fail, build `views/products/form.ejs` and the routes, watch it pass, commit
-- [ ] Failing test: `POST /products` with a bad VAT code re-renders the form with an error and creates nothing
-- [ ] Failing test: prices are entered as rands (`"12.50"`) and stored as cents (`1250`) — via `parseRands`, never a new parser
-- [ ] Failing test: `POST /products/:id` edits an existing product
-- [ ] Each: watch it fail, watch it pass, commit
-
-**Verify:** `npm test` passes. Add a product through the browser, confirm the price in the database is integer cents.
+**Keep it plain.** No CSS framework, no JavaScript beyond what a form needs. This screen is used by you, not by a cashier under pressure.
 
 ---
 
 ## Task 9 — Quick-add
 
-The fifteen-second box from spec §9. Name, cost, selling price, VAT code — nothing else.
+The mechanism that lets the catalogue build itself during trading.
 
-- [ ] Failing test: `POST /products/quick` with a barcode, name and price creates the product **and** its barcode in one transaction
-- [ ] Watch it fail, implement, watch it pass, commit
-- [ ] Failing test: if the barcode insert fails, no product row is left behind (one transaction, per `CLAUDE.md`)
-- [ ] Watch it fail, watch it pass, commit
+- [ ] `GET /products/quick-add?barcode=XXX` — minimal form: name, cost, price, VAT code
+- [ ] `POST /products/quick-add` — creates the product and its barcode in one transaction
+- [ ] Failing test: quick-adding an existing barcode returns the existing product rather than creating a duplicate
+- [ ] Failing test: the created product defaults to `sell_by = 'EACH'` and `active = 1`
 
-**Verify:** `npm test` passes. The failure case must leave the database exactly as it was.
+**Verify:** `npm test` passes.
 
-**Keep this form to four fields.** Every extra field is a cashier keeping a customer waiting. The full edit form exists for everything else.
-
----
-
-## Task 10 — Tile grid
-
-For products with no barcode — loose sweets, single cigarettes, bread from a local baker.
-
-- [ ] Failing test: `GET /products/tiles` returns only products with a non-null `tile_position`, ordered by it
-- [ ] Watch it fail, implement, watch it pass, commit
-- [ ] Failing test: setting a tile position on a product puts it in the grid; clearing it removes it
-- [ ] Watch it fail, watch it pass, commit
-
-**Verify:** `npm test` passes. `npm run dev`, open the tile grid, see the tiles in order.
-
-Text and colour only. No images.
+Four fields. Nothing else. This runs mid-sale with a customer waiting — every extra field is a queue.
 
 ---
 
-## Task 11 — Phase 1 done check
+## Task 10 — Tile grid editor
 
-Confirm every line by running it, not by memory:
+- [ ] `GET /products/tiles` — shows current grid order
+- [ ] `POST /products/tiles` — saves a new order
+- [ ] Failing test: setting `tile_order` on a product puts it in `listTiles` output
+- [ ] Failing test: setting `tile_order` to null removes it
+
+**Verify:** `npm test` passes.
+
+Reordering can be a number typed into a box. Drag-and-drop is not required and is not worth the JavaScript.
+
+---
+
+## Task 11 — Seed the catalogue
+
+Manual work. No code.
+
+- [ ] Create a category list: Bread, Milk & Dairy, Cooldrinks, Cigarettes, Maize & Rice, Tinned, Sweets & Snacks, Fruit & Veg, Spices, Household
+- [ ] Enter every unbarcoded item first — all fruit, veg, spices, single cigarettes. **These have no scan fallback, so they must exist before go-live.**
+- [ ] Enter roughly 150 of the fastest-moving barcoded lines
+- [ ] Set `tile_order` on everything unbarcoded so it appears on the grid
+- [ ] Have the accountant check the VAT codes
+
+**Verify:** `listTiles` returns every unbarcoded product. Scanning any of the seeded packaged items finds them.
+
+**VAT reminder:** fresh fruit and veg are zero-rated; spices are standard-rated; cigarettes standard-rated. Three products on one grid, three different codes. Do not guess — if unsure, flag it for the accountant rather than picking one.
+
+---
+
+## Task 12 — Phase 1 done check
+
+Run every command. Do not answer from memory.
 
 - [ ] `npm test` — all pass, zero failures
-- [ ] `npm run dev` — starts clean, no warnings
-- [ ] `git status` — working tree clean
-- [ ] `git log --oneline` — a commit per task, messages explain *why*
-- [ ] Search the codebase for `parseFloat`, `Number(`, `.toFixed(` — permitted only in `src/lib/money.js` and `src/lib/quantity.js`
-- [ ] Search for string-concatenated SQL — every query is parameterised
-- [ ] Log out, confirm no catalogue URL is reachable without a session
-- [ ] **150 real products entered by the shop**, each with a VAT code
-- [ ] Scan-test a sample across the range: barcode → correct product, correct price, correct VAT code
-- [ ] **The accountant has reviewed the VAT classifications** (spec §8.6 — legal consequences, not a software judgement)
-- [ ] Disconnect the internet, run `npm test` and `npm run dev` — both must work (**the user runs this; it cannot be verified by an agent**)
-
-**Only when all of these pass is Phase 1 complete.**
+- [ ] `npm run dev` — clean start
+- [ ] Create a WEIGHT product in the browser, confirm the price label says "per kg"
+- [ ] Create a pack product and a single product, link them, confirm `costPerChildUnit` is right
+- [ ] Scan a real product with a real scanner — confirm `findByBarcode` locates it
+- [ ] Quick-add an unknown barcode, confirm it appears in the product list
+- [ ] Every unbarcoded item is on the tile grid
+- [ ] Float sweep: `parseFloat`, `Number(`, `.toFixed(` appear only in `money.js` and `weight.js`
+- [ ] Offline run — **user must do this manually**, agent cannot
+- [ ] `git status` clean
 
 ---
 
 ## Rules for this plan
 
-- One task at a time. Do not read ahead and batch.
-- Never write implementation code before its failing test has been run and watched.
-- Never claim a task is done without running its verify command in the same session.
-- Money stays in integer cents. Quantity stays in integer thousandths. The two never mix in one variable.
-- If something is unclear, stop and ask. Do not guess.
-- If a task seems to need more code than described, say so before writing it.
+- One task at a time. No batching.
+- Never write implementation before watching its test fail.
+- Never claim done without running the verify command in the same session.
+- Products are deactivated, never deleted.
+- Weight in grams, money in cents, always integers.
+- Ask before Task 4 — it recreates a table.
+- End every task with the change report.
