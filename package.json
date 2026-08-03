@@ -9,7 +9,8 @@
   "scripts": {
     "test": "node --test",
     "dev": "node src/server.js",
-    "backup-db": "node scripts/backup-db.mjs"
+    "backup-db": "node scripts/backup-db.mjs",
+    "add-user": "node scripts/add-user.mjs"
   },
   "keywords": [],
   "author": "",
