@@ -22,6 +22,7 @@
 
     <form method="post" action="/products/quick-add">
       <input type="hidden" name="barcode" value="<%= barcode %>" />
+      <input type="hidden" name="return" value="<%= returnTo %>" />
 
       <p><%= t('quickAdd.barcode') %>: <%= barcode %></p>
 

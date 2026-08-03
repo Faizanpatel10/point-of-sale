@@ -58,6 +58,14 @@ function applyBarcode(db, productId, body) {
   addBarcode(db, productId, barcode);
 }
 
+// Quick-add is reached from two places and has to go back to whichever one it
+// came from. Only the till is recognised, and the path is built here rather
+// than taken from the request, so a crafted "return" cannot redirect a cashier
+// somewhere off the till.
+function returnPath(from, barcode) {
+  return from === 'till' ? `/till/added?barcode=${encodeURIComponent(barcode)}` : '/products';
+}
+
 // Linking always goes through linkChildProduct, never through a direct write
 // of parent_product_id: that function holds the self-parent and one-level-deep
 // guards, and a form post must not be able to walk around them.
@@ -136,6 +144,7 @@ export function productRoutes(db) {
     return response.render('products/quick-add', {
       barcode,
       existing,
+      returnTo: request.query.return === 'till' ? 'till' : '',
       formatRands,
       t,
     });
@@ -159,7 +168,7 @@ export function productRoutes(db) {
         updateProduct(db, existing.id, fields);
         reactivateProduct(db, existing.id);
       })();
-      return response.redirect('/products');
+      return response.redirect(returnPath(request.body.return, barcode));
     }
 
     // One transaction: a product without its barcode would be invisible to the
@@ -169,7 +178,7 @@ export function productRoutes(db) {
       addBarcode(db, id, barcode);
     })();
 
-    return response.redirect('/products');
+    return response.redirect(returnPath(request.body.return, barcode));
   });
 
   router.get('/tiles', (request, response) => {

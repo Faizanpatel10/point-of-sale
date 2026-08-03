@@ -32,10 +32,25 @@ export function tillRoutes(db) {
     const product = findByBarcode(db, barcode);
 
     // An unknown barcode is a real product in the customer's hand, so the till
-    // sends the cashier to add it rather than refusing the scan.
-    if (!product) return response.redirect(`/products/quick-add?barcode=${encodeURIComponent(barcode)}`);
+    // sends the cashier to add it rather than refusing the scan. return=till
+    // is how quick-add knows to send them back here afterwards.
+    if (!product) {
+      return response.redirect(
+        `/products/quick-add?barcode=${encodeURIComponent(barcode)}&return=till`
+      );
+    }
 
     cart = addLine(cart, product, 1);
+    return response.redirect('/till');
+  });
+
+  // Where quick-add sends the cashier once the product exists. It adds the
+  // item and immediately redirects, so the address bar is back on /till and a
+  // refresh cannot add the same thing twice.
+  router.get('/added', (request, response) => {
+    const product = findByBarcode(db, String(request.query.barcode ?? ''));
+    if (product) cart = addLine(cart, product, 1);
+
     return response.redirect('/till');
   });
 

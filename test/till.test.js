@@ -113,6 +113,74 @@ test('scanning the same barcode twice makes one line of two', async () => {
   }
 });
 
+test('an unknown barcode sends the cashier to quick-add, carrying the code', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const scan = await post(base, '/till/scan', { barcode: '6009999999999' });
+
+    assert.equal(scan.status, 302);
+    const destination = scan.headers.get('location');
+    assert.match(destination, /^\/products\/quick-add\?/);
+    assert.match(destination, /barcode=6009999999999/, 'the cashier does not retype it');
+    assert.match(destination, /return=till/, 'and the till knows to expect them back');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('quick-adding from the till returns to the cart with the item in it', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/scan', { barcode: '6009999999999' });
+
+    const saved = await post(base, '/products/quick-add', {
+      barcode: '6009999999999',
+      name: 'Chips',
+      vat_code: 'STD',
+      price: '12.50',
+      cost: '0',
+      return: 'till',
+    });
+    assert.equal(saved.status, 302);
+    // Named explicitly: the product list also shows "Chips" and "R12.50", so
+    // asserting only on those would pass while landing on the wrong screen.
+    assert.match(saved.headers.get('location'), /^\/till/, 'back to the till, not the catalogue');
+
+    // Follow the redirect chain the browser would.
+    const back = await fetch(`${base}${saved.headers.get('location')}`, { redirect: 'follow' });
+    const html = await back.text();
+
+    assert.match(html, /name="barcode"[^>]*autofocus/, 'this is the till screen');
+    assert.match(html, /Chips/, 'the new product is in the cart');
+    assert.match(html, /R12\.50/, 'and counted in the total');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('quick-add from the products screen still ends on the product list', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const saved = await post(base, '/products/quick-add', {
+      barcode: '6008888888888',
+      name: 'Airtime',
+      vat_code: 'STD',
+      price: '5.00',
+      cost: '0',
+    });
+
+    assert.equal(saved.headers.get('location'), '/products', 'unchanged when not from the till');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('two tills do not share a cart', async () => {
   // Each running app keeps its own. Without this, tests would leak into each
   // other and so would two shops running the same build.
