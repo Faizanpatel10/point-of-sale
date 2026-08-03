@@ -269,7 +269,7 @@ test('the weight is priced per kilogram and stored in grams', async () => {
     await post(base, '/till/add', { product_id: String(tomatoes), weight: '1.35' });
 
     const html = await (await fetch(`${base}/till`)).text();
-    assert.match(html, /1350 g/, 'grams on screen, not a decimal');
+    assert.match(html, /value="1350"/, 'grams on screen, not a decimal');
     assert.match(html, /R52\.31/, '1.35kg at R38.75 per kg');
   } finally {
     await stopApp(server, db);
@@ -285,6 +285,95 @@ test('an unreadable weight is refused rather than guessed', async () => {
 
     assert.equal(added.status, 400);
     assert.match(await (await fetch(`${base}/till`)).text(), /R0\.00/, 'nothing was added');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('changing a quantity retotals the line and the sale', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+
+    const changed = await post(base, '/till/line/0', { qty: '4' });
+    assert.equal(changed.status, 302);
+
+    const html = await (await fetch(`${base}/till`)).text();
+    assert.match(html, /R70\.00/, 'four loaves at R17.50');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('setting a quantity to zero takes the line off the sale', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/line/0', { qty: '0' });
+
+    const html = await (await fetch(`${base}/till`)).text();
+    assert.doesNotMatch(html, /Brown bread/);
+    assert.match(html, /R0\.00/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a quantity with a decimal point is refused, not truncated', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+
+    // parseInt would read this as 1 and charge for one loaf without a word.
+    await post(base, '/till/line/0', { qty: '2.9' });
+
+    const html = await (await fetch(`${base}/till`)).text();
+    assert.match(html, /R17\.50/, 'the line is left exactly as it was');
+    assert.match(html, /value="1"/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('removing a line takes the right one off', async () => {
+  const { db, cigarette } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/add', { product_id: String(cigarette) });
+
+    await post(base, '/till/line/0/remove', {});
+
+    const html = await (await fetch(`${base}/till`)).text();
+    assert.doesNotMatch(html, /Brown bread/, 'the first line went');
+    assert.match(html, /Single cigarette/, 'the second stayed');
+    assert.match(html, /R3\.50/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a weighed line can be re-weighed without being removed', async () => {
+  const { db, tomatoes } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/add', { product_id: String(tomatoes), weight: '1.35' });
+
+    // The customer takes some off the scale. Grams, because that is what the
+    // line holds.
+    await post(base, '/till/line/0', { qty: '900' });
+
+    const html = await (await fetch(`${base}/till`)).text();
+    assert.match(html, /value="900"/);
+    assert.match(html, /R34\.88/, '0.9kg at R38.75 per kg');
   } finally {
     await stopApp(server, db);
   }

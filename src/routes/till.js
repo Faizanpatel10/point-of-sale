@@ -1,6 +1,6 @@
 import express from 'express';
 import { findByBarcode, listTiles, searchByName } from '../lib/products.js';
-import { addLine, cartTotal } from '../lib/cart.js';
+import { addLine, changeQty, removeLine, cartTotal } from '../lib/cart.js';
 import { parseWeight } from '../lib/weight.js';
 import { formatRands } from '../lib/money.js';
 import { t } from '../lib/strings.js';
@@ -80,6 +80,29 @@ export function tillRoutes(db) {
     }
 
     cart = addLine(cart, product, 1);
+    return response.redirect('/till');
+  });
+
+  // Quantity is edited on the line rather than the product: an EACH line takes
+  // units and a WEIGHT line takes grams, which is what the line already holds.
+  router.post('/line/:index', (request, response) => {
+    const index = Number.parseInt(request.params.index, 10);
+    const typed = String(request.body.qty ?? '').trim();
+
+    // Digits only, checked before parsing. parseInt reads "2.9" as 2 and would
+    // quietly charge for two of something the cashier meant three of; grams
+    // would round the same way. Anything else leaves the sale as it was.
+    if (Number.isInteger(index) && /^\d+$/.test(typed)) {
+      cart = changeQty(cart, index, Number.parseInt(typed, 10));
+    }
+
+    return response.redirect('/till');
+  });
+
+  router.post('/line/:index/remove', (request, response) => {
+    const index = Number.parseInt(request.params.index, 10);
+    if (Number.isInteger(index)) cart = removeLine(cart, index);
+
     return response.redirect('/till');
   });
 

@@ -79,8 +79,26 @@
           <% cart.forEach(function (line, index) { %>
             <tr>
               <td><%= line.description %></td>
-              <td><%= line.sell_by === 'WEIGHT' ? line.qty + ' g' : line.qty %></td>
+              <td>
+                <form method="post" action="/till/line/<%= index %>">
+                  <input
+                    class="qty"
+                    type="number"
+                    min="0"
+                    name="qty"
+                    value="<%= line.qty %>"
+                    aria-label="<%= line.sell_by === 'WEIGHT' ? t('till.grams') : t('till.qty') %>"
+                  />
+                  <%= line.sell_by === 'WEIGHT' ? 'g' : '' %>
+                  <button type="submit"><%= t('till.change') %></button>
+                </form>
+              </td>
               <td><%= formatRands(line.line_total_cents) %></td>
+              <td>
+                <form method="post" action="/till/line/<%= index %>/remove">
+                  <button type="submit"><%= t('till.remove') %></button>
+                </form>
+              </td>
             </tr>
           <% }); %>
         </tbody>
