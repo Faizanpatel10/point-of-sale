@@ -131,6 +131,73 @@ test('a completed sale writes one stock movement per line, going out', () => {
   db.close();
 });
 
+test('the first sale is numbered 0001', () => {
+  const { db, userId } = shop();
+  const cart = addLine([], BREAD, 1);
+
+  const saleId = completeSale(db, { cart, payments: [cash(1750)], adjustments: [], userId });
+
+  assert.equal(db.prepare('SELECT sale_number FROM sales WHERE id = ?').get(saleId).sale_number, '0001');
+  db.close();
+});
+
+test('sale numbers increment, and two sales never share one', () => {
+  const { db, userId } = shop();
+  const cart = addLine([], BREAD, 1);
+
+  for (let i = 0; i < 3; i += 1) {
+    completeSale(db, { cart, payments: [cash(1750)], adjustments: [], userId });
+  }
+
+  const numbers = db.prepare('SELECT sale_number FROM sales ORDER BY id').all().map((r) => r.sale_number);
+  assert.deepEqual(numbers, ['0001', '0002', '0003']);
+  assert.equal(new Set(numbers).size, 3, 'all different');
+  db.close();
+});
+
+test('numbering counts past 9999 without colliding', () => {
+  const { db, userId } = shop();
+  db.prepare(
+    `INSERT INTO sales (sale_number, user_id, datetime, total_cents, status)
+     VALUES ('9999', ?, '2026-08-03T10:00:00.000Z', 100, 'COMPLETE')`
+  ).run(userId);
+
+  const saleId = completeSale(db, {
+    cart: addLine([], BREAD, 1),
+    payments: [cash(1750)],
+    adjustments: [],
+    userId,
+  });
+
+  assert.equal(db.prepare('SELECT sale_number FROM sales WHERE id = ?').get(saleId).sale_number, '10000');
+  db.close();
+});
+
+test('a sale item keeps the name and VAT code it was sold under', () => {
+  const { db, userId } = shop();
+  const cart = addLine([], BREAD, 1);
+  const saleId = completeSale(db, { cart, payments: [cash(1750)], adjustments: [], userId });
+
+  // The shop corrects the product afterwards: new name, new price, new VAT
+  // classification from the accountant.
+  db.prepare('UPDATE products SET name = ?, price_cents = ?, vat_code = ? WHERE id = ?').run(
+    'Brown bread 700g',
+    1950,
+    'STD',
+    BREAD.id
+  );
+
+  const item = db
+    .prepare('SELECT description, unit_price_cents, vat_code FROM sale_items WHERE sale_id = ?')
+    .get(saleId);
+  assert.deepEqual(
+    item,
+    { description: 'Brown bread', unit_price_cents: 1750, vat_code: 'ZER' },
+    'the past sale is unchanged by the correction'
+  );
+  db.close();
+});
+
 test('adjustments are written with their type, reason and who allowed them', () => {
   const { db, userId } = shop();
   const cart = addLine([], BREAD, 2);
