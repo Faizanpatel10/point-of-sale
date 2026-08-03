@@ -174,6 +174,23 @@ test('the product list shows cost per unit for a linked product', async () => {
   }
 });
 
+// The person entering stock is a shopkeeper, not a developer: the pack field
+// has to read as a question they can answer without knowing the jargon.
+test('the form asks about pack breaking in plain words', async () => {
+  const db = freshDatabase();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/products/new`)).text();
+
+    assert.match(html, /Is this sold out of a bigger pack\?/);
+    assert.match(html, /No, this is a whole item/);
+    assert.match(html, /a single cigarette sold out of a pack of 20/, 'with a worked example');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('POST /products saves the barcode typed on the new product form', async () => {
   const db = freshDatabase();
   const { server, base } = await startApp(db);
