@@ -1,4 +1,12 @@
 {
+  "till.title": "Till",
+  "till.barcode": "Scan",
+  "till.add": "Add",
+  "till.empty": "Nothing in the cart yet.",
+  "till.item": "Item",
+  "till.qty": "Qty",
+  "till.lineTotal": "Amount",
+  "till.total": "Total",
   "login.title": "Sign in",
   "login.name": "Name",
   "login.pin": "PIN",

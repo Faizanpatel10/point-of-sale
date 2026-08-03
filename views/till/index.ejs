@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('till.title') %></title>
+    <style>
+      /* The total is the one thing on this screen that must be readable from
+         across the counter, by the customer as well as the cashier. */
+      .total { font-size: 3rem; font-weight: bold; }
+      .cart td, .cart th { padding: 0.4rem 0.8rem; text-align: left; }
+      .qty { width: 5rem; }
+    </style>
+  </head>
+  <body>
+    <h1><%= t('till.title') %></h1>
+
+    <form method="post" action="/till/scan">
+      <label>
+        <%= t('till.barcode') %>
+        <input name="barcode" autofocus autocomplete="off" inputmode="numeric" />
+      </label>
+      <button type="submit"><%= t('till.add') %></button>
+    </form>
+
+    <% if (cart.length === 0) { %>
+      <p><%= t('till.empty') %></p>
+    <% } else { %>
+      <table class="cart">
+        <thead>
+          <tr>
+            <th><%= t('till.item') %></th>
+            <th><%= t('till.qty') %></th>
+            <th><%= t('till.lineTotal') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% cart.forEach(function (line, index) { %>
+            <tr>
+              <td><%= line.description %></td>
+              <td><%= line.sell_by === 'WEIGHT' ? line.qty + ' g' : line.qty %></td>
+              <td><%= formatRands(line.line_total_cents) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+
+    <p class="total"><%= t('till.total') %> <%= totalRands %></p>
+
+    <script>
+      // A scanner is a keyboard. If focus moves anywhere else the scan is typed
+      // into nothing and the item silently never joins the sale, so the barcode
+      // box takes it back whenever it is lost.
+      (function () {
+        var barcode = document.querySelector('input[name="barcode"]');
+        barcode.focus();
+        document.addEventListener('click', function () { barcode.focus(); });
+      })();
+    </script>
+  </body>
+</html>

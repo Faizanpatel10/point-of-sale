@@ -5,6 +5,7 @@ import { migrate } from './lib/migrate.js';
 import { verifyPin } from './lib/pin.js';
 import { createSession } from './lib/session.js';
 import { productRoutes } from './routes/products.js';
+import { tillRoutes } from './routes/till.js';
 import { t } from './lib/strings.js';
 
 export function createApp(db) {
@@ -15,6 +16,7 @@ export function createApp(db) {
   app.get('/health', (request, response) => response.json({ ok: true }));
 
   app.use('/products', productRoutes(db));
+  app.use('/till', tillRoutes(db));
 
   app.get('/login', (request, response) =>
     response.render('login', { failed: request.query.failed === '1', t })
