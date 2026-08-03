@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addLine } from '../src/lib/cart.js';
+import { weightLineTotal } from '../src/lib/weight.js';
 
 // Plain objects, not database rows: the cart never touches SQLite.
 const BREAD = {
@@ -9,6 +10,15 @@ const BREAD = {
   sell_by: 'EACH',
   vat_code: 'ZER',
   price_cents: 1750,
+};
+
+// price_cents is per kilogram for a weighed product, and qty is in grams.
+const TOMATOES = {
+  id: 2,
+  name: 'Tomatoes',
+  sell_by: 'WEIGHT',
+  vat_code: 'ZER',
+  price_cents: 3875,
 };
 
 test('addLine appends a line with the line total in cents', () => {
@@ -41,4 +51,35 @@ test('every line copies the vat_code from the product', () => {
   const cart = addLine([], BREAD, 1);
 
   assert.equal(cart[0].vat_code, 'ZER');
+});
+
+test('scanning the same EACH product twice increments the quantity', () => {
+  // Two tins of the same beans are one line saying 2, not two lines saying 1.
+  // A cashier checking the screen against the counter counts lines.
+  const cart = addLine(addLine([], BREAD, 1), BREAD, 1);
+
+  assert.equal(cart.length, 1);
+  assert.equal(cart[0].qty, 2);
+  assert.equal(cart[0].line_total_cents, 3500, 'and the total follows the quantity');
+});
+
+test('adding the same WEIGHT product twice makes a separate line', () => {
+  // Two weighings are two different things: 400g of tomatoes and another 250g
+  // are not 650g of anything the customer chose.
+  const cart = addLine(addLine([], TOMATOES, 400), TOMATOES, 250);
+
+  assert.equal(cart.length, 2);
+  assert.deepEqual(
+    cart.map((line) => line.qty),
+    [400, 250]
+  );
+});
+
+test('a WEIGHT line totals through weightLineTotal', () => {
+  const cart = addLine([], TOMATOES, 1350);
+
+  // 3875c per kg over 1.35kg. Asserted against the shared helper rather than a
+  // number typed here, so the two can never round apart.
+  assert.equal(cart[0].line_total_cents, weightLineTotal(3875, 1350));
+  assert.equal(cart[0].line_total_cents, 5231);
 });
