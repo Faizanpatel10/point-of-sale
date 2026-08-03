@@ -23,3 +23,28 @@ export function paymentsTotal(payments) {
     payments.map((payment) => payment.amount_cents + (payment.surcharge_cents ?? 0))
   );
 }
+
+// The rule that decides whether a sale may be recorded at all.
+//
+// An adjustment carries the positive amount that was deliberately not
+// collected — R1.50 rounded away is an adjustment of 150 — so payments and
+// adjustments together account for every cent of the total.
+//
+// Exact, in both directions. Over is as wrong as under: money the till cannot
+// account for is money nobody can explain at cash-up.
+export function isBalanced(totalCents, payments, adjustments = []) {
+  const settled =
+    paymentsTotal(payments) + sumCents(adjustments.map((adjustment) => adjustment.amount_cents));
+
+  return settled === totalCents;
+}
+
+export function changeDue(cashGivenCents, amountOwedCents) {
+  // Throws rather than returning a negative, which would read as change owed
+  // to the shop and could be handed to a customer as a number.
+  if (cashGivenCents < amountOwedCents) {
+    throw new Error('Cash given is less than the amount owed');
+  }
+
+  return cashGivenCents - amountOwedCents;
+}
