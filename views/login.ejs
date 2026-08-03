@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('login.title') %></title>
+  </head>
+  <body>
+    <h1><%= t('login.title') %></h1>
+
+    <% if (failed) { %>
+      <p role="alert"><%= t('login.failed') %></p>
+    <% } %>
+
+    <form method="post" action="/login">
+      <p>
+        <label>
+          <%= t('login.name') %>
+          <input name="name" autofocus required />
+        </label>
+      </p>
+
+      <p>
+        <label>
+          <%= t('login.pin') %>
+          <input type="password" name="pin" inputmode="numeric" required />
+        </label>
+      </p>
+
+      <button type="submit"><%= t('login.submit') %></button>
+    </form>
+  </body>
+</html>

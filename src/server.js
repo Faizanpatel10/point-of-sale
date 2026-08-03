@@ -5,6 +5,7 @@ import { migrate } from './lib/migrate.js';
 import { verifyPin } from './lib/pin.js';
 import { createSession } from './lib/session.js';
 import { productRoutes } from './routes/products.js';
+import { t } from './lib/strings.js';
 
 export function createApp(db) {
   const app = express();
@@ -15,17 +16,23 @@ export function createApp(db) {
 
   app.use('/products', productRoutes(db));
 
+  app.get('/login', (request, response) =>
+    response.render('login', { failed: request.query.failed === '1', t })
+  );
+
   app.post('/login', (request, response) => {
     const user = db
       .prepare('SELECT id, pin_hash, pin_salt FROM users WHERE name = ? AND active = 1')
       .get(request.body.name);
 
     if (!user || !verifyPin(request.body.pin, user.pin_hash, user.pin_salt)) {
-      return response.redirect('/login');
+      // Which of the two was wrong is deliberately not said: it would confirm
+      // whether a name exists to anyone trying PINs.
+      return response.redirect('/login?failed=1');
     }
 
     response.cookie('sid', createSession(user.id), { httpOnly: true, sameSite: 'strict' });
-    return response.redirect('/products');
+    return response.redirect('/till');
   });
 
   return app;

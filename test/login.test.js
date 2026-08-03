@@ -34,6 +34,84 @@ async function stopApp(server, db) {
   db.close();
 }
 
+test('GET /login renders the form to sign in with', async () => {
+  const db = databaseWithUser();
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/login`);
+    const html = await response.text();
+
+    assert.equal(response.status, 200);
+    assert.match(html, /name="name"/);
+    assert.match(html, /name="pin"/);
+    assert.match(html, /type="password"/, 'the PIN is not shown as it is typed');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a wrong PIN lands on the login page, not a 404', async () => {
+  const db = databaseWithUser();
+  const { server, base } = await startApp(db);
+
+  try {
+    const rejected = await fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name: 'Ayesha', pin: '9999' }),
+      redirect: 'manual',
+    });
+
+    assert.equal(rejected.status, 302);
+    const destination = rejected.headers.get('location');
+
+    // Follow it the way a browser would. This is the whole point: the redirect
+    // used to point at a route that did not exist.
+    const followed = await fetch(`${base}${destination}`);
+    assert.equal(followed.status, 200, 'the page it redirects to actually exists');
+    assert.match(await followed.text(), /again/i, 'and says the sign in failed');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a wrong PIN gives no session cookie', async () => {
+  const db = databaseWithUser();
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name: 'Ayesha', pin: '9999' }),
+      redirect: 'manual',
+    });
+
+    assert.doesNotMatch(response.headers.get('set-cookie') ?? '', /sid=/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('signing in lands on the till, the screen used all day', async () => {
+  const db = databaseWithUser();
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name: 'Ayesha', pin: '1234' }),
+      redirect: 'manual',
+    });
+
+    assert.equal(response.headers.get('location'), '/till');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('POST /login with the correct PIN returns a session cookie', async () => {
   const db = databaseWithUser();
   const { server, base } = await startApp(db);

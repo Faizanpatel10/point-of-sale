@@ -1,4 +1,9 @@
 {
+  "login.title": "Sign in",
+  "login.name": "Name",
+  "login.pin": "PIN",
+  "login.submit": "Sign in",
+  "login.failed": "That name and PIN did not match. Please try again.",
   "products.title": "Products",
   "products.search": "Search",
   "products.searchPlaceholder": "Name",
