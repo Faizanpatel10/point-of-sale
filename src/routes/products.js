@@ -11,6 +11,7 @@ import {
   linkChildProduct,
   listParentCandidates,
   costPerChildUnit,
+  listBarcodes,
 } from '../lib/products.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { t } from '../lib/strings.js';
@@ -37,6 +38,24 @@ function fieldsFromForm(body) {
     price_cents: parseRands(body.price),
     cost_cents: body.cost ? parseRands(body.cost) : 0,
   };
+}
+
+// Barcodes are added, never replaced: a product keeps every code that has ever
+// been scanned onto it, so an old carton still rings up.
+function applyBarcode(db, productId, body) {
+  const barcode = String(body.barcode ?? '').trim();
+  if (barcode === '') return;
+
+  // The barcode is UNIQUE across the shop. Look the owner up first so a clash
+  // reads as a sentence rather than as a constraint failure.
+  const owner = findAnyByBarcode(db, barcode);
+  if (owner) {
+    // Ids arrive from the URL as text and from the database as numbers.
+    if (String(owner.id) === String(productId)) return;
+    throw new Error(t('products.barcodeTaken'));
+  }
+
+  addBarcode(db, productId, barcode);
 }
 
 // Linking always goes through linkChildProduct, never through a direct write
@@ -68,6 +87,7 @@ export function productRoutes(db) {
       title,
       error,
       parentCandidates: listParentCandidates(db, product.id ?? null),
+      barcodes: product.id ? listBarcodes(db, product.id) : [],
       // formatRands without its leading R: a form input wants 17.50, not
       // R17.50. Dividing by 100 here would be float arithmetic on money.
       priceRands: formatRands(product.price_cents).slice(1),
@@ -89,6 +109,7 @@ export function productRoutes(db) {
       db.transaction(() => {
         const id = createProduct(db, fieldsFromForm(request.body));
         if (request.body.parent_product_id) applyParentLink(db, id, request.body);
+        applyBarcode(db, id, request.body);
       })();
     } catch (error) {
       return renderForm(response, {
@@ -191,11 +212,12 @@ export function productRoutes(db) {
     const { id } = request.params;
 
     try {
-      // One transaction: a rejected link must not leave the name and price
-      // edits applied on their own.
+      // One transaction: a rejected link or barcode must not leave the name and
+      // price edits applied on their own.
       db.transaction(() => {
         updateProduct(db, id, fieldsFromForm(request.body));
         applyParentLink(db, id, request.body);
+        applyBarcode(db, id, request.body);
       })();
     } catch (error) {
       const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id);

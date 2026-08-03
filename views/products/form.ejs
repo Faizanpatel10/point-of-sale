@@ -73,6 +73,23 @@
         </label>
       </p>
 
+      <% if (barcodes.length > 0) { %>
+        <p><%= t('products.barcodesOnFile') %></p>
+        <ul>
+          <% barcodes.forEach(function (barcode) { %>
+            <li><%= barcode %></li>
+          <% }); %>
+        </ul>
+      <% } %>
+
+      <p>
+        <label>
+          <%= barcodes.length > 0 ? t('products.barcodeAnother') : t('products.barcode') %>
+          <input name="barcode" value="" />
+        </label>
+        <small><%= t('products.barcodeHelp') %></small>
+      </p>
+
       <p>
         <label>
           <%= t('products.parent') %>

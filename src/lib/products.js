@@ -37,6 +37,15 @@ export function addBarcode(db, productId, barcode) {
   return result.lastInsertRowid;
 }
 
+// A product may carry several barcodes: the same line often ships with a new
+// code, and both keep arriving on the shelf for months.
+export function listBarcodes(db, productId) {
+  return db
+    .prepare('SELECT barcode FROM product_barcodes WHERE product_id = ? ORDER BY id')
+    .all(productId)
+    .map((row) => row.barcode);
+}
+
 // Column names cannot be bound as parameters, so an update may only name
 // columns from this list. Values are always bound.
 const UPDATABLE = new Set(Object.keys(DEFAULTS).concat(['name', 'sell_by', 'vat_code', 'price_cents']));

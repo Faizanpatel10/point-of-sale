@@ -4,7 +4,13 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
-import { createProduct, linkChildProduct, costPerChildUnit } from '../src/lib/products.js';
+import {
+  createProduct,
+  linkChildProduct,
+  costPerChildUnit,
+  addBarcode,
+  findByBarcode,
+} from '../src/lib/products.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -163,6 +169,161 @@ test('the product list shows cost per unit for a linked product', async () => {
     const html = await (await fetch(`${base}/products`)).text();
 
     assert.match(html, /R2\.15/, 'cost per broken-out unit is shown');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('POST /products saves the barcode typed on the new product form', async () => {
+  const db = freshDatabase();
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/products`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        name: 'Salt 500g',
+        sell_by: 'EACH',
+        vat_code: 'STD',
+        price: '12.99',
+        cost: '0',
+        barcode: '6001234567890',
+      }),
+      redirect: 'manual',
+    });
+
+    assert.equal(response.status, 302);
+    const found = findByBarcode(db, '6001234567890');
+    assert.equal(found?.name, 'Salt 500g', 'the new product is reachable by its barcode');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a blank barcode field saves no barcode', async () => {
+  const db = freshDatabase();
+  const { server, base } = await startApp(db);
+
+  try {
+    await fetch(`${base}/products`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        name: 'Loose sweets',
+        sell_by: 'EACH',
+        vat_code: 'STD',
+        price: '1.00',
+        cost: '0',
+        barcode: '  ',
+      }),
+      redirect: 'manual',
+    });
+
+    const rows = db.prepare('SELECT COUNT(*) AS n FROM product_barcodes').get().n;
+    assert.equal(rows, 0, 'an empty box must not become an empty barcode');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the edit form lists the barcodes a product already has', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Cooldrink 500ml',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 1500,
+  });
+  addBarcode(db, id, '6001111111111');
+  addBarcode(db, id, '6002222222222');
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/products/${id}/edit`)).text();
+
+    assert.match(html, /name="barcode"/, 'and a box to add another');
+    assert.match(html, /6001111111111/);
+    assert.match(html, /6002222222222/, 'both barcodes are shown, not just the first');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('POST /products/:id adds a second barcode without losing the first', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Cooldrink 500ml',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 1500,
+  });
+  addBarcode(db, id, '6001111111111');
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/products/${id}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        name: 'Cooldrink 500ml',
+        sell_by: 'EACH',
+        vat_code: 'STD',
+        price: '15.00',
+        cost: '0',
+        barcode: '6003333333333',
+      }),
+      redirect: 'manual',
+    });
+
+    assert.equal(response.status, 302);
+    assert.equal(findByBarcode(db, '6001111111111')?.id, id, 'the old barcode still scans');
+    assert.equal(findByBarcode(db, '6003333333333')?.id, id, 'and so does the new one');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a barcode owned by another product is refused and the rest of the edit rolls back', async () => {
+  const db = freshDatabase();
+  const owner = createProduct(db, {
+    name: 'Owner',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 1000,
+  });
+  addBarcode(db, owner, '6009999999999');
+  const other = createProduct(db, {
+    name: 'Other',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 2000,
+  });
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/products/${other}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        name: 'Other renamed',
+        sell_by: 'EACH',
+        vat_code: 'STD',
+        price: '25.00',
+        cost: '0',
+        barcode: '6009999999999',
+      }),
+      redirect: 'manual',
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(findByBarcode(db, '6009999999999')?.id, owner, 'the barcode keeps its owner');
+    const row = db.prepare('SELECT name, price_cents FROM products WHERE id = ?').get(other);
+    assert.deepEqual(
+      row,
+      { name: 'Other', price_cents: 2000 },
+      'a refused barcode must not leave the name and price edits applied'
+    );
   } finally {
     await stopApp(server, db);
   }
