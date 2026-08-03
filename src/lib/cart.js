@@ -1,4 +1,5 @@
 import { weightLineTotal } from './weight.js';
+import { sumCents } from './money.js';
 
 // The cart is a plain array of lines. No database, no HTTP, no dates — just
 // arithmetic, so the part of the till that handles money can be tested without
@@ -79,4 +80,10 @@ export function changeQty(cart, lineIndex, qty) {
 
 export function removeLine(cart, lineIndex) {
   return cart.filter((line, position) => position !== lineIndex);
+}
+
+// What the customer owes, in cents. Through sumCents so that every total in
+// the system adds money the same way.
+export function cartTotal(cart) {
+  return sumCents(cart.map((line) => line.line_total_cents));
 }

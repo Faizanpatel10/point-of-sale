@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addLine, changeQty, removeLine } from '../src/lib/cart.js';
+import { addLine, changeQty, removeLine, cartTotal } from '../src/lib/cart.js';
 import { weightLineTotal } from '../src/lib/weight.js';
 
 // Plain objects, not database rows: the cart never touches SQLite.
@@ -120,6 +120,24 @@ test('removeLine removes that line', () => {
 
   assert.equal(cart.length, 1);
   assert.equal(cart[0].description, 'Tomatoes', 'the right line was removed');
+});
+
+test('cartTotal sums the line totals', () => {
+  const cart = addLine(addLine([], BREAD, 2), TOMATOES, 1350);
+
+  assert.equal(cartTotal(cart), 3500 + 5231);
+});
+
+test('cartTotal of an empty cart is 0', () => {
+  // The opening state of every sale. Null or undefined here would spread into
+  // the payment screen the moment the till is switched on.
+  assert.equal(cartTotal([]), 0);
+});
+
+test('cartTotal follows a removed line', () => {
+  const cart = addLine(addLine([], BREAD, 2), TOMATOES, 1350);
+
+  assert.equal(cartTotal(removeLine(cart, 1)), 3500);
 });
 
 test('changeQty and removeLine leave the original cart untouched', () => {
