@@ -8,7 +8,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "dev": "node src/server.js"
+    "dev": "node src/server.js",
+    "backup-db": "node scripts/backup-db.mjs"
   },
   "keywords": [],
   "author": "",
