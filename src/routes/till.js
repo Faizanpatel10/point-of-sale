@@ -1,6 +1,7 @@
 import express from 'express';
-import { findByBarcode } from '../lib/products.js';
+import { findByBarcode, listTiles, searchByName } from '../lib/products.js';
 import { addLine, cartTotal } from '../lib/cart.js';
+import { parseWeight } from '../lib/weight.js';
 import { formatRands } from '../lib/money.js';
 import { t } from '../lib/strings.js';
 
@@ -15,15 +16,26 @@ export function tillRoutes(db) {
   const router = express.Router();
   let cart = [];
 
-  const showTill = (response) =>
-    response.render('till/index', {
+  const findProduct = (id) =>
+    db.prepare('SELECT * FROM products WHERE id = ? AND active = 1').get(id);
+
+  const showTill = (response, { search = '', status = 200, error = null } = {}) =>
+    response.status(status).render('till/index', {
       cart,
+      search,
+      error,
+      // Only when searching: the grid is what the cashier looks at otherwise,
+      // and a list of every product would bury it.
+      results: search === '' ? [] : searchByName(db, search),
+      tiles: listTiles(db),
       totalRands: formatRands(cartTotal(cart)),
       formatRands,
       t,
     });
 
-  router.get('/', (request, response) => showTill(response));
+  router.get('/', (request, response) =>
+    showTill(response, { search: String(request.query.q ?? '') })
+  );
 
   router.post('/scan', (request, response) => {
     const barcode = String(request.body.barcode ?? '').trim();
@@ -42,6 +54,40 @@ export function tillRoutes(db) {
 
     cart = addLine(cart, product, 1);
     return response.redirect('/till');
+  });
+
+  // Adding by tile or from a search result.
+  router.post('/add', (request, response) => {
+    const product = findProduct(request.body.product_id);
+    if (!product) return response.redirect('/till');
+
+    if (product.sell_by === 'WEIGHT') {
+      const typed = String(request.body.weight ?? '').trim();
+
+      // Weighed goods cannot be added blind: the amount on the scale is part of
+      // the price, so the till asks before the item joins the sale.
+      if (typed === '') return response.redirect(`/till/weigh?product_id=${product.id}`);
+
+      try {
+        cart = addLine(cart, product, parseWeight(typed));
+      } catch {
+        // Refused rather than guessed. Treating an unreadable weight as zero
+        // would sell the goods for nothing.
+        return showTill(response, { status: 400, error: t('till.badWeight') });
+      }
+
+      return response.redirect('/till');
+    }
+
+    cart = addLine(cart, product, 1);
+    return response.redirect('/till');
+  });
+
+  router.get('/weigh', (request, response) => {
+    const product = findProduct(request.query.product_id);
+    if (!product) return response.redirect('/till');
+
+    return response.render('till/weigh', { product, formatRands, t });
   });
 
   // Where quick-add sends the cashier once the product exists. It adds the

@@ -26,9 +26,19 @@ function shop() {
     sell_by: 'WEIGHT',
     vat_code: 'ZER',
     price_cents: 3875,
+    tile_order: 2,
   });
 
-  return { db, bread, tomatoes };
+  // Unbarcoded, so the grid is the only way to ring it up.
+  const cigarette = createProduct(db, {
+    name: 'Single cigarette',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 350,
+    tile_order: 1,
+  });
+
+  return { db, bread, tomatoes, cigarette };
 }
 
 async function startApp(db) {
@@ -176,6 +186,105 @@ test('quick-add from the products screen still ends on the product list', async 
     });
 
     assert.equal(saved.headers.get('location'), '/products', 'unchanged when not from the till');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the till shows the tile grid in its set order', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/till`)).text();
+
+    assert.match(html, /Single cigarette/, 'unbarcoded items are reachable at all');
+    assert.match(html, /Tomatoes/);
+    assert.ok(
+      html.indexOf('Single cigarette') < html.indexOf('Tomatoes'),
+      'tile_order decides the order, not the product name'
+    );
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('tapping a tile adds that product', async () => {
+  const { db, cigarette } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const added = await post(base, '/till/add', { product_id: String(cigarette) });
+    assert.equal(added.status, 302);
+
+    const html = await (await fetch(`${base}/till`)).text();
+    assert.match(html, /R3\.50/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('searching by name finds a product that has no barcode', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/till?q=cigar`)).text();
+
+    assert.match(html, /Single cigarette/);
+    assert.doesNotMatch(html, /Brown bread/, 'only the matches');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a weighed product asks for the weight before it joins the cart', async () => {
+  const { db, tomatoes } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const added = await post(base, '/till/add', { product_id: String(tomatoes) });
+
+    assert.equal(added.status, 302);
+    assert.match(added.headers.get('location'), /^\/till\/weigh\?/, 'to the scale prompt');
+
+    const prompt = await fetch(`${base}${added.headers.get('location')}`);
+    const html = await prompt.text();
+    assert.equal(prompt.status, 200);
+    assert.match(html, /Tomatoes/);
+    assert.match(html, /name="weight"/);
+
+    // Nothing was added on the way past.
+    assert.match(await (await fetch(`${base}/till`)).text(), /R0\.00/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the weight is priced per kilogram and stored in grams', async () => {
+  const { db, tomatoes } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/add', { product_id: String(tomatoes), weight: '1.35' });
+
+    const html = await (await fetch(`${base}/till`)).text();
+    assert.match(html, /1350 g/, 'grams on screen, not a decimal');
+    assert.match(html, /R52\.31/, '1.35kg at R38.75 per kg');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an unreadable weight is refused rather than guessed', async () => {
+  const { db, tomatoes } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const added = await post(base, '/till/add', { product_id: String(tomatoes), weight: 'heavy' });
+
+    assert.equal(added.status, 400);
+    assert.match(await (await fetch(`${base}/till`)).text(), /R0\.00/, 'nothing was added');
   } finally {
     await stopApp(server, db);
   }
