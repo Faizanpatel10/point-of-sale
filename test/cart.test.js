@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addLine } from '../src/lib/cart.js';
+import { addLine, changeQty, removeLine } from '../src/lib/cart.js';
 import { weightLineTotal } from '../src/lib/weight.js';
 
 // Plain objects, not database rows: the cart never touches SQLite.
@@ -82,4 +82,52 @@ test('a WEIGHT line totals through weightLineTotal', () => {
   // number typed here, so the two can never round apart.
   assert.equal(cart[0].line_total_cents, weightLineTotal(3875, 1350));
   assert.equal(cart[0].line_total_cents, 5231);
+});
+
+test('changeQty recalculates the line total', () => {
+  const cart = changeQty(addLine([], BREAD, 1), 0, 3);
+
+  assert.equal(cart[0].qty, 3);
+  assert.equal(cart[0].line_total_cents, 5250);
+});
+
+test('changeQty recalculates a WEIGHT line through weightLineTotal', () => {
+  // Re-weighing after the customer takes one tomato back off the scale.
+  const cart = changeQty(addLine([], TOMATOES, 1350), 0, 900);
+
+  assert.equal(cart[0].qty, 900);
+  assert.equal(cart[0].line_total_cents, weightLineTotal(3875, 900));
+});
+
+test('changeQty to 0 removes the line', () => {
+  // The cashier zeroing a quantity means "I should not have added this", and
+  // an empty line left on screen would be rung up as nothing at a price.
+  const cart = changeQty(addLine([], BREAD, 2), 0, 0);
+
+  assert.deepEqual(cart, []);
+});
+
+test('changeQty leaves the other lines alone', () => {
+  const cart = changeQty(addLine(addLine([], BREAD, 1), TOMATOES, 500), 0, 4);
+
+  assert.equal(cart.length, 2);
+  assert.equal(cart[0].qty, 4);
+  assert.equal(cart[1].qty, 500, 'the untouched line is unchanged');
+});
+
+test('removeLine removes that line', () => {
+  const cart = removeLine(addLine(addLine([], BREAD, 1), TOMATOES, 500), 0);
+
+  assert.equal(cart.length, 1);
+  assert.equal(cart[0].description, 'Tomatoes', 'the right line was removed');
+});
+
+test('changeQty and removeLine leave the original cart untouched', () => {
+  const before = addLine([], BREAD, 2);
+
+  changeQty(before, 0, 9);
+  removeLine(before, 0);
+
+  assert.equal(before.length, 1, 'still one line');
+  assert.equal(before[0].qty, 2, 'still the original quantity');
 });

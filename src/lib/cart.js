@@ -11,10 +11,13 @@ import { weightLineTotal } from './weight.js';
 // EACH: price is per unit and qty counts units.
 // WEIGHT: price is per kilogram and qty is grams, so the rounding rule in
 // weight.js decides the cent rather than a multiplication here.
-function lineTotal(product, qty) {
-  return product.sell_by === 'WEIGHT'
-    ? weightLineTotal(product.price_cents, qty)
-    : product.price_cents * qty;
+//
+// Takes plain values rather than an object because both a product
+// (price_cents) and a cart line (unit_price_cents) need this, and an object
+// parameter would silently read undefined off whichever shape it was not
+// written for.
+function lineTotal(sellBy, unitPriceCents, qty) {
+  return sellBy === 'WEIGHT' ? weightLineTotal(unitPriceCents, qty) : unitPriceCents * qty;
 }
 
 // Each line copies what it needs from the product instead of pointing at it.
@@ -28,7 +31,7 @@ function buildLine(product, qty) {
     qty,
     unit_price_cents: product.price_cents,
     vat_code: product.vat_code,
-    line_total_cents: lineTotal(product, qty),
+    line_total_cents: lineTotal(product.sell_by, product.price_cents, qty),
   };
 }
 
@@ -46,11 +49,34 @@ export function addLine(cart, product, qty) {
       const combined = cart[index].qty + qty;
       return cart.map((line, position) =>
         position === index
-          ? { ...line, qty: combined, line_total_cents: lineTotal(product, combined) }
+          ? {
+              ...line,
+              qty: combined,
+              line_total_cents: lineTotal(product.sell_by, product.price_cents, combined),
+            }
           : line
       );
     }
   }
 
   return [...cart, buildLine(product, qty)];
+}
+
+// A line already carries everything the total needs, so changing a quantity
+// never has to go back to the product — which means a price change mid-sale
+// cannot silently reprice what is already in the cart.
+export function changeQty(cart, lineIndex, qty) {
+  // Zero means "I should not have added this". Leaving a line at nothing would
+  // be rung up as an item at no price.
+  if (qty === 0) return removeLine(cart, lineIndex);
+
+  return cart.map((line, position) =>
+    position === lineIndex
+      ? { ...line, qty, line_total_cents: lineTotal(line.sell_by, line.unit_price_cents, qty) }
+      : line
+  );
+}
+
+export function removeLine(cart, lineIndex) {
+  return cart.filter((line, position) => position !== lineIndex);
 }
