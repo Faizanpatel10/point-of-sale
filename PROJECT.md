@@ -12,7 +12,7 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 |---|---|---|---|
 | 0 | Foundation | Complete — verified offline 2026-08-01 | [docs/plans/2026-08-01-phase-0-foundation.md](docs/plans/2026-08-01-phase-0-foundation.md) |
 | 1 | Catalogue | Code complete. Seeding 150 real products and the data-dependent done checks are outstanding, and are the shopkeeper's to do. | [docs/plans/2026-08-01-phase-1-catalogue.md](docs/plans/2026-08-01-phase-1-catalogue.md) |
-| 2 | Till | In progress | [docs/2026-08-02-phase-2-till.md](docs/2026-08-02-phase-2-till.md) |
+| 2 | Till | In progress | [docs/plans/2026-08-02-phase-2-till.md](docs/plans/2026-08-02-phase-2-till.md) |
 | 3 | Credit | Not started — **go-live** | not written |
 | 4 | Purchases | Not started | not written |
 | 5 | Reports | Not started | not written |
