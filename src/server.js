@@ -12,6 +12,9 @@ export function createApp(db) {
   const app = express();
   app.set('view engine', 'ejs');
   app.use(express.urlencoded({ extended: false }));
+  // Served from the shop's own machine. Nothing in this system is fetched
+  // from the internet at the moment it is needed.
+  app.use(express.static('public'));
 
   app.get('/health', (request, response) => response.json({ ok: true }));
 
