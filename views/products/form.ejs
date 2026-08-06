@@ -17,21 +17,9 @@
       <p>
         <label>
           <%= t('products.name') %>
-          <input name="name" value="<%= product.name %>" required />
+          <input name="name" value="<%= product.name %>" required autofocus />
         </label>
       </p>
-
-      <fieldset>
-        <legend><%= t('products.sellBy') %></legend>
-        <label>
-          <input type="radio" name="sell_by" value="EACH" <%= product.sell_by === 'WEIGHT' ? '' : 'checked' %> />
-          <%= t('products.sellByEach') %>
-        </label>
-        <label>
-          <input type="radio" name="sell_by" value="WEIGHT" <%= product.sell_by === 'WEIGHT' ? 'checked' : '' %> />
-          <%= t('products.sellByWeight') %>
-        </label>
-      </fieldset>
 
       <p>
         <label>
@@ -42,32 +30,11 @@
 
       <p>
         <label>
-          <%= t('products.cost') %>
-          <input name="cost" value="<%= costRands %>" />
-        </label>
-      </p>
-
-      <p>
-        <label>
           <%= t('products.vatCode') %>
           <select name="vat_code">
             <% ['STD', 'ZER', 'EXE'].forEach(function (code) { %>
               <option value="<%= code %>" <%= product.vat_code === code ? 'selected' : '' %>>
                 <%= t('vat.' + code) %>
-              </option>
-            <% }); %>
-          </select>
-        </label>
-      </p>
-
-      <p>
-        <label>
-          <%= t('products.category') %>
-          <select name="category_id">
-            <option value=""></option>
-            <% categories.forEach(function (category) { %>
-              <option value="<%= category.id %>" <%= product.category_id === category.id ? 'selected' : '' %>>
-                <%= category.name %>
               </option>
             <% }); %>
           </select>
@@ -91,33 +58,76 @@
         <small><%= t('products.barcodeHelp') %></small>
       </p>
 
-      <p>
-        <label>
-          <%= t('products.parent') %>
-          <select name="parent_product_id" id="parent-select">
-            <option value=""><%= t('products.parentNone') %></option>
-            <% parentCandidates.forEach(function (candidate) { %>
-              <option value="<%= candidate.id %>" <%= String(product.parent_product_id) === String(candidate.id) ? 'selected' : '' %>>
-                <%= candidate.name %>
-              </option>
-            <% }); %>
-          </select>
-        </label>
-        <small><%= t('products.parentHelp') %></small>
-      </p>
+      <%# Folded away because most products need none of it: an ordinary
+          barcoded line is a name, a price and a VAT code. The section opens
+          itself whenever one of these already holds something, so nothing a
+          shopkeeper entered can hide behind a closed heading. %>
+      <details <%= moreOpen ? 'open' : '' %>>
+        <summary><%= t('products.moreOptions') %></summary>
 
-      <p id="units-row">
-        <label>
-          <%= t('products.unitsPerParent') %>
-          <input
-            type="number"
-            min="1"
-            name="units_per_parent"
-            value="<%= product.units_per_parent === null || product.units_per_parent === undefined ? '' : product.units_per_parent %>"
-          />
-        </label>
-        <small><%= t('products.unitsPerParentHelp') %></small>
-      </p>
+        <div class="details-body">
+          <fieldset>
+            <legend><%= t('products.sellBy') %></legend>
+            <label>
+              <input type="radio" name="sell_by" value="EACH" <%= product.sell_by === 'WEIGHT' ? '' : 'checked' %> />
+              <%= t('products.sellByEach') %>
+            </label>
+            <label>
+              <input type="radio" name="sell_by" value="WEIGHT" <%= product.sell_by === 'WEIGHT' ? 'checked' : '' %> />
+              <%= t('products.sellByWeight') %>
+            </label>
+          </fieldset>
+
+          <p>
+            <label>
+              <%= t('products.cost') %>
+              <input name="cost" value="<%= costRands %>" />
+            </label>
+          </p>
+
+          <p>
+            <label>
+              <%= t('products.category') %>
+              <select name="category_id">
+                <option value=""></option>
+                <% categories.forEach(function (category) { %>
+                  <option value="<%= category.id %>" <%= product.category_id === category.id ? 'selected' : '' %>>
+                    <%= category.name %>
+                  </option>
+                <% }); %>
+              </select>
+            </label>
+          </p>
+
+          <p>
+            <label>
+              <%= t('products.parent') %>
+              <select name="parent_product_id" id="parent-select">
+                <option value=""><%= t('products.parentNone') %></option>
+                <% parentCandidates.forEach(function (candidate) { %>
+                  <option value="<%= candidate.id %>" <%= String(product.parent_product_id) === String(candidate.id) ? 'selected' : '' %>>
+                    <%= candidate.name %>
+                  </option>
+                <% }); %>
+              </select>
+            </label>
+            <small><%= t('products.parentHelp') %></small>
+          </p>
+
+          <p id="units-row">
+            <label>
+              <%= t('products.unitsPerParent') %>
+              <input
+                type="number"
+                min="1"
+                name="units_per_parent"
+                value="<%= product.units_per_parent === null || product.units_per_parent === undefined ? '' : product.units_per_parent %>"
+              />
+            </label>
+            <small><%= t('products.unitsPerParentHelp') %></small>
+          </p>
+        </div>
+      </details>
 
       <button type="submit"><%= t('products.save') %></button>
     </form>

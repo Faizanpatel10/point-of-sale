@@ -44,6 +44,7 @@
   "products.save": "Save",
   "products.newTitle": "New product",
   "products.editTitle": "Edit product",
+  "products.moreOptions": "More options",
   "products.barcode": "Barcode",
   "products.barcodesOnFile": "Barcodes on this product",
   "products.barcodeAnother": "Add another barcode",

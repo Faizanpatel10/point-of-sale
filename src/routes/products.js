@@ -88,12 +88,26 @@ function applyParentLink(db, childId, body) {
 export function productRoutes(db) {
   const router = express.Router();
 
+  // "More options" starts open whenever it holds something, so nothing the
+  // shopkeeper entered can hide behind a closed heading — and after a rejected
+  // save, because the field that caused it usually lives in there.
+  const hasMore = (product, error) =>
+    Boolean(
+      error ||
+        product.sell_by === 'WEIGHT' ||
+        product.cost_cents ||
+        product.category_id ||
+        product.parent_product_id ||
+        product.units_per_parent
+    );
+
   const renderForm = (response, { product, action, title, error = null, status = 200 }) =>
     response.status(status).render('products/form', {
       product,
       action,
       title,
       error,
+      moreOpen: hasMore(product, error),
       parentCandidates: listParentCandidates(db, product.id ?? null),
       barcodes: product.id ? listBarcodes(db, product.id) : [],
       // formatRands without its leading R: a form input wants 17.50, not

@@ -176,6 +176,158 @@ test('the product list shows cost per unit for a linked product', async () => {
 
 // The person entering stock is a shopkeeper, not a developer: the pack field
 // has to read as a question they can answer without knowing the jargon.
+// Everything below the fold on the form, and the marker that opens it.
+const MORE = /<details([^>]*)>/;
+
+test('a new product form shows only the four fields that matter, with the rest folded away', async () => {
+  const db = freshDatabase();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/products/new`)).text();
+
+    const details = html.match(MORE);
+    assert.ok(details, 'there is a More options section');
+    assert.doesNotMatch(details[1], /open/, 'closed for a product with nothing filled in');
+
+    // The four everyday fields are above it.
+    const fold = html.indexOf('<details');
+    const above = html.slice(0, fold);
+    for (const field of ['name="name"', 'name="price"', 'name="vat_code"', 'name="barcode"']) {
+      assert.ok(above.includes(field), `${field} is one of the four shown by default`);
+    }
+
+    // The occasional ones are below it.
+    const below = html.slice(fold);
+    for (const field of ['name="cost"', 'name="category_id"', 'name="sell_by"', 'name="parent_product_id"', 'name="units_per_parent"']) {
+      assert.ok(below.includes(field), `${field} is behind More options`);
+    }
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the section is already open when one of its fields has something in it', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Sugar 2kg',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 3999,
+    cost_cents: 3100,
+  });
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/products/${id}/edit`)).text();
+
+    // A cost was entered once. Hiding it would make it look like there is none.
+    assert.match(html.match(MORE)[1], /open/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a weighed product opens the section, since Sold by lives there', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Tomatoes',
+    sell_by: 'WEIGHT',
+    vat_code: 'ZER',
+    price_cents: 3875,
+  });
+  const { server, base } = await startApp(db);
+
+  try {
+    assert.match((await (await fetch(`${base}/products/${id}/edit`)).text()).match(MORE)[1], /open/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a plain product with nothing extra keeps the section closed when edited', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, {
+    name: 'Airtime',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 500,
+  });
+  const { server, base } = await startApp(db);
+
+  try {
+    assert.doesNotMatch((await (await fetch(`${base}/products/${id}/edit`)).text()).match(MORE)[1], /open/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a validation error opens the section so the cause is visible', async () => {
+  const db = freshDatabase();
+  const { pack, single } = packAndSingle(db);
+  linkChildProduct(db, single, pack, 20);
+  const third = createProduct(db, { name: 'PS puff', sell_by: 'EACH', vat_code: 'STD', price_cents: 50 });
+  const { server, base } = await startApp(db);
+
+  try {
+    // Rejected for a two-level chain, and the field that caused it is folded
+    // away by default.
+    const response = await editProduct(base, third, {
+      name: 'PS puff',
+      parent_product_id: String(single),
+      units_per_parent: '10',
+    });
+
+    assert.equal(response.status, 400);
+    assert.match((await response.text()).match(MORE)[1], /open/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the form saves correctly with the section left collapsed', async () => {
+  const db = freshDatabase();
+  const { server, base } = await startApp(db);
+
+  try {
+    // Exactly what a browser posts when More options is never opened: the
+    // fields are still in the form and still submitted, at their defaults.
+    const response = await fetch(`${base}/products`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        name: 'Salt 500g',
+        price: '12.99',
+        vat_code: 'STD',
+        barcode: '6001234500001',
+        sell_by: 'EACH',
+        cost: '',
+        category_id: '',
+        parent_product_id: '',
+        units_per_parent: '',
+      }),
+      redirect: 'manual',
+    });
+
+    assert.equal(response.status, 302);
+    const row = db
+      .prepare('SELECT name, price_cents, cost_cents, vat_code, sell_by, category_id, parent_product_id FROM products')
+      .get();
+    assert.deepEqual(row, {
+      name: 'Salt 500g',
+      price_cents: 1299,
+      cost_cents: 0,
+      vat_code: 'STD',
+      sell_by: 'EACH',
+      category_id: null,
+      parent_product_id: null,
+    });
+    assert.equal(findByBarcode(db, '6001234500001')?.name, 'Salt 500g', 'and the barcode saved');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('the form asks about pack breaking in plain words', async () => {
   const db = freshDatabase();
   const { server, base } = await startApp(db);
