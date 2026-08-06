@@ -498,6 +498,27 @@ test('a barcode owned by another product is refused and the rest of the edit rol
   }
 });
 
+test('the list right-aligns money and keeps the actions in one cell', async () => {
+  const db = freshDatabase();
+  createProduct(db, { name: 'Brown bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await fetch(`${base}/products`)).text();
+
+    assert.match(html, /class="amount"[^>]*>\s*R17\.50/, 'the price is in a right-aligned cell');
+
+    // Edit and Deactivate share one cell so they line up down the table and
+    // the spacing between them is the same on every row.
+    const cell = html.match(/<td class="actions">[\s\S]*?<\/td>/);
+    assert.ok(cell, 'there is an actions cell');
+    assert.match(cell[0], /\/edit/, 'Edit is in it');
+    assert.match(cell[0], /\/deactivate/, 'and so is Deactivate');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('GET /products hides deactivated products unless asked', async () => {
   const db = freshDatabase();
   const id = createProduct(db, {

@@ -30,11 +30,11 @@
         <thead>
           <tr>
             <th><%= t('products.name') %></th>
-            <th><%= t('products.price') %></th>
-            <th><%= t('products.unitCost') %></th>
+            <th class="amount"><%= t('products.price') %></th>
+            <th class="amount"><%= t('products.unitCost') %></th>
             <th><%= t('products.vatCode') %></th>
             <th><%= t('products.category') %></th>
-            <th></th>
+            <th><%= t('products.actions') %></th>
           </tr>
         </thead>
         <tbody>
@@ -46,13 +46,13 @@
                   <em>(<%= t('products.deactivatedFlag') %>)</em>
                 <% } %>
               </td>
-              <td>
+              <td class="amount">
                 <%= formatRands(product.price_cents) %><% if (product.sell_by === 'WEIGHT') { %> / kg<% } %>
               </td>
-              <td><%= product.unitCostCents === null ? '' : formatRands(product.unitCostCents) %></td>
+              <td class="amount"><%= product.unitCostCents === null ? '' : formatRands(product.unitCostCents) %></td>
               <td><%= product.vat_code %></td>
               <td><%= product.category_name || '' %></td>
-              <td>
+              <td class="actions">
                 <a href="/products/<%= product.id %>/edit"><%= t('products.edit') %></a>
                 <% if (product.active) { %>
                   <form method="post" action="/products/<%= product.id %>/deactivate">
