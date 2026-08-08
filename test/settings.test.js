@@ -15,22 +15,25 @@ function migrated() {
 const settingOf = (db, key) =>
   db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value;
 
-test('the till settings are seeded', () => {
+test('the till settings hold the adjustment threshold and no surcharge rate', () => {
   const db = migrated();
 
-  assert.equal(settingOf(db, 'card_surcharge_percent'), '3');
   assert.equal(settingOf(db, 'adjustment_threshold_cents'), '2000');
+  // Seeded by 009, removed by 010: card surcharging is prohibited in South
+  // Africa (PASA rules, the scheme rules, CPA s23), so no rate may exist for
+  // anything to read.
+  assert.equal(settingOf(db, 'card_surcharge_percent'), undefined);
   db.close();
 });
 
-test('the surcharge rate is stored as a whole number, never a decimal', () => {
+test('the threshold is stored as a whole number, never a decimal', () => {
   const db = migrated();
 
-  // A rate written as "3.0" or "0.03" would be read with float arithmetic the
-  // first time somebody needed it as a number.
-  const rate = settingOf(db, 'card_surcharge_percent');
-  assert.doesNotMatch(rate, /[.,]/, 'no decimal point in the stored rate');
-  assert.match(rate, /^\d+$/);
+  // A value written as "2000.0" would be read with float arithmetic the first
+  // time somebody needed it as a number.
+  const threshold = settingOf(db, 'adjustment_threshold_cents');
+  assert.doesNotMatch(threshold, /[.,]/, 'no decimal point in the stored value');
+  assert.match(threshold, /^\d+$/);
   db.close();
 });
 
@@ -39,11 +42,11 @@ test('the surcharge rate is stored as a whole number, never a decimal', () => {
 test('a seeded setting can be read back as an integer', () => {
   const db = migrated();
 
-  const rate = db
+  const threshold = db
     .prepare('SELECT CAST(value AS INTEGER) AS value FROM settings WHERE key = ?')
-    .get('card_surcharge_percent').value;
+    .get('adjustment_threshold_cents').value;
 
-  assert.equal(rate, 3);
-  assert.equal(typeof rate, 'number');
+  assert.equal(threshold, 2000);
+  assert.equal(typeof threshold, 'number');
   db.close();
 });

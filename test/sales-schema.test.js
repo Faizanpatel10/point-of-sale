@@ -74,13 +74,7 @@ test('sale_items table has the expected columns', () => {
 
 test('payments table has the expected columns', () => {
   const db = migrated();
-  assert.deepEqual(columnsOf(db, 'payments'), [
-    'id',
-    'sale_id',
-    'method',
-    'amount_cents',
-    'surcharge_cents',
-  ]);
+  assert.deepEqual(columnsOf(db, 'payments'), ['id', 'sale_id', 'method', 'amount_cents']);
   db.close();
 });
 
@@ -161,27 +155,22 @@ test('payments accepts all four methods including CREDIT', () => {
   db.close();
 });
 
-test('a card payment records its surcharge, and other methods default to zero', () => {
+test('the payments table has nowhere to put a surcharge', () => {
+  // Card surcharging is prohibited in South Africa (PASA rules, the scheme
+  // rules, CPA s23). The column is gone, so code that tries to write one
+  // fails loudly instead of quietly recording an unlawful charge.
   const db = migrated();
   const sale = insertSale(db);
-  const pay = db.prepare(
-    'INSERT INTO payments (sale_id, method, amount_cents, surcharge_cents) VALUES (?, ?, ?, ?)'
-  );
 
-  pay.run(sale, 'CARD', 10000, 300);
-  db.prepare('INSERT INTO payments (sale_id, method, amount_cents) VALUES (?, ?, ?)').run(
-    sale,
-    'CASH',
-    5000
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO payments (sale_id, method, amount_cents, surcharge_cents) VALUES (?, ?, ?, ?)'
+        )
+        .run(sale, 'CARD', 10000, 300),
+    /no column named surcharge_cents/
   );
-
-  const rows = db
-    .prepare('SELECT method, surcharge_cents FROM payments WHERE sale_id = ? ORDER BY id')
-    .all(sale);
-  assert.deepEqual(rows, [
-    { method: 'CARD', surcharge_cents: 300 },
-    { method: 'CASH', surcharge_cents: 0 },
-  ]);
   db.close();
 });
 

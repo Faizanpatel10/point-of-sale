@@ -26,7 +26,7 @@ function shop() {
   return { db, userId };
 }
 
-const cash = (amount) => ({ method: 'CASH', amount_cents: amount, surcharge_cents: 0 });
+const cash = (amount) => ({ method: 'CASH', amount_cents: amount });
 const countOf = (db, table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
 
 test('completeSale writes the sale, its lines and its payment', () => {

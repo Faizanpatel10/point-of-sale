@@ -62,10 +62,10 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
     }
 
     const addPayment = db.prepare(
-      'INSERT INTO payments (sale_id, method, amount_cents, surcharge_cents) VALUES (?, ?, ?, ?)'
+      'INSERT INTO payments (sale_id, method, amount_cents) VALUES (?, ?, ?)'
     );
     for (const payment of payments) {
-      addPayment.run(saleId, payment.method, payment.amount_cents, payment.surcharge_cents ?? 0);
+      addPayment.run(saleId, payment.method, payment.amount_cents);
     }
 
     const addAdjustment = db.prepare(
