@@ -7,3 +7,7 @@ export function createSession(userId) {
   sessions.set(token, { userId });
   return token;
 }
+
+export function getSession(token) {
+  return sessions.get(token) ?? null;
+}

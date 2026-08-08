@@ -129,3 +129,12 @@ test('POST /login with the correct PIN returns a session cookie', async () => {
     await stopApp(server, db);
   }
 });
+
+test('a session token identifies its user, and a forged one identifies nobody', async () => {
+  const { createSession, getSession } = await import('../src/lib/session.js');
+
+  const token = createSession(42);
+
+  assert.deepEqual(getSession(token), { userId: 42 });
+  assert.equal(getSession('a'.repeat(64)), null, 'an invented token gets nothing');
+});
