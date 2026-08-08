@@ -52,7 +52,7 @@ export function tillRoutes(db) {
     const { sale_number } = db
       .prepare('SELECT sale_number FROM sales WHERE id = ?')
       .get(saleId);
-    lastSale = { number: sale_number, changeCents };
+    lastSale = { saleId, number: sale_number, changeCents };
     resetSale();
   };
 

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('receipt.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <%# The receipt itself is plain fixed-width text, exactly what the printer
+        gets — the page never shows a layout the paper cannot reproduce. %>
+    <pre class="receipt"><%= text %></pre>
+
+    <p class="no-print">
+      <button type="button" onclick="window.print()"><%= t('receipt.print') %></button>
+      <a href="/sales/<%= saleId %>/receipt.escpos"><%= t('receipt.printerFile') %></a>
+    </p>
+
+    <p class="no-print">
+      <a href="/till"><%= t('till.back') %></a> —
+      <a href="/sales"><%= t('sales.title') %></a>
+    </p>
+  </body>
+</html>

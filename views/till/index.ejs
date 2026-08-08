@@ -20,6 +20,12 @@
             <%= t('till.saleComplete') %> <%= lastSale.number %> —
             <%= t('till.changeDue') %> <strong><%= formatRands(lastSale.changeCents) %></strong>
           </p>
+          <%# Print is a tap; no receipt is doing nothing. %>
+          <p>
+            <a href="/sales/<%= lastSale.saleId %>/receipt?change=<%= lastSale.changeCents %>">
+              <%= t('till.printReceipt') %>
+            </a>
+          </p>
         <% } %>
 
         <% if (cart.length === 0) { %>
@@ -190,6 +196,8 @@
             <% }); %>
           </ul>
         <% } %>
+
+        <p><a href="/sales"><%= t('sales.title') %></a></p>
 
         <% if (tiles.length > 0) { %>
           <div class="tiles">

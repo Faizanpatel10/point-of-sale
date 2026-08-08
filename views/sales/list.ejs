@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('sales.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('sales.title') %></h1>
+
+    <% if (sales.length === 0) { %>
+      <p><%= t('sales.none') %></p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('sales.number') %></th>
+            <th><%= t('sales.when') %></th>
+            <th class="amount"><%= t('sales.total') %></th>
+            <th><%= t('sales.status') %></th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% sales.forEach(function (sale) { %>
+            <tr>
+              <td><%= sale.sale_number %></td>
+              <td><%= sale.datetime.slice(0, 16).replace('T', ' ') %></td>
+              <td class="amount"><%= formatRands(sale.total_cents) %></td>
+              <td><%= sale.status === 'VOID' ? t('sales.void') : '' %></td>
+              <td class="actions">
+                <a href="/sales/<%= sale.id %>/receipt"><%= t('sales.receipt') %></a>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+
+    <p><a href="/till"><%= t('till.back') %></a></p>
+  </body>
+</html>
