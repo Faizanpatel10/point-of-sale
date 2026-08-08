@@ -1,20 +1,60 @@
 import express from 'express';
 import { findByBarcode, listTiles, searchByName } from '../lib/products.js';
 import { addLine, changeQty, removeLine, cartTotal } from '../lib/cart.js';
+import { paymentsTotal } from '../lib/payment.js';
+import { completeSale } from '../lib/sales.js';
 import { parseWeight } from '../lib/weight.js';
-import { formatRands } from '../lib/money.js';
+import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/money.js';
+import { getSession } from '../lib/session.js';
+import { verifyPin } from '../lib/pin.js';
 import { t } from '../lib/strings.js';
 
-// The cart lives in memory, one per running till, and is deliberately not
-// written to the database until the sale completes. A cart is not money yet:
-// an abandoned one should leave no trace, and a power cut mid-scan should lose
-// nothing that was ever owed.
-//
-// One cart per app instance means two browser tabs share it, which is right
-// for a shop with one counter and one cashier.
+const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
+// The five quick-cash buttons. A whitelist, so a crafted post cannot tender an
+// amount that no note is.
+const NOTES = [2000, 5000, 10000, 20000];
+
+// The whole sale in progress lives in memory and nowhere else, and is
+// deliberately not written to the database until it completes. A cart is not
+// money yet: an abandoned one should leave no trace, and a power cut mid-scan
+// loses nothing that was ever owed. Parked sales are the same, held not owed.
 export function tillRoutes(db) {
   const router = express.Router();
   let cart = [];
+  let payments = [];
+  let adjustments = [];
+  let tenderedCents = 0;
+  let parked = [];
+  let lastSale = null;
+
+  const adjustmentsTotal = () => sumCents(adjustments.map((adjustment) => adjustment.amount_cents));
+  const remaining = () => cartTotal(cart) - paymentsTotal(payments) - adjustmentsTotal();
+
+  const userIdFrom = (request) => {
+    const match = /(?:^|;\s*)sid=([0-9a-f]+)/.exec(request.headers.cookie ?? '');
+    return match ? (getSession(match[1])?.userId ?? null) : null;
+  };
+
+  const resetSale = () => {
+    cart = [];
+    payments = [];
+    adjustments = [];
+    tenderedCents = 0;
+  };
+
+  // Runs after every payment and adjustment. The sale is recorded the moment
+  // nothing is owed — completeSale enforces the balance again in the database
+  // layer, so this cannot drift from that rule.
+  const settleIfPaid = (userId, changeCents) => {
+    if (cart.length === 0 || remaining() !== 0) return;
+
+    const saleId = completeSale(db, { cart, payments, adjustments, userId });
+    const { sale_number } = db
+      .prepare('SELECT sale_number FROM sales WHERE id = ?')
+      .get(saleId);
+    lastSale = { number: sale_number, changeCents };
+    resetSale();
+  };
 
   const findProduct = (id) =>
     db.prepare('SELECT * FROM products WHERE id = ? AND active = 1').get(id);
@@ -23,12 +63,15 @@ export function tillRoutes(db) {
     response.status(status).render('till/index', {
       cart,
       search,
-      error,
-      // Only when searching: the grid is what the cashier looks at otherwise,
-      // and a list of every product would bury it.
       results: search === '' ? [] : searchByName(db, search),
       tiles: listTiles(db),
-      totalRands: formatRands(cartTotal(cart)),
+      totalCents: cartTotal(cart),
+      remainingCents: remaining(),
+      tenderedCents,
+      notes: NOTES,
+      parked,
+      lastSale,
+      error,
       formatRands,
       t,
     });
@@ -120,6 +163,160 @@ export function tillRoutes(db) {
     const product = findByBarcode(db, String(request.query.barcode ?? ''));
     if (product) cart = addLine(cart, product, 1);
 
+    return response.redirect('/till');
+  });
+
+  // Quick-cash: the notes the customer handed over, tapped in combination.
+  router.post('/tender', (request, response) => {
+    if (request.body.exact !== undefined) {
+      tenderedCents = roundToFiveCents(remaining());
+    } else if (request.body.clear !== undefined) {
+      tenderedCents = 0;
+    } else {
+      const note = Number.parseInt(String(request.body.amount ?? ''), 10);
+      if (NOTES.includes(note)) tenderedCents += note;
+    }
+
+    return response.redirect('/till');
+  });
+
+  router.post('/pay', (request, response) => {
+    const userId = userIdFrom(request);
+    // The sale records who sold and who authorised. No user, no sale.
+    if (userId === null) return showTill(response, { status: 401, error: t('till.signInFirst') });
+    if (cart.length === 0) return response.redirect('/till');
+
+    const method = request.body.method;
+    if (!['CASH', 'CARD', 'EFT'].includes(method)) return response.redirect('/till');
+
+    if (method === 'CASH') {
+      if (tenderedCents === 0) {
+        return showTill(response, { status: 400, error: t('till.tenderFirst') });
+      }
+
+      const due = remaining();
+      const roundedDue = roundToFiveCents(due);
+
+      if (tenderedCents >= roundedDue) {
+        // Cash closes the sale, so the cash amount rounds to the nearest 5c
+        // and the difference is recorded as its own line — the drawer then
+        // reconciles to the cent at cash-up.
+        payments.push({ method: 'CASH', amount_cents: roundedDue });
+        if (due !== roundedDue) {
+          adjustments.push({
+            type: 'ROUNDING',
+            amount_cents: due - roundedDue,
+            reason: 'Cash rounded to the nearest 5c',
+            authorised_by: userId,
+          });
+        }
+        const changeCents = tenderedCents - roundedDue;
+        tenderedCents = 0;
+        settleIfPaid(userId, changeCents);
+      } else {
+        // A part payment toward a split. Whole notes, so no rounding needed;
+        // the method that finishes the sale deals with the cents.
+        payments.push({ method: 'CASH', amount_cents: tenderedCents });
+        tenderedCents = 0;
+      }
+
+      return response.redirect('/till');
+    }
+
+    // Card and EFT stay exact to the cent: no coins are involved. A blank
+    // amount means the whole remaining balance.
+    const typed = String(request.body.amount ?? '').trim();
+    let amountCents;
+    try {
+      amountCents = typed === '' ? remaining() : parseRands(typed);
+    } catch {
+      return showTill(response, { status: 400, error: t('till.badAmount') });
+    }
+    if (amountCents <= 0 || amountCents > remaining()) {
+      return showTill(response, { status: 400, error: t('till.overRemaining') });
+    }
+
+    payments.push({ method, amount_cents: amountCents });
+    settleIfPaid(userId, 0);
+    return response.redirect('/till');
+  });
+
+  router.post('/adjust', (request, response) => {
+    const userId = userIdFrom(request);
+    if (userId === null) return showTill(response, { status: 401, error: t('till.signInFirst') });
+    if (cart.length === 0) return response.redirect('/till');
+
+    const { type } = request.body;
+    if (!ADJUSTMENT_TYPES.includes(type)) return response.redirect('/till');
+
+    // Rounding is self-explanatory in the record; a discount or giveaway
+    // without a reason is the kind of hole stock leaks through.
+    const reason = String(request.body.reason ?? '').trim();
+    if (type !== 'ROUNDING' && reason === '') {
+      return showTill(response, { status: 400, error: t('till.reasonNeeded') });
+    }
+
+    let amountCents;
+    try {
+      amountCents = parseRands(String(request.body.amount ?? '').trim());
+    } catch {
+      return showTill(response, { status: 400, error: t('till.badAmount') });
+    }
+    if (amountCents <= 0 || amountCents > remaining()) {
+      return showTill(response, { status: 400, error: t('till.overRemaining') });
+    }
+
+    // At or over the threshold, someone with the authority has to stand there
+    // and put in their PIN — and the record then names them, not the cashier.
+    let authorisedBy = userId;
+    const threshold = db
+      .prepare("SELECT CAST(value AS INTEGER) AS value FROM settings WHERE key = 'adjustment_threshold_cents'")
+      .get().value;
+    if (amountCents >= threshold) {
+      const manager = db
+        .prepare(
+          `SELECT id, pin_hash, pin_salt FROM users
+            WHERE name = ? AND active = 1 AND role IN ('manager', 'owner')`
+        )
+        .get(String(request.body.manager_name ?? ''));
+      if (!manager || !verifyPin(String(request.body.manager_pin ?? ''), manager.pin_hash, manager.pin_salt)) {
+        return showTill(response, { status: 401, error: t('till.managerNeeded') });
+      }
+      authorisedBy = manager.id;
+    }
+
+    adjustments.push({ type, amount_cents: amountCents, reason: reason || null, authorised_by: authorisedBy });
+    settleIfPaid(userId, 0);
+    return response.redirect('/till');
+  });
+
+  // Nothing was ever written, so voiding is simply forgetting.
+  router.post('/void', (request, response) => {
+    resetSale();
+    lastSale = null;
+    return response.redirect('/till');
+  });
+
+  router.post('/hold', (request, response) => {
+    if (cart.length > 0) {
+      parked.push({ cart, payments, adjustments, tenderedCents });
+      resetSale();
+    }
+
+    return response.redirect('/till');
+  });
+
+  router.post('/recall/:index', (request, response) => {
+    const held = parked[Number.parseInt(request.params.index, 10)];
+    if (!held) return response.redirect('/till');
+
+    // Recalling onto a live sale would silently merge two customers' goods.
+    if (cart.length > 0 || payments.length > 0 || adjustments.length > 0) {
+      return showTill(response, { status: 400, error: t('till.holdFirst') });
+    }
+
+    ({ cart, payments, adjustments, tenderedCents } = held);
+    parked.splice(parked.indexOf(held), 1);
     return response.redirect('/till');
   });
 

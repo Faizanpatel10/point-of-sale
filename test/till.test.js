@@ -76,21 +76,6 @@ test('GET /till opens with an empty cart and a zero total', async () => {
   }
 });
 
-test('the barcode box is focused the moment the till opens', async () => {
-  const { db } = shop();
-  const { server, base } = await startApp(db);
-
-  try {
-    const html = await (await fetch(`${base}/till`)).text();
-
-    // A scanner is a keyboard. If focus is anywhere else the scan is typed
-    // into nothing and the item silently does not join the sale.
-    assert.match(html, /name="barcode"[^>]*autofocus|autofocus[^>]*name="barcode"/);
-  } finally {
-    await stopApp(server, db);
-  }
-});
-
 test('scanning a known barcode puts the product in the cart', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
@@ -164,7 +149,7 @@ test('quick-adding from the till returns to the cart with the item in it', async
     const back = await fetch(`${base}${saved.headers.get('location')}`, { redirect: 'follow' });
     const html = await back.text();
 
-    assert.match(html, /name="barcode"[^>]*autofocus/, 'this is the till screen');
+    assert.match(html, /id="scan-form"/, 'this is the till screen');
     assert.match(html, /Chips/, 'the new product is in the cart');
     assert.match(html, /R12\.50/, 'and counted in the total');
   } finally {

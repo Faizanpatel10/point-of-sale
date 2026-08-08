@@ -6,109 +6,242 @@
     <title><%= t('till.title') %></title>
     <link rel="stylesheet" href="/style.css" />
   </head>
-  <body>
-    <h1><%= t('till.title') %></h1>
-
+  <body class="till">
     <% if (error) { %>
       <p role="alert"><%= error %></p>
     <% } %>
 
-    <form method="post" action="/till/scan">
-      <label>
-        <%= t('till.barcode') %>
-        <input name="barcode" autofocus autocomplete="off" inputmode="numeric" />
-      </label>
-      <button type="submit"><%= t('till.add') %></button>
-    </form>
+    <div class="layout">
+      <section class="cart-pane">
+        <p class="total" id="total"><%= formatRands(totalCents) %></p>
 
-    <form method="get" action="/till">
-      <label>
-        <%= t('till.search') %>
-        <input type="search" name="q" value="<%= search %>" autocomplete="off" />
-      </label>
-      <button type="submit"><%= t('till.search') %></button>
-    </form>
+        <% if (lastSale && cart.length === 0) { %>
+          <p class="change" id="change">
+            <%= t('till.saleComplete') %> <%= lastSale.number %> —
+            <%= t('till.changeDue') %> <strong><%= formatRands(lastSale.changeCents) %></strong>
+          </p>
+        <% } %>
 
-    <% if (search !== '') { %>
-      <ul>
-        <% results.forEach(function (product) { %>
-          <li>
-            <form method="post" action="/till/add">
-              <input type="hidden" name="product_id" value="<%= product.id %>" />
-              <button type="submit">
-                <%= product.name %> — <%= formatRands(product.price_cents) %><%= product.sell_by === 'WEIGHT' ? ' / kg' : '' %>
-              </button>
-            </form>
-          </li>
-        <% }); %>
-      </ul>
-    <% } %>
+        <% if (cart.length === 0) { %>
+          <p><%= t('till.empty') %></p>
+        <% } else { %>
+          <table class="cart">
+            <thead>
+              <tr>
+                <th><%= t('till.item') %></th>
+                <th><%= t('till.qty') %></th>
+                <th class="amount"><%= t('till.lineTotal') %></th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <% cart.forEach(function (line, index) { %>
+                <tr>
+                  <td><%= line.description %></td>
+                  <td>
+                    <form method="post" action="/till/line/<%= index %>" class="inline">
+                      <input
+                        class="qty"
+                        type="number"
+                        min="0"
+                        name="qty"
+                        value="<%= line.qty %>"
+                        aria-label="<%= line.sell_by === 'WEIGHT' ? t('till.grams') : t('till.qty') %>"
+                      />
+                      <%= line.sell_by === 'WEIGHT' ? 'g' : '' %>
+                      <button type="submit" class="quiet"><%= t('till.change') %></button>
+                    </form>
+                  </td>
+                  <td class="amount"><%= formatRands(line.line_total_cents) %></td>
+                  <td class="actions">
+                    <form method="post" action="/till/line/<%= index %>/remove">
+                      <button type="submit"><%= t('till.remove') %></button>
+                    </form>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        <% } %>
 
-    <% if (tiles.length > 0) { %>
-      <div class="tiles">
-        <% tiles.forEach(function (product) { %>
-          <form method="post" action="/till/add">
-            <input type="hidden" name="product_id" value="<%= product.id %>" />
-            <button type="submit">
-              <%= product.name %><br />
-              <%= formatRands(product.price_cents) %><%= product.sell_by === 'WEIGHT' ? ' / kg' : '' %>
-            </button>
+        <% if (parked.length > 0) { %>
+          <h2><%= t('till.held') %></h2>
+          <ul>
+            <% parked.forEach(function (held, index) { %>
+              <li>
+                <form method="post" action="/till/recall/<%= index %>">
+                  <button type="submit" class="quiet">
+                    <%= t('till.recall') %> — <%= held.cart.length %> × / <%= held.cart.map(function (line) { return line.description; }).join(', ') %>
+                  </button>
+                </form>
+              </li>
+            <% }); %>
+          </ul>
+        <% } %>
+
+        <div class="park-void">
+          <form method="post" action="/till/hold">
+            <button type="submit" class="quiet"><%= t('till.hold') %></button>
           </form>
-        <% }); %>
-      </div>
-    <% } %>
+          <form method="post" action="/till/void">
+            <button type="submit" class="void"><%= t('till.void') %></button>
+          </form>
+        </div>
+      </section>
 
-    <% if (cart.length === 0) { %>
-      <p><%= t('till.empty') %></p>
-    <% } else { %>
-      <table class="cart">
-        <thead>
-          <tr>
-            <th><%= t('till.item') %></th>
-            <th><%= t('till.qty') %></th>
-            <th><%= t('till.lineTotal') %></th>
-          </tr>
-        </thead>
-        <tbody>
-          <% cart.forEach(function (line, index) { %>
-            <tr>
-              <td><%= line.description %></td>
-              <td>
-                <form method="post" action="/till/line/<%= index %>">
-                  <input
-                    class="qty"
-                    type="number"
-                    min="0"
-                    name="qty"
-                    value="<%= line.qty %>"
-                    aria-label="<%= line.sell_by === 'WEIGHT' ? t('till.grams') : t('till.qty') %>"
-                  />
-                  <%= line.sell_by === 'WEIGHT' ? 'g' : '' %>
-                  <button type="submit"><%= t('till.change') %></button>
-                </form>
-              </td>
-              <td><%= formatRands(line.line_total_cents) %></td>
-              <td>
-                <form method="post" action="/till/line/<%= index %>/remove">
-                  <button type="submit"><%= t('till.remove') %></button>
-                </form>
-              </td>
-            </tr>
+      <section class="action-pane">
+        <p id="remaining"><%= t('till.remaining') %> <strong><%= formatRands(remainingCents) %></strong></p>
+        <p id="tendered"><%= t('till.tendered') %> <strong><%= formatRands(tenderedCents) %></strong></p>
+
+        <div class="quick-cash">
+          <form method="post" action="/till/tender">
+            <button type="submit" name="exact" value="1"><%= t('till.exact') %></button>
+          </form>
+          <% notes.forEach(function (note) { %>
+            <form method="post" action="/till/tender">
+              <button type="submit" name="amount" value="<%= note %>"><%= formatRands(note) %></button>
+            </form>
           <% }); %>
-        </tbody>
-      </table>
-    <% } %>
+          <form method="post" action="/till/tender">
+            <button type="submit" name="clear" value="1" class="quiet"><%= t('till.clearTender') %></button>
+          </form>
+        </div>
 
-    <p class="total"><%= t('till.total') %> <%= totalRands %></p>
+        <form method="post" action="/till/pay" id="pay-form">
+          <label>
+            <%= t('till.amount') %>
+            <input id="amount" name="amount" inputmode="decimal" autocomplete="off" />
+          </label>
+          <div class="keypad">
+            <% ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', 'back'].forEach(function (key) { %>
+              <button type="button" data-key="<%= key %>"><%= key === 'back' ? '⌫' : key %></button>
+            <% }); %>
+          </div>
+          <div class="pay-buttons">
+            <button type="submit" class="pay" name="method" value="CASH"><%= t('till.payCash') %></button>
+            <button type="submit" class="pay" name="method" value="CARD"><%= t('till.payCard') %></button>
+            <button type="submit" class="pay" name="method" value="EFT"><%= t('till.payEft') %></button>
+          </div>
+        </form>
+
+        <details>
+          <summary><%= t('till.adjustments') %></summary>
+          <div class="details-body">
+            <form method="post" action="/till/adjust">
+              <p>
+                <label>
+                  <%= t('till.amount') %>
+                  <input name="amount" inputmode="decimal" autocomplete="off" />
+                </label>
+              </p>
+              <p>
+                <label>
+                  <%= t('till.reason') %>
+                  <input name="reason" autocomplete="off" />
+                </label>
+              </p>
+              <p>
+                <label>
+                  <%= t('till.managerName') %>
+                  <input name="manager_name" autocomplete="off" />
+                </label>
+                <label>
+                  <%= t('till.managerPin') %>
+                  <input type="password" name="manager_pin" autocomplete="off" />
+                </label>
+                <small><%= t('till.managerHelp') %></small>
+              </p>
+              <button type="submit" class="quiet" name="type" value="ROUNDING"><%= t('till.roundDown') %></button>
+              <button type="submit" class="quiet" name="type" value="DISCOUNT"><%= t('till.discount') %></button>
+              <button type="submit" class="quiet" name="type" value="GIVEAWAY"><%= t('till.giveaway') %></button>
+            </form>
+          </div>
+        </details>
+      </section>
+
+      <section class="tiles-pane">
+        <form method="post" action="/till/scan" id="scan-form" class="inline">
+          <label>
+            <%= t('till.barcode') %>
+            <input name="barcode" autocomplete="off" inputmode="numeric" />
+          </label>
+          <button type="submit" class="quiet"><%= t('till.add') %></button>
+        </form>
+
+        <form method="get" action="/till" class="inline">
+          <label>
+            <%= t('till.search') %>
+            <input type="search" name="q" value="<%= search %>" autocomplete="off" />
+          </label>
+          <button type="submit" class="quiet"><%= t('till.search') %></button>
+        </form>
+
+        <% if (search !== '') { %>
+          <ul>
+            <% results.forEach(function (product) { %>
+              <li>
+                <form method="post" action="/till/add">
+                  <input type="hidden" name="product_id" value="<%= product.id %>" />
+                  <button type="submit">
+                    <%= product.name %> — <%= formatRands(product.price_cents) %><%= product.sell_by === 'WEIGHT' ? ' / kg' : '' %>
+                  </button>
+                </form>
+              </li>
+            <% }); %>
+          </ul>
+        <% } %>
+
+        <% if (tiles.length > 0) { %>
+          <div class="tiles">
+            <% tiles.forEach(function (product) { %>
+              <form method="post" action="/till/add">
+                <input type="hidden" name="product_id" value="<%= product.id %>" />
+                <button type="submit">
+                  <%= product.name %><br />
+                  <%= formatRands(product.price_cents) %><%= product.sell_by === 'WEIGHT' ? ' / kg' : '' %>
+                </button>
+              </form>
+            <% }); %>
+          </div>
+        <% } %>
+      </section>
+    </div>
 
     <script>
-      // A scanner is a keyboard. If focus moves anywhere else the scan is typed
-      // into nothing and the item silently never joins the sale, so the barcode
-      // box takes it back whenever it is lost.
+      // A scanner is a keyboard that types faster than any human. The listener
+      // sits on the document and buffers keystrokes that arrive fast, so a
+      // scan lands no matter what has focus — including a dialog, which is
+      // exactly where the old focused-input approach lost scans.
       (function () {
-        var barcode = document.querySelector('input[name="barcode"]');
-        barcode.focus();
-        document.addEventListener('click', function () { barcode.focus(); });
+        var scan = document.getElementById('scan-form');
+        var buffer = '';
+        var last = 0;
+        document.addEventListener('keydown', function (event) {
+          var now = Date.now();
+          if (now - last > 100) buffer = '';
+          last = now;
+          if (event.key === 'Enter') {
+            if (buffer.length >= 4) {
+              event.preventDefault();
+              scan.elements.barcode.value = buffer;
+              scan.submit();
+            }
+            buffer = '';
+          } else if (event.key.length === 1) {
+            buffer += event.key;
+          }
+        });
+
+        // The keypad types into the amount box. Without JavaScript the box
+        // still takes typing, so nothing depends on this.
+        var amount = document.getElementById('amount');
+        document.querySelectorAll('.keypad [data-key]').forEach(function (key) {
+          key.addEventListener('click', function () {
+            var value = key.getAttribute('data-key');
+            if (value === 'back') amount.value = amount.value.slice(0, -1);
+            else amount.value += value;
+          });
+        });
       })();
     </script>
   </body>

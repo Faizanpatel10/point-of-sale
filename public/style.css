@@ -260,3 +260,84 @@ form.inline {
 form.inline label {
   margin-bottom: 0;
 }
+
+/* Till layout ------------------------------------------------------- */
+
+/* Cart and total take half the width, the keypad and actions a quarter,
+   and the tile grid the rest. The grid must never dominate. */
+body.till {
+  max-width: none;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: calc(var(--gap) * 1.5);
+  align-items: start;
+}
+
+/* Fingers, not mouse pointers. */
+.till button {
+  min-height: 48px;
+}
+
+/* The single largest thing on the screen, readable across the counter. */
+.till .total {
+  font-size: 3.5rem;
+  margin: 0 0 var(--gap);
+}
+
+.change {
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.quick-cash {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin-bottom: var(--gap);
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin: var(--gap) 0;
+}
+
+.keypad button {
+  min-height: 56px;
+  font-size: 1.4rem;
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.pay-buttons {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pay {
+  min-height: 64px;
+  font-size: 1.3rem;
+  background: var(--accent);
+}
+
+/* Void lives in the cart pane, a whole pane away from Pay. */
+.void {
+  background: var(--alarm);
+  border-color: var(--alarm);
+  color: var(--paper);
+}
+
+.park-void {
+  display: flex;
+  justify-content: space-between;
+  margin-top: calc(var(--gap) * 2);
+}
+
+.tiles-pane .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+}

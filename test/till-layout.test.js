@@ -1,0 +1,80 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { openDatabase } from '../src/lib/db.js';
+import { migrate } from '../src/lib/migrate.js';
+import { createApp } from '../src/server.js';
+
+const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
+const CSS = () => readFileSync(join(import.meta.dirname, '..', 'public', 'style.css'), 'utf8');
+
+async function tillPage() {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const server = createApp(db).listen(0);
+  await once(server, 'listening');
+  const html = await (
+    await fetch(`http://127.0.0.1:${server.address().port}/till`)
+  ).text();
+  server.close();
+  await once(server, 'close');
+  db.close();
+  return html;
+}
+
+test('the till is three panes: cart, actions, tiles, in that order', async () => {
+  const html = await tillPage();
+
+  const cart = html.indexOf('cart-pane');
+  const actions = html.indexOf('action-pane');
+  const tiles = html.indexOf('tiles-pane');
+  assert.ok(cart !== -1 && actions !== -1 && tiles !== -1, 'all three panes exist');
+  assert.ok(cart < actions && actions < tiles);
+
+  // The total lives in the cart pane, where the customer can see it.
+  assert.ok(cart < html.indexOf('id="total"') && html.indexOf('id="total"') < actions);
+});
+
+test('the cart takes half the width, actions a quarter, tiles the rest', () => {
+  // The grid must not dominate — the most common complaint about
+  // commercial POS screens.
+  assert.match(CSS(), /\.layout[^}]*grid-template-columns:\s*2fr 1fr 1fr/);
+});
+
+test('Pay is green, Void is red, and they are never adjacent', async () => {
+  const html = await tillPage();
+
+  const cartPane = html.slice(html.indexOf('cart-pane'), html.indexOf('action-pane'));
+  const actionPane = html.slice(html.indexOf('action-pane'), html.indexOf('tiles-pane'));
+  assert.match(actionPane, /class="pay"/, 'the pay buttons are in the action pane');
+  assert.match(cartPane, /class="void"/, 'void is a pane away, not next to Pay');
+  assert.doesNotMatch(actionPane, /class="void"/);
+
+  const css = CSS();
+  assert.match(css, /\.pay\s*{[^}]*var\(--accent\)/, 'pay wears the green');
+  assert.match(css, /\.void\s*{[^}]*var\(--alarm\)/, 'void wears the red');
+});
+
+test('every till button meets the 48px touch target, pay and keypad larger', () => {
+  const css = CSS();
+
+  assert.match(css, /\.till button\s*{[^}]*min-height:\s*48px/);
+  assert.match(css, /\.keypad button\s*{[^}]*min-height:\s*56px/);
+  assert.match(css, /\.pay\s*{[^}]*min-height:\s*64px/);
+});
+
+test('scans are caught by a timing-based global listener, not a focused box', async () => {
+  const html = await tillPage();
+
+  // The listener lives on the document, so it keeps working while a dialog
+  // or any input has focus — the case the old approach lost scans in.
+  assert.match(html, /document\.addEventListener\('keydown'/);
+  assert.match(html, /id="scan-form"/, 'with a form for it to submit');
+
+  // The old approach is gone: no autofocus on the barcode box, no script
+  // yanking focus back on every click.
+  assert.doesNotMatch(html, /name="barcode"[^>]*autofocus|autofocus[^>]*name="barcode"/);
+  assert.doesNotMatch(html, /addEventListener\('click',\s*function\s*\(\)\s*{\s*barcode\.focus/);
+});
