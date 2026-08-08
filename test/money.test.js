@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRands, formatRands, addPercentage, sumCents } from '../src/lib/money.js';
+import {
+  parseRands,
+  formatRands,
+  addPercentage,
+  sumCents,
+  roundToFiveCents,
+} from '../src/lib/money.js';
 
 test('parseRands("49.90") returns 4990', () => {
   assert.equal(parseRands('49.90'), 4990);
@@ -56,4 +62,15 @@ test('sumCents([1990, 2500, 5]) returns 4495', () => {
 
 test('sumCents([]) returns 0', () => {
   assert.equal(sumCents([]), 0);
+});
+
+// Cash rounds to the nearest 5c because the smallest coin is 5c. Nearest, not
+// down: over a day the difference nets toward zero instead of leaking.
+test('roundToFiveCents goes to the nearest five', () => {
+  assert.equal(roundToFiveCents(1750), 1750, 'already there');
+  assert.equal(roundToFiveCents(1748), 1750, '3 and 4 go up');
+  assert.equal(roundToFiveCents(1747), 1745, '1 and 2 go down');
+  assert.equal(roundToFiveCents(1746), 1745);
+  assert.equal(roundToFiveCents(1749), 1750);
+  assert.equal(roundToFiveCents(0), 0);
 });

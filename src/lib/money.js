@@ -17,6 +17,13 @@ export function addPercentage(cents, percent) {
   return remainder * 2 >= 100 ? base + 1 : base;
 }
 
+// Cash rounds to the nearest 5c because the smallest coin is 5c. Nearest
+// rather than always down, so over a day the differences net toward zero.
+// Integer arithmetic: remainders 1-2 fall, 3-4 rise, and 2.5 cannot occur.
+export function roundToFiveCents(cents) {
+  return Math.floor((2 * cents + 5) / 10) * 5;
+}
+
 export function sumCents(centsList) {
   return centsList.reduce((total, cents) => total + cents, 0);
 }
