@@ -52,6 +52,9 @@ test('sales table has the expected columns', () => {
     'datetime',
     'total_cents',
     'status',
+    'void_reason',
+    'voided_by',
+    'voided_at',
   ]);
   db.close();
 });

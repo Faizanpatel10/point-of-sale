@@ -30,6 +30,7 @@ export function receiptData(db, saleId) {
     saleNumber: sale.sale_number,
     datetime: sale.datetime,
     status: sale.status,
+    voidReason: sale.void_reason,
     cashier: sale.cashier,
     totalCents: sale.total_cents,
     lines: db
@@ -95,7 +96,12 @@ export function receiptText(data, { width = data.widthColumns ?? 32, changeCents
   if (data.shopAddress) out.push(...wrap(data.shopAddress, width).map(centre));
   if (data.vatNumber) out.push(centre(`VAT No: ${data.vatNumber}`));
   out.push(divider);
-  if (data.status === 'VOID') out.push(centre('*** VOID ***'));
+  if (data.status === 'VOID') {
+    out.push(centre('*** VOID ***'));
+    // Why it was voided goes on the paper: a void with no explanation is a
+    // gap in the day's takings that nobody can account for later.
+    if (data.voidReason) out.push(...wrap(data.voidReason, width));
+  }
   out.push(row(`Sale ${data.saleNumber}`, localStamp(data.datetime)));
   out.push(`Cashier: ${data.cashier}`);
   out.push(divider);

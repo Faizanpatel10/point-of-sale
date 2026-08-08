@@ -1,6 +1,8 @@
 import express from 'express';
 import { receiptData, receiptText, receiptEscPos } from '../lib/receipt.js';
 import { formatRands } from '../lib/money.js';
+import { verifyManager } from '../lib/users.js';
+import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
 
 // Change is passed in the address only for the freshly completed sale, and
@@ -31,6 +33,62 @@ export function salesRoutes(db) {
 
     response.type('application/octet-stream');
     return response.send(receiptEscPos(receiptText(data, { changeCents: changeFrom(request) })));
+  });
+
+  // Voiding is how a mistake is corrected: the sale stays exactly as it was
+  // recorded and is marked void on top, so the original is still readable.
+  router.post('/:id/void', (request, response) => {
+    const sale = db.prepare('SELECT id, sale_number, status FROM sales WHERE id = ?').get(request.params.id);
+    if (!sale) return response.status(404).send('Not found');
+
+    const cashier = userFromRequest(db, request);
+    if (!cashier) return response.redirect('/login');
+
+    const reason = String(request.body.reason ?? '').trim();
+    // A void with no reason is a hole in the day's takings that nobody can
+    // explain afterwards.
+    if (reason === '') {
+      return response.status(400).render('sales/void-refused', { sale, message: t('sales.voidReasonNeeded'), t });
+    }
+
+    const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);
+    if (managerId === null) {
+      return response.status(401).render('sales/void-refused', { sale, message: t('sales.voidManagerNeeded'), t });
+    }
+
+    // Twice would return the stock twice and invent goods out of nothing.
+    if (sale.status === 'VOID') {
+      return response.status(400).render('sales/void-refused', { sale, message: t('sales.alreadyVoid'), t });
+    }
+
+    const now = new Date().toISOString();
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE sales SET status = 'VOID', void_reason = ?, voided_by = ?, voided_at = ?
+          WHERE id = ? AND status = 'COMPLETE'`
+      ).run(reason, managerId, now, sale.id);
+
+      // The goods came back over the counter, so the stock comes back too —
+      // as its own movement, because the original one still happened.
+      const addMovement = db.prepare(
+        `INSERT INTO stock_movements (product_id, type, qty_change, reference, reason, datetime, user_id)
+         VALUES (?, 'ADJUSTMENT', ?, ?, ?, ?, ?)`
+      );
+      for (const line of db
+        .prepare('SELECT product_id, qty FROM sale_items WHERE sale_id = ?')
+        .all(sale.id)) {
+        addMovement.run(
+          line.product_id,
+          line.qty,
+          sale.sale_number,
+          `Void of sale ${sale.sale_number}: ${reason}`,
+          now,
+          managerId
+        );
+      }
+    })();
+
+    return response.redirect(`/sales/${sale.id}/receipt`);
   });
 
   router.get('/:id/receipt', (request, response) => {
