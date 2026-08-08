@@ -158,3 +158,41 @@ test('the printer bytes are ESC/POS: initialise, text, feed, cut', () => {
   assert.deepEqual([...bytes.subarray(-4)], [0x1d, 0x56, 0x42, 0x03], 'ends with a fed partial cut');
   assert.ok(bytes.includes(Buffer.from('Sale 0001')), 'the receipt text is in the middle');
 });
+
+test('the receipt carries the address and VAT number for a tax invoice', () => {
+  const { db, userId, bread } = shop();
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('shop_name', 'Mad Mo Spaza');
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('shop_address', '12 Main Rd, Azaadville');
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('vat_number', '4123456789');
+
+  const text = receiptText(receiptData(db, breadSale(db, userId, bread)));
+
+  assert.match(text, /12 Main Rd, Azaadville/);
+  assert.match(text, /VAT No: 4123456789/);
+});
+
+test('the paper width comes from settings, not a number in the code', () => {
+  const { db, userId, bread } = shop();
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('receipt_paper_mm', '80');
+  const data = receiptData(db, breadSale(db, userId, bread));
+
+  assert.equal(data.widthColumns, 48, '80mm paper takes 48 columns');
+  const totalLine = receiptText(data).split('\n').find((line) => line.startsWith('TOTAL'));
+  assert.equal(totalLine.length, 48, 'and the total stretches to the wider edge');
+});
+
+test('a long address wraps instead of running off the paper', () => {
+  const { db, userId, bread } = shop();
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(
+    'shop_address',
+    '12 Main Road, Azaadville Extension 3, Krugersdorp, Gauteng'
+  );
+
+  const text = receiptText(receiptData(db, breadSale(db, userId, bread)));
+
+  for (const line of text.split('\n')) {
+    assert.ok(line.length <= 32, `wider than the paper: "${line}"`);
+  }
+  assert.match(text, /Azaadville/, 'and it is all still there');
+  assert.match(text, /Gauteng/);
+});

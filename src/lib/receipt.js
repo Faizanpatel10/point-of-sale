@@ -1,4 +1,5 @@
 import { formatRands } from './money.js';
+import { getSettings, receiptColumns } from './settings.js';
 
 // Receipts are tax documents and are always in English, whatever language the
 // till itself speaks — so nothing in here goes through t(), deliberately.
@@ -16,12 +17,16 @@ export function receiptData(db, saleId) {
     .get(saleId);
   if (!sale) return null;
 
+  const settings = getSettings(db);
+
   return {
     // Loud when unset: a plausible default silently printed on a tax document
     // would be worse than an obviously wrong one.
-    shopName:
-      db.prepare("SELECT value FROM settings WHERE key = 'shop_name'").get()?.value ??
-      'SET SHOP NAME IN SETTINGS',
+    shopName: settings.shop_name || 'SET SHOP NAME IN SETTINGS',
+    shopAddress: settings.shop_address,
+    vatNumber: settings.vat_number,
+    // The paper is a property of the shop's printer, not of this code.
+    widthColumns: receiptColumns(settings.receipt_paper_mm),
     saleNumber: sale.sale_number,
     datetime: sale.datetime,
     status: sale.status,
@@ -58,7 +63,24 @@ function localStamp(iso) {
 // keeping the printed column sum equal to what changed hands.
 const signedRands = (cents) => (cents > 0 ? '-' : '+') + formatRands(Math.abs(cents));
 
-export function receiptText(data, { width = 32, changeCents = null } = {}) {
+// Breaks on spaces so an address reaches the paper's edge and continues on the
+// next line rather than being cut off mid-word.
+function wrap(text, width) {
+  const lines = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (line === '') line = word.slice(0, width);
+    else if (line.length + 1 + word.length <= width) line += ` ${word}`;
+    else {
+      lines.push(line);
+      line = word.slice(0, width);
+    }
+  }
+  if (line !== '') lines.push(line);
+  return lines;
+}
+
+export function receiptText(data, { width = data.widthColumns ?? 32, changeCents = null } = {}) {
   const divider = '-'.repeat(width);
   const centre = (text) => text.padStart(Math.floor((width + text.length) / 2));
   // Left text and right-edge money on one line; the left side gives way.
@@ -67,7 +89,12 @@ export function receiptText(data, { width = 32, changeCents = null } = {}) {
     return clipped + right.padStart(width - clipped.length);
   };
 
-  const out = [centre(data.shopName), divider];
+  const out = [centre(data.shopName)];
+  // The supplier's address and VAT number belong on a tax invoice, so they sit
+  // at the top where SARS and the customer both expect them.
+  if (data.shopAddress) out.push(...wrap(data.shopAddress, width).map(centre));
+  if (data.vatNumber) out.push(centre(`VAT No: ${data.vatNumber}`));
+  out.push(divider);
   if (data.status === 'VOID') out.push(centre('*** VOID ***'));
   out.push(row(`Sale ${data.saleNumber}`, localStamp(data.datetime)));
   out.push(`Cashier: ${data.cashier}`);

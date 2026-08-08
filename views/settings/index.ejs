@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('settings.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('settings.title') %></h1>
+    <p><%= t('settings.intro') %></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <form method="post" action="/settings">
+      <p>
+        <label>
+          <%= t('settings.shopName') %>
+          <input name="shop_name" value="<%= settings.shop_name %>" required autofocus />
+        </label>
+      </p>
+
+      <p>
+        <label>
+          <%= t('settings.shopAddress') %>
+          <input name="shop_address" value="<%= settings.shop_address %>" />
+        </label>
+        <small><%= t('settings.shopAddressHelp') %></small>
+      </p>
+
+      <p>
+        <label>
+          <%= t('settings.vatNumber') %>
+          <input name="vat_number" value="<%= settings.vat_number %>" inputmode="numeric" />
+        </label>
+        <small><%= t('settings.vatNumberHelp') %></small>
+      </p>
+
+      <p>
+        <label>
+          <%= t('settings.paper') %>
+          <select name="receipt_paper_mm">
+            <% paperSizes.forEach(function (size) { %>
+              <option value="<%= size %>" <%= settings.receipt_paper_mm === size ? 'selected' : '' %>>
+                <%= size %>mm
+              </option>
+            <% }); %>
+          </select>
+        </label>
+        <small><%= t('settings.paperHelp') %></small>
+      </p>
+
+      <button type="submit"><%= t('settings.save') %></button>
+    </form>
+
+    <p><a href="/till"><%= t('till.back') %></a></p>
+  </body>
+</html>

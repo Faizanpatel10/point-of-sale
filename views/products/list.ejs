@@ -21,7 +21,10 @@
       <button type="submit"><%= t('products.search') %></button>
     </form>
 
-    <p><a href="/products/new"><%= t('products.new') %></a></p>
+    <p>
+      <a href="/products/new"><%= t('products.new') %></a> —
+      <a href="/settings"><%= t('settings.title') %></a>
+    </p>
 
     <% if (products.length === 0) { %>
       <p><%= t('products.none') %></p>
