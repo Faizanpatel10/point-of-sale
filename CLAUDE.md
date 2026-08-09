@@ -143,6 +143,12 @@ This system holds cash records, customer debt, and personal information — POPI
 ### Scratch files
 - Throwaway verification scripts go in `scratch/`, which is gitignored. Never write them outside the repo.
 
+### Committing
+- Never chain `git commit` onto a test run with `&&` or `;`. Run the suite as its own command, read the output, then commit in a separate command.
+- `npm test | grep ... && git commit` commits on **grep's** exit status, not the test result. A grep that finds the word "fail" succeeds, so the commit proceeds while the suite is red.
+- `npm test ; git commit` commits regardless of the result, which is worse.
+- This has produced bad commits more than once in this project. The verification is worthless if the thing being verified cannot stop the commit.
+
 ### Writing test code
 - Use the Edit and Write tools for any code containing a regex or an escape sequence. Never a shell heredoc.
 - Heredocs have silently corrupted regexes twice: `\s` arrived as `s`, and `\b` arrived as a literal backspace byte. Both produced patterns that could never match, so a test failed for a reason that had nothing to do with the code, or passed while asserting nothing.

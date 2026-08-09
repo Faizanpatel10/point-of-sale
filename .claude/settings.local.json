@@ -14,7 +14,12 @@
       "Bash(node --test test/prices.test.js)",
       "Bash(node --input-type=module -e ' *)",
       "Bash(node -e \"JSON.parse\\(require\\('node:fs'\\).readFileSync\\('.claude/settings.local.json','utf8'\\)\\); console.log\\('valid JSON'\\);\")",
-      "Bash(git commit -q -m 'Update local permissions from this session'\\\\''s prompts *)"
+      "Bash(git commit -q -m 'Update local permissions from this session'\\\\''s prompts *)",
+      "Bash(node --test test/credit.test.js)",
+      "Bash(git commit -q -m 'Add customer_id to the expected payments columns *)",
+      "Bash(node --test test/credit-till.test.js)",
+      "Bash(node -e \"JSON.parse\\(require\\('node:fs'\\).readFileSync\\('.claude/settings.local.json','utf8'\\)\\); console.log\\('settings JSON valid'\\);\")",
+      "Bash(git commit *)"
     ],
     "deny": [
       "Bash(rm:*)",
