@@ -1,12 +1,12 @@
 import express from 'express';
 import { findByBarcode, searchByName } from '../lib/products.js';
-import { addLine, changeQty, changePrice, removeLine, cartTotal } from '../lib/cart.js';
+import { addLine, changeQty, changePrice, removeLine, cartTotal, lineTotalFor } from '../lib/cart.js';
+import { verifyManager } from '../lib/users.js';
 import { paymentsTotal } from '../lib/payment.js';
 import { completeSale } from '../lib/sales.js';
 import { parseWeight } from '../lib/weight.js';
 import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/money.js';
 import { getSession } from '../lib/session.js';
-import { verifyPin } from '../lib/pin.js';
 import { t } from '../lib/strings.js';
 
 const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
@@ -77,6 +77,14 @@ export function tillRoutes(db) {
 
   const findProduct = (id) =>
     db.prepare('SELECT * FROM products WHERE id = ? AND active = 1').get(id);
+
+  // The amount above which somebody with authority has to stand there. One
+  // figure, so a discount and a price reduction of the same size are treated
+  // the same way — they are the same money out of the till.
+  const adjustmentThreshold = () =>
+    db
+      .prepare("SELECT CAST(value AS INTEGER) AS value FROM settings WHERE key = 'adjustment_threshold_cents'")
+      .get().value;
 
   const showTill = (response, { search = '', status = 200, error = null, needManager = null } = {}) =>
     response.status(status).render('till/index', {
@@ -221,6 +229,32 @@ export function tillRoutes(db) {
       return showTill(response, { status: 400, error: t('till.badAmount') });
     }
     if (priceCents <= 0) return showTill(response, { status: 400, error: t('till.badAmount') });
+
+    const line = cart[index];
+    // Measured against what the shelf said, not against the last override.
+    // Otherwise the same reduction could be taken in small steps until it slid
+    // under the threshold, and the whole control would be decorative.
+    const shelfPrice = line.original_unit_price_cents ?? line.unit_price_cents;
+    const reductionCents =
+      lineTotalFor(line.sell_by, shelfPrice, line.qty) -
+      lineTotalFor(line.sell_by, priceCents, line.qty);
+
+    // Taking money off a line is the same money as a discount, so it answers
+    // to the same threshold and the same signature. Putting a price up asks
+    // nobody: the shop is not losing anything.
+    if (reductionCents >= adjustmentThreshold()) {
+      const userId = userIdFrom(request);
+      const managerId =
+        userId === null ? null : verifyManager(db, request.body.manager_name, request.body.manager_pin);
+
+      if (managerId === null) {
+        return showTill(response, {
+          status: 401,
+          error: t('till.managerNeeded'),
+          needManager: { type: 'PRICE', index, price: typed },
+        });
+      }
+    }
 
     cart = changePrice(cart, index, priceCents);
     return response.redirect('/till');
@@ -375,17 +409,11 @@ export function tillRoutes(db) {
     // At or over the threshold, someone with the authority has to stand there
     // and put in their PIN — and the record then names them, not the cashier.
     let authorisedBy = userId;
-    const threshold = db
-      .prepare("SELECT CAST(value AS INTEGER) AS value FROM settings WHERE key = 'adjustment_threshold_cents'")
-      .get().value;
-    if (amountCents >= threshold) {
-      const manager = db
-        .prepare(
-          `SELECT id, pin_hash, pin_salt FROM users
-            WHERE name = ? AND active = 1 AND role IN ('manager', 'owner')`
-        )
-        .get(String(request.body.manager_name ?? ''));
-      if (!manager || !verifyPin(String(request.body.manager_pin ?? ''), manager.pin_hash, manager.pin_salt)) {
+    if (amountCents >= adjustmentThreshold()) {
+      // The one manager check, shared with the price override and the void, so
+      // the three cannot drift apart on who counts as authority.
+      const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);
+      if (managerId === null) {
         return showTill(response, {
           status: 401,
           error: t('till.managerNeeded'),
@@ -394,7 +422,7 @@ export function tillRoutes(db) {
           needManager: { type, amount: String(request.body.amount ?? '').trim() },
         });
       }
-      authorisedBy = manager.id;
+      authorisedBy = managerId;
     }
 
     adjustments.push({ type, amount_cents: amountCents, reason: reason || null, authorised_by: authorisedBy });

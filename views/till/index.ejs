@@ -104,6 +104,7 @@
                       button: marked-down stock and damaged tins are priced at
                       the counter every day. It is the unit price, so a weighed
                       line is repriced per kilogram. %>
+                  <% const priceNeedsManager = needManager && needManager.type === 'PRICE' && needManager.index === index; %>
                   <td class="amount">
                     <form method="post" action="/till/line/<%= index %>/price" class="price-form">
                       <input
@@ -111,9 +112,20 @@
                         name="price"
                         inputmode="decimal"
                         autocomplete="off"
-                        value="<%= formatRands(line.unit_price_cents).slice(1) %>"
+                        value="<%= priceNeedsManager ? needManager.price : formatRands(line.unit_price_cents).slice(1) %>"
                         aria-label="<%= line.sell_by === 'WEIGHT' ? t('till.pricePerKg') : t('till.price') %>"
                       />
+
+                      <%# Only when this line is being cut by more than the
+                          threshold. The same money as a discount that size,
+                          so the same signature. %>
+                      <% if (priceNeedsManager) { %>
+                        <label><%= t('till.managerName') %></label>
+                        <input name="manager_name" autocomplete="off" autofocus />
+                        <label><%= t('till.managerPin') %></label>
+                        <input type="password" name="manager_pin" autocomplete="off" />
+                        <button type="submit" class="quiet"><%= t('till.price') %></button>
+                      <% } %>
                     </form>
                     <% if (line.qty !== 1 || line.sell_by === 'WEIGHT') { %>
                       <small><%= formatRands(line.line_total_cents) %></small>

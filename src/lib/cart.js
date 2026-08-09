@@ -21,6 +21,10 @@ function lineTotal(sellBy, unitPriceCents, qty) {
   return sellBy === 'WEIGHT' ? weightLineTotal(unitPriceCents, qty) : unitPriceCents * qty;
 }
 
+// The same rule, for callers that need to price a line that does not exist —
+// asking what a line would have come to at a different price.
+export { lineTotal as lineTotalFor };
+
 // Each line copies what it needs from the product instead of pointing at it.
 // The same reason sale_items does: correcting a product's name or price later
 // must not rewrite what a past sale recorded.
