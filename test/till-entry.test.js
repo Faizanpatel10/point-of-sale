@@ -143,9 +143,10 @@ test('two open-price lines are two lines, not one doubled', async () => {
     await enter(base, '45');
     await enter(base, '20');
 
+    // Prices are editable fields on the line now, so they read as values.
     const html = await page(base);
-    assert.match(html, /R45\.00/);
-    assert.match(html, /R20\.00/);
+    assert.match(html, /value="45\.00"/);
+    assert.match(html, /value="20\.00"/);
     assert.match(html, /id="total"[\s\S]{0,80}?R65\.00/, 'and they add up');
   } finally {
     await stopApp(server, db);

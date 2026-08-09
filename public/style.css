@@ -438,3 +438,14 @@ body.till {
   list-style: none;
   padding: 0;
 }
+
+/* The price is edited in place, so the cell holds a field rather than text. */
+.price-form {
+  margin: 0;
+}
+
+.price {
+  width: 6rem;
+  display: inline-block;
+  text-align: right;
+}

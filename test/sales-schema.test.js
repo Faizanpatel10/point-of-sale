@@ -71,6 +71,8 @@ test('sale_items table has the expected columns', () => {
     'unit_price_cents',
     'vat_code',
     'line_total_cents',
+    'original_unit_price_cents',
+    'price_overridden',
   ]);
   db.close();
 });

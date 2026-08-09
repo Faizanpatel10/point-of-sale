@@ -138,5 +138,7 @@
   "till.moreTitle": "More options",
   "till.holdHelp": "Park this sale to serve the next customer, then bring it back.",
   "till.voidHelp": "Throw away the sale on screen. Nothing is recorded.",
-  "till.reasonHelp": "Required for a discount or a giveaway."
+  "till.reasonHelp": "Required for a discount or a giveaway.",
+  "till.price": "Price",
+  "till.pricePerKg": "Price per kg"
 }

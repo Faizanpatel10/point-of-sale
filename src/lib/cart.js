@@ -82,6 +82,27 @@ export function changeQty(cart, lineIndex, qty) {
   );
 }
 
+// Sell this line at a different price, for this sale only. The catalogue is
+// not touched: stock marked down at the counter, a damaged tin, a haggled
+// price — none of those change the shelf price tomorrow.
+//
+// The original is captured the first time and then left alone, so a cashier
+// correcting their own correction still leaves the catalogue price on record
+// rather than their first guess.
+export function changePrice(cart, lineIndex, unitPriceCents) {
+  return cart.map((line, position) =>
+    position === lineIndex
+      ? {
+          ...line,
+          unit_price_cents: unitPriceCents,
+          original_unit_price_cents: line.original_unit_price_cents ?? line.unit_price_cents,
+          price_overridden: 1,
+          line_total_cents: lineTotal(line.sell_by, unitPriceCents, line.qty),
+        }
+      : line
+  );
+}
+
 export function removeLine(cart, lineIndex) {
   return cart.filter((line, position) => position !== lineIndex);
 }

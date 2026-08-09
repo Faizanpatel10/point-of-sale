@@ -1,6 +1,6 @@
 import express from 'express';
 import { findByBarcode, searchByName } from '../lib/products.js';
-import { addLine, changeQty, removeLine, cartTotal } from '../lib/cart.js';
+import { addLine, changeQty, changePrice, removeLine, cartTotal } from '../lib/cart.js';
 import { paymentsTotal } from '../lib/payment.js';
 import { completeSale } from '../lib/sales.js';
 import { parseWeight } from '../lib/weight.js';
@@ -202,6 +202,27 @@ export function tillRoutes(db) {
       cart = changeQty(cart, index, Number.parseInt(typed, 10));
     }
 
+    return response.redirect('/till');
+  });
+
+  // Reprice one line for this sale. The catalogue keeps its price: changing
+  // that is the owner's job, on the product screen.
+  router.post('/line/:index/price', (request, response) => {
+    const index = Number.parseInt(request.params.index, 10);
+    const typed = String(request.body.price ?? '').trim();
+    if (!Number.isInteger(index) || !cart[index] || typed === '') return response.redirect('/till');
+
+    let priceCents;
+    try {
+      priceCents = parseRands(typed);
+    } catch {
+      // Unreadable leaves the line exactly as it was. Guessing here would sell
+      // goods at a price nobody chose.
+      return showTill(response, { status: 400, error: t('till.badAmount') });
+    }
+    if (priceCents <= 0) return showTill(response, { status: 400, error: t('till.badAmount') });
+
+    cart = changePrice(cart, index, priceCents);
     return response.redirect('/till');
   });
 

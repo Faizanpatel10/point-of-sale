@@ -35,8 +35,9 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
 
     const addItem = db.prepare(
       `INSERT INTO sale_items
-         (sale_id, product_id, description, sell_by, qty, unit_price_cents, vat_code, line_total_cents)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+         (sale_id, product_id, description, sell_by, qty, unit_price_cents, vat_code,
+          line_total_cents, original_unit_price_cents, price_overridden)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     const addMovement = db.prepare(
       `INSERT INTO stock_movements (product_id, type, qty_change, reference, datetime, user_id)
@@ -55,7 +56,12 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
         line.qty,
         line.unit_price_cents,
         line.vat_code,
-        line.line_total_cents
+        line.line_total_cents,
+        // Only set when the cashier repriced the line. The pair says both what
+        // was charged and what would have been, so a report can tell a
+        // deliberate override from an ordinary sale.
+        line.original_unit_price_cents ?? null,
+        line.price_overridden ?? 0
       );
       // Negative: goods leaving the shop. Units for EACH, grams for WEIGHT.
       //
