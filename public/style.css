@@ -452,6 +452,14 @@ body.till {
   max-width: 22rem;
 }
 
+/* Money fields that sit in a table cell or beside a button. The look is
+   identical — R, border, tint — only the room it takes is different. */
+.money-field--inline {
+  display: inline-block;
+  max-width: 9rem;
+  vertical-align: middle;
+}
+
 .money-prefix {
   position: absolute;
   left: 0.75rem;
@@ -468,9 +476,13 @@ body.till {
   border: 2px solid var(--accent);
   background: var(--money-tint);
   padding-left: 2.1rem;
-  font-size: 1.2rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* The till's pay box, which is looked at across a counter. */
+.money-box--large {
+  font-size: 1.2rem;
 }
 
 /* The label above it carries the same colour, so the pair reads as one
@@ -499,7 +511,6 @@ body.till {
 }
 
 .price {
-  width: 6rem;
-  display: inline-block;
+  width: 100%;
   text-align: right;
 }

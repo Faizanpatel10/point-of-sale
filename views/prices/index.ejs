@@ -43,14 +43,17 @@
               <td class="amount">
                 <form method="post" action="/prices/<%= product.id %>" class="price-form">
                   <input type="hidden" name="q" value="<%= search %>" />
-                  <input
-                    class="price"
-                    name="price"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    value="<%= formatRands(product.price_cents).slice(1) %>"
-                    aria-label="<%= product.sell_by === 'WEIGHT' ? t('products.pricePerKg') : t('products.price') %>"
-                  />
+                  <span class="money-field money-field--inline">
+                    <span class="money-prefix" aria-hidden="true">R</span>
+                    <input
+                      class="money-box price"
+                      name="price"
+                      inputmode="decimal"
+                      autocomplete="off"
+                      value="<%= formatRands(product.price_cents).slice(1) %>"
+                      aria-label="<%= product.sell_by === 'WEIGHT' ? t('products.pricePerKg') : t('products.price') %>"
+                    />
+                  </span>
                   <%= product.sell_by === 'WEIGHT' ? '/ kg' : '' %>
                   <button type="submit"><%= t('prices.save') %></button>
                 </form>

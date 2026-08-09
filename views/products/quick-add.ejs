@@ -35,17 +35,34 @@
       </p>
 
       <p>
-        <label>
-          <%= t('products.cost') %>
-          <input name="cost" value="<%= existing ? formatRands(existing.cost_cents).slice(1) : '' %>" />
-        </label>
+        <label for="quick-cost"><%= t('products.cost') %></label>
+        <span class="money-field">
+          <span class="money-prefix" aria-hidden="true">R</span>
+          <input
+            id="quick-cost"
+            class="money-box"
+            name="cost"
+            inputmode="decimal"
+            value="<%= existing ? formatRands(existing.cost_cents).slice(1) : '' %>"
+          />
+        </span>
       </p>
 
       <p>
-        <label>
+        <label for="quick-price">
           <%= existing ? t('quickAdd.confirmPrice') : t('products.price') %>
-          <input name="price" value="<%= existing ? formatRands(existing.price_cents).slice(1) : '' %>" required />
         </label>
+        <span class="money-field">
+          <span class="money-prefix" aria-hidden="true">R</span>
+          <input
+            id="quick-price"
+            class="money-box"
+            name="price"
+            inputmode="decimal"
+            value="<%= existing ? formatRands(existing.price_cents).slice(1) : '' %>"
+            required
+          />
+        </span>
       </p>
 
       <p>

@@ -22,10 +22,13 @@
       </p>
 
       <p>
-        <label>
+        <label for="product-price">
           <%= product.sell_by === 'WEIGHT' ? t('products.pricePerKg') : t('products.price') %>
-          <input name="price" value="<%= priceRands %>" required />
         </label>
+        <span class="money-field">
+          <span class="money-prefix" aria-hidden="true">R</span>
+          <input id="product-price" class="money-box" name="price" value="<%= priceRands %>" inputmode="decimal" required />
+        </span>
       </p>
 
       <p>
@@ -79,10 +82,11 @@
           </fieldset>
 
           <p>
-            <label>
-              <%= t('products.cost') %>
-              <input name="cost" value="<%= costRands %>" />
-            </label>
+            <label for="product-cost"><%= t('products.cost') %></label>
+            <span class="money-field">
+              <span class="money-prefix" aria-hidden="true">R</span>
+              <input id="product-cost" class="money-box" name="cost" value="<%= costRands %>" inputmode="decimal" />
+            </span>
           </p>
 
           <p>

@@ -22,10 +22,11 @@
       <h2><%= t('till.discount') %> / <%= t('till.giveaway') %></h2>
       <form method="post" action="/till/adjust">
         <p>
-          <label>
-            <%= t('till.amount') %>
-            <input name="amount" inputmode="decimal" autocomplete="off" />
-          </label>
+          <label for="adjust-amount"><%= t('till.amount') %></label>
+          <span class="money-field">
+            <span class="money-prefix" aria-hidden="true">R</span>
+            <input id="adjust-amount" class="money-box" name="amount" inputmode="decimal" autocomplete="off" />
+          </span>
         </p>
         <p>
           <label>

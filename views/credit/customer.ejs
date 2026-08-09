@@ -23,7 +23,10 @@
         page, so it is above the history rather than below it. %>
     <form method="post" action="/credit/<%= customer.id %>/payment" class="inline">
       <label for="amount"><%= t('credit.payment') %></label>
-      <input id="amount" name="amount" inputmode="decimal" autocomplete="off" />
+      <span class="money-field money-field--inline">
+        <span class="money-prefix" aria-hidden="true">R</span>
+        <input id="amount" class="money-box" name="amount" inputmode="decimal" autocomplete="off" />
+      </span>
       <button type="submit"><%= t('credit.recordPayment') %></button>
     </form>
 

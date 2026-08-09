@@ -117,14 +117,17 @@
                   <% const priceNeedsManager = needManager && needManager.type === 'PRICE' && needManager.index === index; %>
                   <td class="amount">
                     <form method="post" action="/till/line/<%= index %>/price" class="price-form">
-                      <input
-                        class="price"
-                        name="price"
-                        inputmode="decimal"
-                        autocomplete="off"
-                        value="<%= priceNeedsManager ? needManager.price : formatRands(line.unit_price_cents).slice(1) %>"
-                        aria-label="<%= line.sell_by === 'WEIGHT' ? t('till.pricePerKg') : t('till.price') %>"
-                      />
+                      <span class="money-field money-field--inline">
+                        <span class="money-prefix" aria-hidden="true">R</span>
+                        <input
+                          class="money-box price"
+                          name="price"
+                          inputmode="decimal"
+                          autocomplete="off"
+                          value="<%= priceNeedsManager ? needManager.price : formatRands(line.unit_price_cents).slice(1) %>"
+                          aria-label="<%= line.sell_by === 'WEIGHT' ? t('till.pricePerKg') : t('till.price') %>"
+                        />
+                      </span>
 
                       <%# Only when this line is being cut by more than the
                           threshold. The same money as a discount that size,
@@ -181,7 +184,7 @@
               front of the number would only confuse. %>
           <div class="money-field">
             <span class="money-prefix" aria-hidden="true">R</span>
-            <input id="amount" class="money-box" name="amount" inputmode="decimal" autocomplete="off" />
+            <input id="amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" />
           </div>
           <small><%= t('till.amountToPayHelp') %></small>
           <%# Asked for only once Credit has been pressed, so the name and
@@ -209,13 +212,17 @@
         <% const roundingNeedsManager = needManager && needManager.type === 'ROUNDING'; %>
         <form method="post" action="/till/adjust" class="round-down">
           <label for="round-amount"><%= t('till.roundDown') %></label>
-          <input
-            id="round-amount"
-            name="amount"
-            inputmode="decimal"
-            autocomplete="off"
-            value="<%= roundingNeedsManager ? needManager.amount : '' %>"
-          />
+          <span class="money-field money-field--inline">
+            <span class="money-prefix" aria-hidden="true">R</span>
+            <input
+              id="round-amount"
+              class="money-box"
+              name="amount"
+              inputmode="decimal"
+              autocomplete="off"
+              value="<%= roundingNeedsManager ? needManager.amount : '' %>"
+            />
+          </span>
 
           <%# Only when the amount is big enough to need signing off. Asking
               every time would be a field the cashier learns to ignore. %>

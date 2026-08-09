@@ -175,7 +175,9 @@ test('the money box is marked out by more than its label', async () => {
     // An R sits inside the field, so the box reads as money before the label
     // is read at all.
     assert.match(html, /class="money-prefix"[^>]*>\s*R/);
-    assert.match(html, /id="amount"[^>]*class="money-box"|class="money-box"[^>]*id="amount"/);
+    // Matched on the class among others, not on the exact attribute: the pay
+    // box also carries a size modifier.
+    assert.match(html, /<input[^>]*id="amount"[^>]*class="[^"]*money-box/);
 
     // Heavier border than an ordinary field, and a tint behind it.
     const ordinary = Number.parseFloat(declaration(css, 'input[type="text"],\ninput[type="search"],\ninput[type="password"],\ninput[type="number"],\ninput:not([type]),\nselect', 'border').split('px')[0]);
