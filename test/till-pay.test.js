@@ -578,3 +578,25 @@ test('a held sale is labelled in words, not punctuation soup', async () => {
     await stopApp(server, db);
   }
 });
+
+test('the void button for the sale just rung up is in plain sight', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await loginAs(base, 'Suraya', '1111');
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/pay', { method: 'CASH', amount: '20.00' }, cookie);
+
+    const html = await page(base);
+    const saleId = db.prepare('SELECT id FROM sales').get().id;
+
+    assert.match(html, new RegExp(`/sales/${saleId}/void`), 'the void form is on the till');
+    const folded = html.match(/<details[\s\S]*?<\/details>/g) ?? [];
+    for (const block of folded) {
+      assert.doesNotMatch(block, /\/void/, 'and not tucked inside a fold');
+    }
+  } finally {
+    await stopApp(server, db);
+  }
+});

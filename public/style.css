@@ -383,3 +383,26 @@ body.till {
   gap: 0.4rem;
   margin: 0;
 }
+
+/* Everything a cashier might need that is not the sale itself, across the
+   top where it is seen without being hunted for. */
+.till-nav {
+  display: flex;
+  gap: 1.2rem;
+  padding-bottom: 0.8rem;
+  margin-bottom: var(--gap);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.void-sale,
+.adjust {
+  margin-top: calc(var(--gap) * 1.5);
+  padding-top: var(--gap);
+  border-top: 1px solid var(--line);
+}
+
+.void-sale h2,
+.adjust h2 {
+  margin-top: 0;
+}

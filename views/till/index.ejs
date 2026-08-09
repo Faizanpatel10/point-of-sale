@@ -7,6 +7,14 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body class="till">
+    <%# Everything a cashier might need that is not the sale itself. A link
+        buried under the tile grid is a link nobody finds. %>
+    <nav class="till-nav">
+      <a href="/till"><%= t('till.title') %></a>
+      <a href="/sales"><%= t('sales.title') %></a>
+      <a href="/products"><%= t('products.title') %></a>
+    </nav>
+
     <% if (error) { %>
       <p role="alert"><%= error %></p>
     <% } %>
@@ -27,32 +35,32 @@
             </a>
           </p>
 
-          <%# Folded away: the wrong sale is the rare case, and a void button
-              sitting open next to a completed sale invites a mis-tap. %>
-          <details>
-            <summary><%= t('till.voidSale') %></summary>
-            <div class="details-body">
-              <form method="post" action="/sales/<%= lastSale.saleId %>/void">
-                <p>
-                  <label>
-                    <%= t('till.reason') %>
-                    <input name="reason" autocomplete="off" required />
-                  </label>
-                </p>
-                <p>
-                  <label>
-                    <%= t('till.managerName') %>
-                    <input name="manager_name" autocomplete="off" />
-                  </label>
-                  <label>
-                    <%= t('till.managerPin') %>
-                    <input type="password" name="manager_pin" autocomplete="off" />
-                  </label>
-                </p>
-                <button type="submit" class="void"><%= t('till.voidSale') %></button>
-              </form>
-            </div>
-          </details>
+          <%# In plain sight: a cashier who has just rung up the wrong sale
+              needs the way out to be visible, not folded behind a heading
+              they have never opened. The manager PIN is the safeguard against
+              a mis-tap, not the fold. %>
+          <section class="void-sale">
+            <h2><%= t('till.voidSale') %></h2>
+            <form method="post" action="/sales/<%= lastSale.saleId %>/void">
+              <p>
+                <label>
+                  <%= t('till.reason') %>
+                  <input name="reason" autocomplete="off" required />
+                </label>
+              </p>
+              <p>
+                <label>
+                  <%= t('till.managerName') %>
+                  <input name="manager_name" autocomplete="off" />
+                </label>
+                <label>
+                  <%= t('till.managerPin') %>
+                  <input type="password" name="manager_pin" autocomplete="off" />
+                </label>
+              </p>
+              <button type="submit" class="void"><%= t('till.voidSale') %></button>
+            </form>
+          </section>
         <% } %>
 
         <% if (cart.length === 0) { %>
@@ -162,9 +170,9 @@
           </div>
         </form>
 
-        <details>
-          <summary><%= t('till.adjustments') %></summary>
-          <div class="details-body">
+        <section class="adjust">
+          <h2><%= t('till.adjustments') %></h2>
+          <div>
             <form method="post" action="/till/adjust">
               <p>
                 <label>
@@ -194,7 +202,7 @@
               <button type="submit" class="quiet" name="type" value="GIVEAWAY"><%= t('till.giveaway') %></button>
             </form>
           </div>
-        </details>
+        </section>
       </section>
 
       <section class="tiles-pane">

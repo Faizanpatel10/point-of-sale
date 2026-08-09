@@ -142,3 +142,24 @@ test('a cart line has a bare quantity field and no Change button', async () => {
     db.close();
   }
 });
+
+test('Past sales is visible on the till without hunting for it', async () => {
+  const html = await tillPage();
+
+  const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
+  assert.ok(nav.length > 0, 'the till has a nav bar');
+  assert.match(nav, /href="\/sales"/, 'Past sales is in it');
+  assert.match(nav, /href="\/products"/, 'and so is the catalogue');
+});
+
+test('nothing on the till hides behind a collapsed section', async () => {
+  const html = await tillPage();
+
+  // A first-time cashier does not know to open a fold. Adjustments used to
+  // live in one too.
+  const folded = html.match(/<details[\s\S]*?<\/details>/g) ?? [];
+  for (const block of folded) {
+    assert.doesNotMatch(block, /\/void/, 'Void must not be folded away');
+    assert.doesNotMatch(block, /\/till\/adjust/, 'nor the adjustment buttons');
+  }
+});
