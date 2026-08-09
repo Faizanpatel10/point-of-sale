@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
@@ -147,6 +148,60 @@ test('a new customer typed at the till is created by completing the sale', async
     const customer = db.prepare('SELECT name, phone FROM customers').get();
     assert.deepEqual(customer, { name: 'Brand New Person', phone: '0829998888' });
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customer_ledger').get().n, 1);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// Pull a declaration out of a CSS rule by plain string search: escaping a
+// selector into a regex has silently produced unmatchable patterns before.
+function declaration(css, selector, property) {
+  const start = css.indexOf(`${selector} {`);
+  assert.ok(start !== -1, `no rule for ${selector}`);
+  const block = css.slice(start, css.indexOf('}', start));
+  const line = block.split('\n').find((row) => row.trim().startsWith(`${property}:`));
+  assert.ok(line, `no ${property} in ${selector}`);
+  return line.split(':')[1].trim().replace(';', '');
+}
+
+test('the money box is marked out by more than its label', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await till(base);
+    const css = readFileSync(join(import.meta.dirname, '..', 'public', 'style.css'), 'utf8');
+
+    // An R sits inside the field, so the box reads as money before the label
+    // is read at all.
+    assert.match(html, /class="money-prefix"[^>]*>\s*R/);
+    assert.match(html, /id="amount"[^>]*class="money-box"|class="money-box"[^>]*id="amount"/);
+
+    // Heavier border than an ordinary field, and a tint behind it.
+    const ordinary = Number.parseFloat(declaration(css, 'input[type="text"],\ninput[type="search"],\ninput[type="password"],\ninput[type="number"],\ninput:not([type]),\nselect', 'border').split('px')[0]);
+    const money = Number.parseFloat(declaration(css, '.money-box', 'border').split('px')[0]);
+    assert.ok(money > ordinary, `money border ${money}px must beat the ordinary ${ordinary}px`);
+
+    const tint = declaration(css, '.money-box', 'background');
+    assert.notEqual(tint, 'var(--paper)', 'the money box is not plain white');
+    assert.match(tint, /var\(--money-tint\)/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the item box stays plain, so the two do not look alike', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await till(base);
+    const entryTag = html.match(/<input id="entry"[^>]*>/)[0];
+
+    assert.doesNotMatch(entryTag, /money-box/);
+    // And no stray R in front of the box that takes barcodes and names.
+    const entryForm = html.slice(html.indexOf('id="entry-form"'), html.indexOf('</form>', html.indexOf('id="entry-form"')));
+    assert.doesNotMatch(entryForm, /money-prefix/);
   } finally {
     await stopApp(server, db);
   }

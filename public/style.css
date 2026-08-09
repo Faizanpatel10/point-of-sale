@@ -14,6 +14,9 @@
   --shade: #f4f4f4;
   --accent: #1c5d3a;
   --alarm: #a3231b;
+  /* Behind anything that takes money, so it cannot be mistaken for a box
+     that takes barcodes. */
+  --money-tint: #e8f2ec;
   --gap: 1rem;
 }
 
@@ -437,6 +440,48 @@ body.till {
 .results {
   list-style: none;
   padding: 0;
+}
+
+/* The money box ---------------------------------------------------- */
+
+/* A cashier typed a payment into the item box, because the two looked the
+   same. This one carries an R inside it, a heavier border and a tint, so
+   which box takes money is answered before either label is read. */
+.money-field {
+  position: relative;
+  max-width: 22rem;
+}
+
+.money-prefix {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-weight: 700;
+  font-size: 1.2rem;
+  color: var(--accent);
+  /* The R is decoration over the field: clicking it must land in the box. */
+  pointer-events: none;
+}
+
+.money-box {
+  border: 2px solid var(--accent);
+  background: var(--money-tint);
+  padding-left: 2.1rem;
+  font-size: 1.2rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The label above it carries the same colour, so the pair reads as one
+   thing from across the counter. */
+.money-label {
+  color: var(--accent);
+}
+
+.box-label {
+  display: block;
+  font-size: 1.05rem;
 }
 
 /* Credit is a payment method like the others, not a special case. The name
