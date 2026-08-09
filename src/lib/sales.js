@@ -58,7 +58,13 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
         line.line_total_cents
       );
       // Negative: goods leaving the shop. Units for EACH, grams for WEIGHT.
-      addMovement.run(line.product_id, -line.qty, saleNumber, now.toISOString(), userId);
+      //
+      // An open-price line has no product, so there is nothing identifiable to
+      // decrement. Inventing a movement would corrupt the one number the shop
+      // trusts — stock is the sum of these rows.
+      if (line.product_id != null) {
+        addMovement.run(line.product_id, -line.qty, saleNumber, now.toISOString(), userId);
+      }
     }
 
     const addPayment = db.prepare(

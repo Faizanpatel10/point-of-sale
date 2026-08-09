@@ -43,7 +43,11 @@ export function addLine(cart, product, qty) {
   // Weighed goods never merge: 400g of tomatoes and a further 250g are two
   // weighings, not 650g of anything the customer chose, and collapsing them
   // would lose the amounts that were actually put on the scale.
-  if (product.sell_by !== 'WEIGHT') {
+  //
+  // An open-price line has no product at all, and two of those never merge:
+  // matching on a null id would fold R45 of tomatoes and R20 of potatoes into
+  // two-at-R45.
+  if (product.sell_by !== 'WEIGHT' && product.id != null) {
     const index = cart.findIndex((line) => line.product_id === product.id);
 
     if (index !== -1) {

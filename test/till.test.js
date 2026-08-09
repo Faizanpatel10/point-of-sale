@@ -81,7 +81,7 @@ test('scanning a known barcode puts the product in the cart', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    const scan = await post(base, '/till/scan', { barcode: '6001111111111' });
+    const scan = await post(base, '/till/enter', { entry: '6001111111111' });
     assert.equal(scan.status, 302);
 
     const html = await (await fetch(`${base}/till`)).text();
@@ -97,8 +97,8 @@ test('scanning the same barcode twice makes one line of two', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    await post(base, '/till/scan', { barcode: '6001111111111' });
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     const html = await (await fetch(`${base}/till`)).text();
     assert.match(html, /R35\.00/, 'two loaves');
@@ -113,7 +113,7 @@ test('an unknown barcode sends the cashier to quick-add, carrying the code', asy
   const { server, base } = await startApp(db);
 
   try {
-    const scan = await post(base, '/till/scan', { barcode: '6009999999999' });
+    const scan = await post(base, '/till/enter', { entry: '6009999999999' });
 
     assert.equal(scan.status, 302);
     const destination = scan.headers.get('location');
@@ -130,7 +130,7 @@ test('quick-adding from the till returns to the cart with the item in it', async
   const { server, base } = await startApp(db);
 
   try {
-    await post(base, '/till/scan', { barcode: '6009999999999' });
+    await post(base, '/till/enter', { entry: '6009999999999' });
 
     const saved = await post(base, '/products/quick-add', {
       barcode: '6009999999999',
@@ -149,7 +149,7 @@ test('quick-adding from the till returns to the cart with the item in it', async
     const back = await fetch(`${base}${saved.headers.get('location')}`, { redirect: 'follow' });
     const html = await back.text();
 
-    assert.match(html, /id="scan-form"/, 'this is the till screen');
+    assert.match(html, /id="entry-form"/, 'this is the till screen');
     assert.match(html, /Chips/, 'the new product is in the cart');
     assert.match(html, /R12\.50/, 'and counted in the total');
   } finally {
@@ -280,7 +280,7 @@ test('changing a quantity retotals the line and the sale', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     const changed = await post(base, '/till/line/0', { qty: '4' });
     assert.equal(changed.status, 302);
@@ -297,7 +297,7 @@ test('setting a quantity to zero takes the line off the sale', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/line/0', { qty: '0' });
 
     const html = await (await fetch(`${base}/till`)).text();
@@ -313,7 +313,7 @@ test('a quantity with a decimal point is refused, not truncated', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     // parseInt would read this as 1 and charge for one loaf without a word.
     await post(base, '/till/line/0', { qty: '2.9' });
@@ -331,7 +331,7 @@ test('removing a line takes the right one off', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/add', { product_id: String(cigarette) });
 
     await post(base, '/till/line/0/remove', {});
@@ -373,7 +373,7 @@ test('two tills do not share a cart', async () => {
   const two = await startApp(second.db);
 
   try {
-    await post(one.base, '/till/scan', { barcode: '6001111111111' });
+    await post(one.base, '/till/enter', { entry: '6001111111111' });
 
     const otherTill = await (await fetch(`${two.base}/till`)).text();
     assert.doesNotMatch(otherTill, /Brown bread/);

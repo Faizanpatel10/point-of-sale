@@ -131,5 +131,7 @@
   "quickAdd.reactivateAndSave": "Reactivate at this price",
   "vat.STD": "Standard 15%",
   "vat.ZER": "Zero-rated",
-  "vat.EXE": "Exempt"
+  "vat.EXE": "Exempt",
+  "till.entry": "Scan, price or name",
+  "till.entryHelp": "Scan a barcode, type a price like 45, or type part of a name."
 }

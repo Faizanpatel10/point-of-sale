@@ -214,7 +214,7 @@ test('the till offers to void the sale just rung up', async () => {
 
   try {
     const cookie = await signIn(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/tender', { exact: '1' }, cookie);
     await post(base, '/till/pay', { method: 'CASH' }, cookie);
 

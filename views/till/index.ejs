@@ -206,20 +206,12 @@
       </section>
 
       <section class="tiles-pane">
-        <form method="post" action="/till/scan" id="scan-form" class="inline">
-          <label>
-            <%= t('till.barcode') %>
-            <input name="barcode" autocomplete="off" inputmode="numeric" />
-          </label>
-          <button type="submit" class="quiet"><%= t('till.add') %></button>
-        </form>
-
-        <form method="get" action="/till" class="inline">
-          <label>
-            <%= t('till.search') %>
-            <input type="search" name="q" value="<%= search %>" autocomplete="off" />
-          </label>
-          <button type="submit" class="quiet"><%= t('till.search') %></button>
+        <%# One box for everything: scan it, type a price, or type a name.
+            Nothing to choose between and nowhere else for the cursor to be. %>
+        <form method="post" action="/till/enter" id="entry-form">
+          <label for="entry"><%= t('till.entry') %></label>
+          <input id="entry" name="entry" autocomplete="off" autofocus />
+          <small><%= t('till.entryHelp') %></small>
         </form>
 
         <% if (search !== '') { %>
@@ -261,7 +253,8 @@
       // scan lands no matter what has focus — including a dialog, which is
       // exactly where the old focused-input approach lost scans.
       (function () {
-        var scan = document.getElementById('scan-form');
+        var entryForm = document.getElementById('entry-form');
+        var entry = document.getElementById('entry');
         var buffer = '';
         var last = 0;
         document.addEventListener('keydown', function (event) {
@@ -269,15 +262,23 @@
           if (now - last > 100) buffer = '';
           last = now;
           if (event.key === 'Enter') {
-            if (buffer.length >= 4) {
+            if (buffer.length >= 4 && document.activeElement !== entry) {
               event.preventDefault();
-              scan.elements.barcode.value = buffer;
-              scan.submit();
+              entry.value = buffer;
+              entryForm.submit();
             }
             buffer = '';
           } else if (event.key.length === 1) {
             buffer += event.key;
           }
+        });
+
+        // The cursor belongs in the one box. Anything that steals it hands it
+        // straight back, so a scan or a typed price always lands.
+        entry.focus();
+        document.addEventListener('click', function (event) {
+          if (event.target.closest('input, select, button, a, summary')) return;
+          entry.focus();
         });
 
         // A quantity saves the moment it changes — retype and move on. Enter

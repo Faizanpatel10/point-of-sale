@@ -71,12 +71,12 @@ test('scans are caught by a timing-based global listener, not a focused box', as
   // The listener lives on the document, so it keeps working while a dialog
   // or any input has focus — the case the old approach lost scans in.
   assert.match(html, /document\.addEventListener\('keydown'/);
-  assert.match(html, /id="scan-form"/, 'with a form for it to submit');
+  assert.match(html, /id="entry-form"/, 'with a form for it to submit');
 
-  // The old approach is gone: no autofocus on the barcode box, no script
-  // yanking focus back on every click.
-  assert.doesNotMatch(html, /name="barcode"[^>]*autofocus|autofocus[^>]*name="barcode"/);
-  assert.doesNotMatch(html, /addEventListener\('click',\s*function\s*\(\)\s*{\s*barcode\.focus/);
+  // The separate barcode box is gone entirely: there is one input now, and
+  // the listener only takes over when the cursor is somewhere else.
+  assert.doesNotMatch(html, /name="barcode"/);
+  assert.match(html, /document\.activeElement !== entry/, 'it defers to the box when focused');
 });
 
 // Pull a font-size in rem out of a CSS rule, so these compare what the eye
@@ -118,10 +118,10 @@ test('a cart line has a bare quantity field and no Change button', async () => {
   const base = `http://127.0.0.1:${server.address().port}`;
 
   try {
-    await fetch(`${base}/till/scan`, {
+    await fetch(`${base}/till/enter`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ barcode: '6001111111111' }),
+      body: new URLSearchParams({ entry: '6001111111111' }),
       redirect: 'manual',
     });
 

@@ -61,7 +61,7 @@ test('cash for the exact total completes the sale', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/tender', { exact: '1' }, cookie);
     const paid = await post(base, '/till/pay', { method: 'CASH' }, cookie);
 
@@ -83,7 +83,7 @@ test('quick-cash notes combine: R50 + R20 is R70 tendered', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/tender', { amount: '5000' }, cookie);
     await post(base, '/till/tender', { amount: '2000' }, cookie);
 
@@ -213,7 +213,7 @@ test('a card payment beyond what is owed is refused', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     const over = await post(base, '/till/pay', { method: 'CARD', amount: '200.00' }, cookie);
     assert.equal(over.status, 400);
@@ -232,7 +232,7 @@ test('paying needs a signed-in cashier', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/tender', { exact: '1' });
     const paid = await post(base, '/till/pay', { method: 'CASH' });
 
@@ -249,7 +249,7 @@ test('a discount needs a reason', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     const refused = await post(base, '/till/adjust', { type: 'DISCOUNT', amount: '5.00', reason: '  ' }, cookie);
 
@@ -266,7 +266,7 @@ test('a round-down does not demand a reason', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' }); // 1750
+    await post(base, '/till/enter', { entry: '6001111111111' }); // 1750
 
     await post(base, '/till/adjust', { type: 'ROUNDING', amount: '1.50', reason: '' }, cookie);
 
@@ -290,7 +290,7 @@ test('a giveaway with a reason settles the whole sale with no payment', async ()
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     await post(base, '/till/adjust', { type: 'GIVEAWAY', amount: '17.50', reason: 'Bread for gogo' }, cookie);
 
@@ -348,7 +348,7 @@ test('hold parks the sale and recall brings it back', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     await post(base, '/till/hold', {}, cookie);
     let html = await page(base);
@@ -370,7 +370,7 @@ test('recall refuses to land on top of a live sale', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/hold', {}, cookie);
     await post(base, '/till/add', { product_id: String(hamper) });
 
@@ -389,7 +389,7 @@ test('void abandons the sale without a trace', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/pay', { method: 'CARD', amount: '10.00' }, cookie);
 
     await post(base, '/till/void', {}, cookie);
@@ -410,7 +410,7 @@ test('R10 is one of the quick-cash notes', async () => {
     const cookie = await loginAs(base, 'Suraya', '1111');
     assert.match(await page(base), /value="1000"/, 'the note the shop actually handles');
 
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/tender', { amount: '1000' }, cookie);
     await post(base, '/till/tender', { amount: '1000' }, cookie);
 
@@ -426,7 +426,7 @@ test('a typed cash amount is tendered, not only the note buttons', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' }); // R17.50
+    await post(base, '/till/enter', { entry: '6001111111111' }); // R17.50
 
     // R25 as a note plus coins: no combination of buttons makes it.
     await post(base, '/till/pay', { method: 'CASH', amount: '25.00' }, cookie);
@@ -491,7 +491,7 @@ test('an unreadable or zero cash amount is refused, tendering nothing', async ()
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     for (const amount of ['abc', '0', '0.00', '-5.00', '1.234']) {
       const refused = await post(base, '/till/pay', { method: 'CASH', amount }, cookie);
@@ -512,7 +512,7 @@ test('cash with neither notes nor a typed amount still asks for one', async () =
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     const refused = await post(base, '/till/pay', { method: 'CASH', amount: '' }, cookie);
 
@@ -529,7 +529,7 @@ test('the completed sale shrinks the empty total and shouts the change', async (
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/pay', { method: 'CASH', amount: '20.00' }, cookie);
 
     const html = await page(base);
@@ -546,7 +546,7 @@ test('a live sale keeps the total large', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
 
     const html = await page(base);
     assert.doesNotMatch(html, /class="total settled"/, 'nothing has been settled yet');
@@ -561,7 +561,7 @@ test('a held sale is labelled in words, not punctuation soup', async () => {
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/hold', {}, cookie);
 
     const one = await page(base);
@@ -569,7 +569,7 @@ test('a held sale is labelled in words, not punctuation soup', async () => {
     assert.doesNotMatch(one, /×\s*\//, 'no stray times-slash');
 
     // A second held sale, this one with two lines, to check the plural.
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/add', { product_id: String(hamper) });
     await post(base, '/till/hold', {}, cookie);
 
@@ -585,7 +585,7 @@ test('the void button for the sale just rung up is in plain sight', async () => 
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/pay', { method: 'CASH', amount: '20.00' }, cookie);
 
     const html = await page(base);

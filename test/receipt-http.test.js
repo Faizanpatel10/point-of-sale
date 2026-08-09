@@ -147,7 +147,7 @@ test('completing a sale at the till offers the receipt with the change on it', a
     const login = await post(base, '/login', { name: 'Suraya', pin: '1111' });
     const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
 
-    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/tender', { amount: '2000' }, cookie);
     await post(base, '/till/pay', { method: 'CASH' }, cookie);
 

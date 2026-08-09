@@ -149,3 +149,22 @@ test('changeQty and removeLine leave the original cart untouched', () => {
   assert.equal(before.length, 1, 'still one line');
   assert.equal(before[0].qty, 2, 'still the original quantity');
 });
+
+const ITEM = { id: null, name: 'Item', sell_by: 'EACH', vat_code: 'ZER', price_cents: 4500 };
+
+test('an open-price line carries no product', () => {
+  const cart = addLine([], ITEM, 1);
+
+  assert.equal(cart[0].product_id, null);
+  assert.equal(cart[0].description, 'Item');
+  assert.equal(cart[0].line_total_cents, 4500);
+});
+
+test('two open-price lines stay separate', () => {
+  // Both have no product, so matching on product_id would merge R45 of
+  // tomatoes with R20 of potatoes into two-at-R45.
+  const cart = addLine(addLine([], ITEM, 1), { ...ITEM, price_cents: 2000 }, 1);
+
+  assert.equal(cart.length, 2);
+  assert.deepEqual(cart.map((line) => line.line_total_cents), [4500, 2000]);
+});

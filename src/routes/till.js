@@ -10,6 +10,25 @@ import { verifyPin } from '../lib/pin.js';
 import { t } from '../lib/strings.js';
 
 const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
+
+// Where a typed number stops being a counter price and starts being a barcode
+// that missed. Shop prices are a few rands; the shortest barcode standard is
+// EAN-8. Six keeps R99999 available as a price and still catches every scan.
+const BARCODE_DIGITS = 6;
+
+// A line with no catalogue row behind it, priced at the counter.
+//
+// The VAT code is ZER by owner decision (2026-08-09): what gets weighed and
+// priced this way here is fresh produce, brown bread and maize meal, all
+// zero-rated. It is recorded per line, so if that ever stops being true the
+// classification is visible on every past sale rather than inferred.
+const OPEN_PRICE_ITEM = (priceCents) => ({
+  id: null,
+  name: 'Item',
+  sell_by: 'EACH',
+  vat_code: 'ZER',
+  price_cents: priceCents,
+});
 // The quick-cash buttons: every note in circulation here. A whitelist, so a
 // crafted post cannot tender an amount that no note is.
 const NOTES = [1000, 2000, 5000, 10000, 20000];
@@ -80,23 +99,50 @@ export function tillRoutes(db) {
     showTill(response, { search: String(request.query.q ?? '') })
   );
 
-  router.post('/scan', (request, response) => {
-    const barcode = String(request.body.barcode ?? '').trim();
-    if (barcode === '') return response.redirect('/till');
+  // One box, three behaviours, decided by what was typed:
+  //
+  //   digits matching a barcode -> that product at its catalogue price
+  //   digits matching nothing   -> an open-price Item line at that many rands
+  //   anything else             -> a search by name
+  //
+  // The catalogue is asked first, so a product whose barcode happens to read
+  // like a price is still rung up as the product.
+  //
+  // The open-price line is how most of this shop sells: weighed goods priced
+  // at the counter and rung up as a rand amount.
+  router.post('/enter', (request, response) => {
+    const entry = String(request.body.entry ?? '').trim();
+    if (entry === '') return response.redirect('/till');
 
-    const product = findByBarcode(db, barcode);
+    if (/^\d+$/.test(entry)) {
+      const product = findByBarcode(db, entry);
+      if (product) {
+        cart = addLine(cart, product, 1);
+        return response.redirect('/till');
+      }
 
-    // An unknown barcode is a real product in the customer's hand, so the till
-    // sends the cashier to add it rather than refusing the scan. return=till
-    // is how quick-add knows to send them back here afterwards.
-    if (!product) {
-      return response.redirect(
-        `/products/quick-add?barcode=${encodeURIComponent(barcode)}&return=till`
-      );
+      // Long digits are a barcode that missed, not a price. Reading a scanned
+      // EAN-13 as rands would ring up billions; the customer is holding a real
+      // product, so the cashier goes and adds it.
+      if (entry.length >= BARCODE_DIGITS) {
+        return response.redirect(
+          `/products/quick-add?barcode=${encodeURIComponent(entry)}&return=till`
+        );
+      }
     }
 
-    cart = addLine(cart, product, 1);
-    return response.redirect('/till');
+    // Whole rands from the keypad, or rands and cents when the counter scale
+    // gives an exact figure. A barcode cannot contain a point, so this form
+    // never needs the catalogue asked first.
+    if (/^\d+(\.\d{1,2})?$/.test(entry)) {
+      const cents = parseRands(entry);
+      // Zero is a mis-key, not a giveaway. Those go through the giveaway
+      // button, which records a reason and who allowed it.
+      if (cents > 0) cart = addLine(cart, OPEN_PRICE_ITEM(cents), 1);
+      return response.redirect('/till');
+    }
+
+    return response.redirect(`/till?q=${encodeURIComponent(entry)}`);
   });
 
   // Adding by tile or from a search result.

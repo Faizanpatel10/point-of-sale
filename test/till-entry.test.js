@@ -1,0 +1,265 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { openDatabase } from '../src/lib/db.js';
+import { migrate } from '../src/lib/migrate.js';
+import { createProduct, addBarcode } from '../src/lib/products.js';
+import { createUser } from '../src/lib/users.js';
+import { createApp } from '../src/server.js';
+
+const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
+
+function shop() {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+
+  const bread = createProduct(db, { name: 'Brown bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 });
+  addBarcode(db, bread, '6001111111111');
+  const milk = createProduct(db, { name: 'Milk 1L', sell_by: 'EACH', vat_code: 'ZER', price_cents: 2200 });
+  addBarcode(db, milk, '6002222222222');
+
+  // A product whose barcode is a short number that could equally be read as a
+  // price. Barcode lookup has to win.
+  const airtime = createProduct(db, { name: 'Airtime 29', sell_by: 'EACH', vat_code: 'STD', price_cents: 2900 });
+  addBarcode(db, airtime, '29');
+
+  createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  return { db, bread, milk, airtime };
+}
+
+async function startApp(db) {
+  const server = createApp(db).listen(0);
+  await once(server, 'listening');
+  return { server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function stopApp(server, db) {
+  server.close();
+  await once(server, 'close');
+  db.close();
+}
+
+const enter = (base, value) =>
+  fetch(`${base}/till/enter`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ entry: value }),
+    redirect: 'manual',
+  });
+
+const page = async (base, path = '/till') => (await fetch(`${base}${path}`)).text();
+
+// Just the cart rows. The column header is literally the word "Item", so a
+// whole-page search for it matches whether or not a line was added.
+const cartRows = (html) => html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>'));
+
+test('digits with no matching barcode ring up an Item at that many rands', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    // How most of this shop sells: weighed goods priced at the counter.
+    const response = await enter(base, '45');
+    assert.equal(response.status, 302);
+
+    const html = await page(base);
+    assert.match(html, /Item/, 'the line is described as an Item');
+    assert.match(html, /R45\.00/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('digits matching a barcode ring up that product at its catalogue price', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await enter(base, '6001111111111');
+
+    const html = await page(base);
+    assert.match(html, /Brown bread/);
+    assert.match(html, /R17\.50/, 'the catalogue price, not the digits typed');
+    assert.doesNotMatch(cartRows(html), /Item/, 'not an open-price line');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a barcode wins over reading the same digits as a price', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    // "29" is both a plausible R29 and a real barcode. The catalogue decides.
+    await enter(base, '29');
+
+    const html = await page(base);
+    assert.match(html, /Airtime 29/);
+    assert.match(html, /R29\.00/, 'its catalogue price, which happens to match');
+    assert.doesNotMatch(cartRows(html), /Item/, 'no open-price line was made');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('letters search the catalogue by name', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await enter(base, 'milk');
+
+    assert.equal(response.status, 302);
+    assert.match(response.headers.get('location'), /\/till\?q=milk/);
+
+    const html = await page(base, response.headers.get('location'));
+    assert.match(html, /Milk 1L/);
+    assert.doesNotMatch(html, /Brown bread/, 'only the matches');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an open-price line can be typed with cents', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await enter(base, '12.50');
+
+    assert.match(await page(base), /R12\.50/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('two open-price lines are two lines, not one doubled', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await enter(base, '45');
+    await enter(base, '20');
+
+    const html = await page(base);
+    assert.match(html, /R45\.00/);
+    assert.match(html, /R20\.00/);
+    assert.match(html, /id="total"[\s\S]{0,80}?R65\.00/, 'and they add up');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an empty entry does nothing', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await enter(base, '   ');
+
+    assert.match(await page(base), /id="total"[\s\S]{0,80}?R0\.00/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a zero or nonsense amount is not rung up as a free line', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await enter(base, '0');
+    await enter(base, '0.00');
+
+    const html = await page(base);
+    assert.match(html, /id="total"[\s\S]{0,80}?R0\.00/, 'nothing was added');
+    assert.doesNotMatch(cartRows(html), /Item/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the till has one input box, not a scan box and a search box', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await page(base);
+
+    assert.match(html, /name="entry"/);
+    assert.match(html, /id="entry-form"/);
+    assert.match(html, /autofocus/, 'the cursor starts there and stays there');
+    assert.doesNotMatch(html, /name="barcode"/, 'the separate scan box is gone');
+    assert.doesNotMatch(html, /name="q"/, 'and so is the separate search box');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an Item line sells without a stock movement', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const login = await fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name: 'Suraya', pin: '1111' }),
+      redirect: 'manual',
+    });
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
+
+    await enter(base, '45');
+    await fetch(`${base}/till/pay`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+      body: new URLSearchParams({ method: 'CASH', amount: '50.00' }),
+      redirect: 'manual',
+    });
+
+    const line = db.prepare('SELECT product_id, description, vat_code, line_total_cents FROM sale_items').get();
+    assert.deepEqual(line, {
+      product_id: null,
+      description: 'Item',
+      vat_code: 'ZER',
+      line_total_cents: 4500,
+    });
+    // Nothing identifiable left a shelf, so there is nothing to decrement.
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stock_movements').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a long unknown code is a missed scan, not a giant price', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    // Reading an EAN-13 as rands would ring up billions.
+    const response = await enter(base, '6009999999999');
+
+    assert.equal(response.status, 302);
+    assert.match(response.headers.get('location'), /\/products\/quick-add\?/);
+    assert.match(await page(base), /id="total"[\s\S]{0,80}?R0\.00/, 'nothing was priced');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a short number is a price even when nothing matches it', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await enter(base, '12345'); // five digits: still a price
+
+    // Digits are whole rands, so this is R12345.00, not R123.45. Cents need
+    // the point typed.
+    assert.match(await page(base), /R12345\.00/, 'priced, not sent to quick-add');
+  } finally {
+    await stopApp(server, db);
+  }
+});
