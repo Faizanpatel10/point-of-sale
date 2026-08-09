@@ -1,35 +1,39 @@
 {
-  "defaultMode": "bypassPermissions",
   "permissions": {
-  "allow": [
-    "Bash",
-    "Read(**)",
-    "Write(src/**)",
-    "Write(test/**)",
-    "Write(migrations/**)",
-    "Write(scratch/**)",
-    "Edit(src/**)",
-    "Edit(test/**)",
-    "Edit(migrations/**)",
-    "Edit(scratch/**)"
-  ],
-  "deny": [
-    "Bash(rm:*)",
-    "Bash(rmdir:*)",
-    "Bash(del:*)",
-    "Bash(Remove-Item:*)",
-    "Bash(git rm:*)",
-    "Bash(git reset:*)",
-    "Bash(git checkout:*)",
-    "Bash(git clean:*)",
-    "Bash(git push:*)",
-    "Bash(npm uninstall:*)",
-    "Write(docs/**)",
-    "Write(CLAUDE.md)",
-    "Write(.env)"
-  ]
-},
+    "allow": [
+      "Bash",
+      "Read(**)",
+      "Write(src/**)",
+      "Write(test/**)",
+      "Write(migrations/**)",
+      "Write(scratch/**)",
+      "Edit(src/**)",
+      "Edit(test/**)",
+      "Edit(migrations/**)",
+      "Edit(scratch/**)",
+      "Bash(node --test test/prices.test.js)",
+      "Bash(node --input-type=module -e ' *)",
+      "Bash(node -e \"JSON.parse\\(require\\('node:fs'\\).readFileSync\\('.claude/settings.local.json','utf8'\\)\\); console.log\\('valid JSON'\\);\")",
+      "Bash(git commit -q -m 'Update local permissions from this session'\\\\''s prompts *)"
+    ],
+    "deny": [
+      "Bash(rm:*)",
+      "Bash(rmdir:*)",
+      "Bash(del:*)",
+      "Bash(Remove-Item:*)",
+      "Bash(git rm:*)",
+      "Bash(git reset:*)",
+      "Bash(git checkout:*)",
+      "Bash(git clean:*)",
+      "Bash(git push:*)",
+      "Bash(npm uninstall:*)",
+      "Write(docs/**)",
+      "Write(CLAUDE.md)",
+      "Write(.env)"
+    ]
+  },
   "enabledPlugins": {
     "superpowers@superpowers-marketplace": true
-  }
+  },
+  "defaultMode": "bypassPermissions"
 }
