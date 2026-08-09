@@ -199,3 +199,40 @@ test('a sale item cannot reference a sale that does not exist', () => {
   );
   db.close();
 });
+
+test('a sale line may have no product behind it', () => {
+  // An open-price line rung up at the counter is real money sold, but there
+  // is no catalogue row to point at.
+  const db = migrated();
+  const sale = insertSale(db);
+
+  db.prepare(
+    `INSERT INTO sale_items
+       (sale_id, product_id, description, sell_by, qty, unit_price_cents, vat_code, line_total_cents)
+     VALUES (?, NULL, 'Item', 'EACH', 1, 4500, 'STD', 4500)`
+  ).run(sale);
+
+  const row = db.prepare('SELECT product_id, description FROM sale_items WHERE sale_id = ?').get(sale);
+  assert.deepEqual(row, { product_id: null, description: 'Item' });
+  db.close();
+});
+
+test('a sale line still cannot invent a product that does not exist', () => {
+  // Nullable is not the same as unchecked: naming a missing product is still
+  // a broken reference, not an open-price line.
+  const db = migrated();
+  const sale = insertSale(db);
+
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          `INSERT INTO sale_items
+             (sale_id, product_id, description, sell_by, qty, unit_price_cents, vat_code, line_total_cents)
+           VALUES (?, 9999, 'Ghost', 'EACH', 1, 100, 'STD', 100)`
+        )
+        .run(sale),
+    /FOREIGN KEY constraint failed/
+  );
+  db.close();
+});
