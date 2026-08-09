@@ -1,0 +1,170 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { openDatabase } from '../src/lib/db.js';
+import { migrate } from '../src/lib/migrate.js';
+import { createUser } from '../src/lib/users.js';
+import { findOrCreateCustomer, recordCharge } from '../src/lib/credit.js';
+import { createApp } from '../src/server.js';
+
+const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
+
+function shop() {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  return { db, cashier };
+}
+
+async function startApp(db) {
+  const server = createApp(db).listen(0);
+  await once(server, 'listening');
+  return { server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function stopApp(server, db) {
+  server.close();
+  await once(server, 'close');
+  db.close();
+}
+
+const post = (base, path, fields = {}, cookie = '') =>
+  fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+    body: new URLSearchParams(fields),
+    redirect: 'manual',
+  });
+
+async function signIn(base) {
+  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+  return (response.headers.get('set-cookie') ?? '').split(';')[0];
+}
+
+const get = async (base, path, cookie = '') =>
+  (await fetch(`${base}${path}`, { headers: { cookie } })).text();
+
+test('the credit book offers a way to add somebody new', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+
+    assert.match(await get(base, '/credit', cookie), /href="\/credit\/new"/);
+
+    const form = await get(base, '/credit/new', cookie);
+    assert.match(form, /name="name"/);
+    assert.match(form, /name="phone"/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a new customer is created and their page opens', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+
+    const created = await post(base, '/credit', { name: 'Thandi', phone: '0821234567' }, cookie);
+
+    assert.equal(created.status, 302);
+    const customer = db.prepare('SELECT id, name, phone FROM customers').get();
+    assert.deepEqual(
+      { name: customer.name, phone: customer.phone },
+      { name: 'Thandi', phone: '0821234567' }
+    );
+    assert.equal(created.headers.get('location'), `/credit/${customer.id}`, 'straight to their page');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a customer can be added with no phone number', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/credit', { name: 'Sipho' }, cookie);
+
+    assert.deepEqual(db.prepare('SELECT name, phone FROM customers').get(), {
+      name: 'Sipho',
+      phone: null,
+    });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a name already in the book opens that page rather than adding a second', async () => {
+  const { db, cashier } = shop();
+  const existing = findOrCreateCustomer(db, { name: 'Thandi' });
+  recordCharge(db, { customerId: existing, amountCents: 5000, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const again = await post(base, '/credit', { name: 'thandi' }, cookie);
+
+    // A book has one page per person. Two Thandi pages is how money goes
+    // missing.
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 1);
+    assert.equal(again.headers.get('location'), `/credit/${existing}`);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a nameless customer is refused', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const refused = await post(base, '/credit', { name: '   ' }, cookie);
+
+    assert.equal(refused.status, 400);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('adding a customer needs somebody signed in', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const form = await fetch(`${base}/credit/new`, { redirect: 'manual' });
+    assert.equal(form.status, 302);
+    assert.equal(form.headers.get('location'), '/login');
+
+    assert.equal((await post(base, '/credit', { name: 'Thandi' })).status, 302);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a customer added here can then be charged at the till', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/credit', { name: 'Thandi', phone: '0821234567' }, cookie);
+
+    await post(base, '/till/enter', { entry: '45' });
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 1, 'still one page');
+    const entry = db.prepare('SELECT type, amount_cents FROM customer_ledger').get();
+    assert.deepEqual(entry, { type: 'CHARGE', amount_cents: 4500 });
+  } finally {
+    await stopApp(server, db);
+  }
+});

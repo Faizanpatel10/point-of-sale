@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('credit.addTitle') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('credit.addTitle') %></h1>
+    <p><a href="/credit">← <%= t('credit.title') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <%# A name is enough. Everything else about the account builds itself as
+        they buy and pay. %>
+    <form method="post" action="/credit">
+      <p>
+        <label>
+          <%= t('credit.customer') %>
+          <input name="name" value="<%= name %>" autocomplete="off" autofocus required />
+        </label>
+      </p>
+      <p>
+        <label>
+          <%= t('credit.phone') %>
+          <input name="phone" value="<%= phone %>" inputmode="tel" autocomplete="off" />
+        </label>
+        <small><%= t('credit.phoneHelp') %></small>
+      </p>
+      <button type="submit"><%= t('credit.addSubmit') %></button>
+    </form>
+  </body>
+</html>

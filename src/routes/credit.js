@@ -5,6 +5,7 @@ import {
   customerBalance,
   findCustomer,
   recordPayment,
+  findOrCreateCustomer,
 } from '../lib/credit.js';
 import { formatRands, parseRands, sumCents } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
@@ -55,6 +56,38 @@ export function creditRoutes(db) {
       formatRands,
       t,
     });
+  });
+
+  // Registered before /:id so "new" is never read as a customer id.
+  router.get('/new', (request, response) => {
+    if (!signedInOr(request, response)) return undefined;
+
+    return response.render('credit/new', { error: null, name: '', phone: '', t });
+  });
+
+  // Adding somebody before they buy anything: the owner writing up the book,
+  // or a customer opening an account at the counter.
+  router.post('/', (request, response) => {
+    if (!signedInOr(request, response)) return undefined;
+
+    const name = String(request.body.name ?? '').trim();
+    const phone = String(request.body.phone ?? '').trim();
+
+    let customerId;
+    try {
+      // The same call the till uses, so a name already in the book opens that
+      // page instead of starting a second one for the same person.
+      customerId = findOrCreateCustomer(db, { name, phone });
+    } catch {
+      return response.status(400).render('credit/new', {
+        error: t('credit.nameNeeded'),
+        name,
+        phone,
+        t,
+      });
+    }
+
+    return response.redirect(`/credit/${customerId}`);
   });
 
   router.get('/:id', (request, response) => {

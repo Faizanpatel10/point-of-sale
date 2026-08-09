@@ -16,6 +16,8 @@
       <button type="submit"><%= t('credit.find') %></button>
     </form>
 
+    <p><a class="more-button" href="/credit/new"><%= t('credit.addTitle') %></a></p>
+
     <% if (customers.length === 0) { %>
       <p><%= search === '' ? t('credit.nobodyOwes') : t('credit.noMatch') %></p>
     <% } else { %>
