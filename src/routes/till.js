@@ -86,7 +86,11 @@ export function tillRoutes(db) {
       .prepare("SELECT CAST(value AS INTEGER) AS value FROM settings WHERE key = 'adjustment_threshold_cents'")
       .get().value;
 
-  const showTill = (request, response, { search = '', status = 200, error = null, needManager = null } = {}) =>
+  const showTill = (
+    request,
+    response,
+    { search = '', status = 200, error = null, needManager = null, needCustomer = false } = {}
+  ) =>
     response.status(status).render('till/index', {
       cart,
       search,
@@ -94,6 +98,9 @@ export function tillRoutes(db) {
       // the amount already typed. A cashier in a queue must always have a way
       // forward, never a refusal with nowhere to go.
       needManager,
+      // Shown after Credit is pressed without a name: the name and phone
+      // appear beside the pay buttons instead of on screen all day.
+      needCustomer,
       // The price screen is offered only to the owner. A link that always
       // refuses teaches the cashier to distrust the screen.
       isOwner: userFromRequest(db, request)?.role === 'owner',
@@ -308,7 +315,46 @@ export function tillRoutes(db) {
     if (cart.length === 0) return response.redirect('/till');
 
     const method = request.body.method;
-    if (!['CASH', 'CARD', 'EFT'].includes(method)) return response.redirect('/till');
+    if (!['CASH', 'CARD', 'EFT', 'CREDIT'].includes(method)) return response.redirect('/till');
+
+    if (method === 'CREDIT') {
+      const customerName = String(request.body.customer_name ?? '').trim();
+      // Credit written against nobody is money the shop can never collect, so
+      // the till asks for the name in place rather than refusing outright.
+      if (customerName === '') {
+        return showTill(request, response, {
+          status: 400,
+          error: t('till.customerNeeded'),
+          needCustomer: true,
+        });
+      }
+
+      const typedAmount = String(request.body.amount ?? '').trim();
+      let amountCents;
+      try {
+        amountCents = typedAmount === '' ? remaining() : parseRands(typedAmount);
+      } catch {
+        return showTill(request, response, { status: 400, error: t('till.badAmount'), needCustomer: true });
+      }
+      if (amountCents <= 0 || amountCents > remaining()) {
+        return showTill(request, response, {
+          status: 400,
+          error: t('till.overRemaining'),
+          needCustomer: true,
+        });
+      }
+
+      // The name travels with the payment and is resolved to a customer when
+      // the sale completes, so an abandoned cart leaves no page in the book.
+      payments.push({
+        method: 'CREDIT',
+        amount_cents: amountCents,
+        customer_name: customerName,
+        customer_phone: String(request.body.customer_phone ?? '').trim() || null,
+      });
+      settleIfPaid(userId, 0);
+      return response.redirect('/till');
+    }
 
     if (method === 'CASH') {
       // The Amount box holds whatever the customer actually handed over. It

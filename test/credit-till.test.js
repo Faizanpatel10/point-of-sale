@@ -1,0 +1,276 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { openDatabase } from '../src/lib/db.js';
+import { migrate } from '../src/lib/migrate.js';
+import { createProduct, addBarcode } from '../src/lib/products.js';
+import { createUser } from '../src/lib/users.js';
+import { findOrCreateCustomer, customerBalance, recordCharge } from '../src/lib/credit.js';
+import { createApp } from '../src/server.js';
+
+const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
+
+function shop() {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const bread = createProduct(db, {
+    name: 'Brown bread',
+    sell_by: 'EACH',
+    vat_code: 'ZER',
+    price_cents: 1750,
+  });
+  addBarcode(db, bread, '6001111111111');
+  const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  return { db, bread, cashier };
+}
+
+async function startApp(db) {
+  const server = createApp(db).listen(0);
+  await once(server, 'listening');
+  return { server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function stopApp(server, db) {
+  server.close();
+  await once(server, 'close');
+  db.close();
+}
+
+const post = (base, path, fields = {}, cookie = '') =>
+  fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+    body: new URLSearchParams(fields),
+    redirect: 'manual',
+  });
+
+async function signIn(base) {
+  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+  return (response.headers.get('set-cookie') ?? '').split(';')[0];
+}
+
+const till = async (base) => (await fetch(`${base}/till`)).text();
+
+test('Credit is offered as a way to pay', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    assert.match(await till(base), /value="CREDIT"/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a sale goes on a customer account with just their name', async () => {
+  const { db, cashier } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' }); // R17.50
+
+    // Name only: the amount defaults to what is owed, the phone is optional,
+    // and nothing about the goods has to be typed again.
+    const paid = await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+
+    assert.equal(paid.status, 302);
+    const sale = db.prepare('SELECT total_cents, status FROM sales').get();
+    assert.deepEqual(sale, { total_cents: 1750, status: 'COMPLETE' });
+
+    const customer = db.prepare('SELECT id, name FROM customers').get();
+    assert.equal(customer.name, 'Thandi');
+    assert.equal(customerBalance(db, customer.id), 1750, 'and she owes it');
+
+    const payment = db.prepare('SELECT method, amount_cents, customer_id FROM payments').get();
+    assert.deepEqual(payment, { method: 'CREDIT', amount_cents: 1750, customer_id: customer.id });
+
+    const entry = db.prepare('SELECT type, amount_cents, sale_id, user_id FROM customer_ledger').get();
+    assert.deepEqual(entry, {
+      type: 'CHARGE',
+      amount_cents: 1750,
+      sale_id: db.prepare('SELECT id FROM sales').get().id,
+      user_id: cashier,
+    });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the ledger entry is stamped with the date and time by itself', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+
+    assert.match(db.prepare('SELECT datetime FROM customer_ledger').get().datetime, /^\d{4}-\d{2}-\d{2}T/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the goods are on the sale, so the page can be checked against them', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+
+    const line = db.prepare('SELECT description, line_total_cents FROM sale_items').get();
+    assert.deepEqual(line, { description: 'Brown bread', line_total_cents: 1750 });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a phone number is taken when offered', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(
+      base,
+      '/till/pay',
+      { method: 'CREDIT', customer_name: 'Thandi', customer_phone: '0821234567' },
+      cookie
+    );
+
+    assert.equal(db.prepare('SELECT phone FROM customers').get().phone, '0821234567');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('credit with no name is refused and nothing is recorded', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+
+    const refused = await post(base, '/till/pay', { method: 'CREDIT', customer_name: '  ' }, cookie);
+
+    assert.equal(refused.status, 400);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customer_ledger').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('part of a sale can go on credit and the rest in cash', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '100' }); // R100 open-price line
+
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi', amount: '40.00' }, cookie);
+    assert.match(await till(base), /id="remaining"[\s\S]{0,120}?R60\.00/);
+
+    await post(base, '/till/pay', { method: 'CASH', amount: '60.00' }, cookie);
+
+    assert.deepEqual(
+      db.prepare('SELECT method, amount_cents FROM payments ORDER BY id').all(),
+      [
+        { method: 'CREDIT', amount_cents: 4000 },
+        { method: 'CASH', amount_cents: 6000 },
+      ]
+    );
+    const customer = db.prepare('SELECT id FROM customers').get();
+    assert.equal(customerBalance(db, customer.id), 4000, 'only the credit part is owed');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an existing customer is recognised rather than duplicated', async () => {
+  const { db, cashier } = shop();
+  const existing = findOrCreateCustomer(db, { name: 'Thandi', phone: '0821234567' });
+  recordCharge(db, { customerId: existing, amountCents: 5000, saleId: null, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'thandi' }, cookie);
+
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 1);
+    assert.equal(customerBalance(db, existing), 6750, 'added to what was already owed');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('credit needs a signed-in cashier like every other payment', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/enter', { entry: '6001111111111' });
+
+    const refused = await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' });
+
+    assert.equal(refused.status, 401);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a credit amount beyond what is owed is refused', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+
+    const refused = await post(
+      base,
+      '/till/pay',
+      { method: 'CREDIT', customer_name: 'Thandi', amount: '50.00' },
+      cookie
+    );
+
+    assert.equal(refused.status, 400);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customer_ledger').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a failed sale leaves no charge on the account', async () => {
+  const { db, cashier } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    // A line pointing at a product that does not exist: the sale breaks after
+    // the customer would have been charged.
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    db.prepare('DELETE FROM product_barcodes').run();
+    db.prepare('DELETE FROM products').run();
+
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie).catch(() => {});
+
+    // Either the sale went through whole or nothing did. A charge with no sale
+    // behind it is money the customer can rightly refuse to pay.
+    const sales = db.prepare('SELECT COUNT(*) AS n FROM sales').get().n;
+    const entries = db.prepare('SELECT COUNT(*) AS n FROM customer_ledger').get().n;
+    assert.equal(sales, entries, 'the sale and the charge stand or fall together');
+  } finally {
+    await stopApp(server, db);
+  }
+});

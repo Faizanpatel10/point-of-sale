@@ -107,13 +107,17 @@ test('the keypad and the tile grid are gone, the Amount box stays', async () => 
   }
 });
 
-test('there is no Credit button until credit exists', async () => {
+test('Credit is a way to pay, and asks for the name only when pressed', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
   try {
-    // A button that does nothing teaches the cashier not to trust the screen.
-    assert.doesNotMatch(await till(base), /value="CREDIT"/);
+    const html = await till(base);
+
+    // The slot stayed empty until credit worked; now it is one of the four.
+    assert.match(html, /value="CREDIT"/);
+    // The name and phone are not on screen through every cash sale.
+    assert.doesNotMatch(html, /name="customer_name"/);
   } finally {
     await stopApp(server, db);
   }

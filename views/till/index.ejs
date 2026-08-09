@@ -169,10 +169,23 @@
         <form method="post" action="/till/pay" id="pay-form">
           <label for="amount"><%= t('till.amount') %></label>
           <input id="amount" name="amount" inputmode="decimal" autocomplete="off" />
+          <%# Asked for only once Credit has been pressed, so the name and
+              phone are not sitting on screen through every cash sale. %>
+          <% if (needCustomer) { %>
+            <div class="credit-customer">
+              <label for="customer-name"><%= t('till.customerName') %></label>
+              <input id="customer-name" name="customer_name" autocomplete="off" autofocus required />
+              <label for="customer-phone"><%= t('till.customerPhone') %></label>
+              <input id="customer-phone" name="customer_phone" inputmode="tel" autocomplete="off" />
+              <small><%= t('till.customerHelp') %></small>
+            </div>
+          <% } %>
+
           <div class="pay-buttons">
             <button type="submit" class="pay" name="method" value="CASH"><%= t('till.payCash') %></button>
             <button type="submit" class="pay" name="method" value="CARD"><%= t('till.payCard') %></button>
             <button type="submit" class="pay" name="method" value="EFT"><%= t('till.payEft') %></button>
+            <button type="submit" class="pay credit" name="method" value="CREDIT"><%= t('till.payCredit') %></button>
           </div>
         </form>
 

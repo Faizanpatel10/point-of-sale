@@ -1,5 +1,6 @@
 import { cartTotal } from './cart.js';
 import { isBalanced } from './payment.js';
+import { findOrCreateCustomer, recordCharge } from './credit.js';
 
 // The next sale number, zero padded so the receipts sort and read the way a
 // shopkeeper expects. Read inside the same transaction that writes the sale,
@@ -74,10 +75,34 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
     }
 
     const addPayment = db.prepare(
-      'INSERT INTO payments (sale_id, method, amount_cents) VALUES (?, ?, ?)'
+      'INSERT INTO payments (sale_id, method, amount_cents, customer_id) VALUES (?, ?, ?, ?)'
     );
     for (const payment of payments) {
-      addPayment.run(saleId, payment.method, payment.amount_cents);
+      let customerId = null;
+
+      if (payment.method === 'CREDIT') {
+        // The customer is created here rather than when the button was
+        // pressed, so a sale that is abandoned leaves no name in the book.
+        // findOrCreateCustomer refuses an empty name.
+        customerId = findOrCreateCustomer(db, {
+          name: payment.customer_name,
+          phone: payment.customer_phone,
+        });
+      }
+
+      addPayment.run(saleId, payment.method, payment.amount_cents, customerId);
+
+      // The charge is written inside this same transaction as the sale it
+      // belongs to. A charge with no sale behind it is money the customer can
+      // rightly refuse to pay.
+      if (customerId !== null) {
+        recordCharge(db, {
+          customerId,
+          amountCents: payment.amount_cents,
+          saleId,
+          userId,
+        });
+      }
     }
 
     const addAdjustment = db.prepare(

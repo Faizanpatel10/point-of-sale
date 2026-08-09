@@ -439,6 +439,15 @@ body.till {
   padding: 0;
 }
 
+/* Credit is a payment method like the others, not a special case. The name
+   and phone only appear once Credit has been pressed. */
+.credit-customer {
+  margin-bottom: var(--gap);
+  padding: var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
 /* The price is edited in place, so the cell holds a field rather than text. */
 .price-form {
   margin: 0;

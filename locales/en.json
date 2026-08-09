@@ -146,5 +146,10 @@
   "prices.noMatch": "Nothing by that name.",
   "prices.save": "Save",
   "prices.wasBefore": "Was",
-  "prices.badPrice": "That price could not be read. Type it like 19.50"
+  "prices.badPrice": "That price could not be read. Type it like 19.50",
+  "till.payCredit": "Credit",
+  "till.customerName": "Customer name",
+  "till.customerPhone": "Phone (optional)",
+  "till.customerHelp": "The name goes in the credit book. Press Credit again to record it.",
+  "till.customerNeeded": "A credit sale needs the customer name."
 }
