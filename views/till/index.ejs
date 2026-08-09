@@ -13,13 +13,13 @@
 
     <div class="layout">
       <section class="cart-pane">
-        <p class="total" id="total"><%= formatRands(totalCents) %></p>
+        <% const settled = lastSale && cart.length === 0; %>
+        <p class="total<%= settled ? ' settled' : '' %>" id="total"><%= formatRands(totalCents) %></p>
 
-        <% if (lastSale && cart.length === 0) { %>
-          <p class="change" id="change">
-            <%= t('till.saleComplete') %> <%= lastSale.number %> —
-            <%= t('till.changeDue') %> <strong><%= formatRands(lastSale.changeCents) %></strong>
-          </p>
+        <% if (settled) { %>
+          <p class="change-label"><%= t('till.changeDue') %></p>
+          <p class="change" id="change"><%= formatRands(lastSale.changeCents) %></p>
+          <p class="change-sale"><%= t('till.saleComplete') %> <%= lastSale.number %></p>
           <%# Print is a tap; no receipt is doing nothing. %>
           <p>
             <a href="/sales/<%= lastSale.saleId %>/receipt?change=<%= lastSale.changeCents %>">

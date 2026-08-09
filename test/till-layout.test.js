@@ -78,3 +78,30 @@ test('scans are caught by a timing-based global listener, not a focused box', as
   assert.doesNotMatch(html, /name="barcode"[^>]*autofocus|autofocus[^>]*name="barcode"/);
   assert.doesNotMatch(html, /addEventListener\('click',\s*function\s*\(\)\s*{\s*barcode\.focus/);
 });
+
+// Pull a font-size in rem out of a CSS rule, so these compare what the eye
+// actually sees rather than asserting a magic number.
+function fontRem(css, selector) {
+  // Plain string search for the selector, then a literal regex for the size:
+  // building the selector into a regex would need escaping that is easy to
+  // get silently wrong.
+  const start = css.indexOf(`${selector} {`);
+  assert.ok(start !== -1, `no rule for ${selector}`);
+  const found = /font-size:\s*([\d.]+)rem/.exec(css.slice(start, css.indexOf('}', start)));
+  assert.ok(found, `no font-size in ${selector}`);
+  return Number.parseFloat(found[1]);
+}
+
+test('once a sale completes the change is the biggest thing on screen', () => {
+  const css = CSS();
+
+  const change = fontRem(css, '.change');
+  const liveTotal = fontRem(css, '.till .total');
+  const settledTotal = fontRem(css, '.till .total.settled');
+
+  // The cart is empty and its total reads R0.00. If that stays the largest
+  // number, the cashier reads zero and hands back nothing.
+  assert.ok(change > settledTotal, `change ${change}rem must beat the settled total ${settledTotal}rem`);
+  assert.ok(change > liveTotal, `change ${change}rem must beat even a live total ${liveTotal}rem`);
+  assert.ok(settledTotal < liveTotal, 'and the spent total steps back');
+});

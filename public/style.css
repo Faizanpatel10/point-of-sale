@@ -287,9 +287,20 @@ body.till {
   margin: 0 0 var(--gap);
 }
 
+/* Once the sale is settled the cart is empty and its total reads R0.00. If
+   that stayed the biggest number on screen the cashier would read zero and
+   hand back nothing, so the total steps back and the change takes the room. */
+.till .total.settled {
+  font-size: 1.6rem;
+  color: var(--muted);
+}
+
 .change {
-  font-size: 2rem;
+  font-size: 5rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  margin: 0 0 var(--gap);
 }
 
 .quick-cash {

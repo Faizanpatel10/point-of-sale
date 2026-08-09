@@ -522,3 +522,35 @@ test('cash with neither notes nor a typed amount still asks for one', async () =
     await stopApp(server, db);
   }
 });
+
+test('the completed sale shrinks the empty total and shouts the change', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await loginAs(base, 'Suraya', '1111');
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/pay', { method: 'CASH', amount: '20.00' }, cookie);
+
+    const html = await page(base);
+
+    assert.match(html, /class="total settled"/, 'the R0.00 total steps back');
+    assert.match(html, /id="change"[\s\S]{0,200}?R2\.50/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a live sale keeps the total large', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+
+    const html = await page(base);
+    assert.doesNotMatch(html, /class="total settled"/, 'nothing has been settled yet');
+  } finally {
+    await stopApp(server, db);
+  }
+});
