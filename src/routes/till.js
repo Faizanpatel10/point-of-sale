@@ -78,10 +78,14 @@ export function tillRoutes(db) {
   const findProduct = (id) =>
     db.prepare('SELECT * FROM products WHERE id = ? AND active = 1').get(id);
 
-  const showTill = (response, { search = '', status = 200, error = null } = {}) =>
+  const showTill = (response, { search = '', status = 200, error = null, needManager = null } = {}) =>
     response.status(status).render('till/index', {
       cart,
       search,
+      // When set, the round-down on the till grows manager fields and keeps
+      // the amount already typed. A cashier in a queue must always have a way
+      // forward, never a refusal with nowhere to go.
+      needManager,
       results: search === '' ? [] : searchByName(db, search),
       totalCents: cartTotal(cart),
       remainingCents: remaining(),
@@ -361,7 +365,13 @@ export function tillRoutes(db) {
         )
         .get(String(request.body.manager_name ?? ''));
       if (!manager || !verifyPin(String(request.body.manager_pin ?? ''), manager.pin_hash, manager.pin_salt)) {
-        return showTill(response, { status: 401, error: t('till.managerNeeded') });
+        return showTill(response, {
+          status: 401,
+          error: t('till.managerNeeded'),
+          // Handed back so the till can ask for the signature in place,
+          // holding the amount the cashier already typed.
+          needManager: { type, amount: String(request.body.amount ?? '').trim() },
+        });
       }
       authorisedBy = manager.id;
     }

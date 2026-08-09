@@ -145,9 +145,26 @@
 
         <%# The one adjustment used daily. A round-down needs no reason: it is
             self-explanatory in the record, unlike a discount or a giveaway. %>
+        <% const roundingNeedsManager = needManager && needManager.type === 'ROUNDING'; %>
         <form method="post" action="/till/adjust" class="round-down">
           <label for="round-amount"><%= t('till.roundDown') %></label>
-          <input id="round-amount" name="amount" inputmode="decimal" autocomplete="off" />
+          <input
+            id="round-amount"
+            name="amount"
+            inputmode="decimal"
+            autocomplete="off"
+            value="<%= roundingNeedsManager ? needManager.amount : '' %>"
+          />
+
+          <%# Only when the amount is big enough to need signing off. Asking
+              every time would be a field the cashier learns to ignore. %>
+          <% if (roundingNeedsManager) { %>
+            <label for="round-manager"><%= t('till.managerName') %></label>
+            <input id="round-manager" name="manager_name" autocomplete="off" autofocus />
+            <label for="round-pin"><%= t('till.managerPin') %></label>
+            <input id="round-pin" type="password" name="manager_pin" autocomplete="off" />
+          <% } %>
+
           <button type="submit" class="quiet" name="type" value="ROUNDING"><%= t('till.roundDown') %></button>
         </form>
 
