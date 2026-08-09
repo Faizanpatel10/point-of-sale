@@ -132,7 +132,7 @@
   "vat.STD": "Standard 15%",
   "vat.ZER": "Zero-rated",
   "vat.EXE": "Exempt",
-  "till.entry": "Scan, price or name",
+  "till.entry": "Add item to sale",
   "till.entryHelp": "Scan a barcode, type a price like 45, or type part of a name.",
   "till.more": "More",
   "till.moreTitle": "More options",
@@ -171,5 +171,11 @@
   "credit.recordedBy": "By",
   "credit.goods": "Goods",
   "credit.paid": "Paid",
-  "credit.badAmount": "That amount could not be read. Type it like 20.00"
+  "credit.badAmount": "That amount could not be read. Type it like 20.00",
+  "till.amountToPay": "Amount to pay",
+  "till.amountToPayHelp": "Money from the customer. Leave blank to pay the whole balance.",
+  "credit.addTitle": "Add customer",
+  "credit.addSubmit": "Add customer",
+  "credit.phoneHelp": "Optional. Useful when the account needs chasing.",
+  "credit.nameNeeded": "A customer needs a name."
 }

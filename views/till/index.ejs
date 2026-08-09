@@ -21,11 +21,17 @@
       <p role="alert"><%= error %></p>
     <% } %>
 
+    <%# Whether some other field is asking to be filled in. Exactly one thing
+        on the page carries data-focus, and the script sends the cursor there:
+        the item box grabbed it unconditionally before, so a customer name
+        typed when the till asked for one went into the sale instead. %>
+    <% const asking = Boolean(needCustomer || needManager); %>
+
     <%# One box for everything: scan it, type a price, or type a name. It sits
         above everything else because it is where the whole day is spent. %>
     <form method="post" action="/till/enter" id="entry-form">
-      <label for="entry"><%= t('till.entry') %></label>
-      <input id="entry" name="entry" autocomplete="off" autofocus />
+      <label for="entry" class="box-label"><%= t('till.entry') %></label>
+      <input id="entry" name="entry" autocomplete="off" <%= asking ? '' : 'autofocus data-focus' %> />
       <small><%= t('till.entryHelp') %></small>
     </form>
 
@@ -125,7 +131,7 @@
                           so the same signature. %>
                       <% if (priceNeedsManager) { %>
                         <label><%= t('till.managerName') %></label>
-                        <input name="manager_name" autocomplete="off" autofocus />
+                        <input name="manager_name" autocomplete="off" autofocus data-focus />
                         <label><%= t('till.managerPin') %></label>
                         <input type="password" name="manager_pin" autocomplete="off" />
                         <button type="submit" class="quiet"><%= t('till.price') %></button>
@@ -168,14 +174,15 @@
         <%# The Amount box stays without its keypad: the PC has a keyboard, and
             this is how a cashier tenders an amount no note makes, like R25. %>
         <form method="post" action="/till/pay" id="pay-form">
-          <label for="amount"><%= t('till.amount') %></label>
-          <input id="amount" name="amount" inputmode="decimal" autocomplete="off" />
+          <label for="amount" class="box-label money-label"><%= t('till.amountToPay') %></label>
+          <input id="amount" class="money-box" name="amount" inputmode="decimal" autocomplete="off" />
+          <small><%= t('till.amountToPayHelp') %></small>
           <%# Asked for only once Credit has been pressed, so the name and
               phone are not sitting on screen through every cash sale. %>
           <% if (needCustomer) { %>
             <div class="credit-customer">
               <label for="customer-name"><%= t('till.customerName') %></label>
-              <input id="customer-name" name="customer_name" autocomplete="off" autofocus required />
+              <input id="customer-name" name="customer_name" autocomplete="off" autofocus data-focus required />
               <label for="customer-phone"><%= t('till.customerPhone') %></label>
               <input id="customer-phone" name="customer_phone" inputmode="tel" autocomplete="off" />
               <small><%= t('till.customerHelp') %></small>
@@ -207,7 +214,7 @@
               every time would be a field the cashier learns to ignore. %>
           <% if (roundingNeedsManager) { %>
             <label for="round-manager"><%= t('till.managerName') %></label>
-            <input id="round-manager" name="manager_name" autocomplete="off" autofocus />
+            <input id="round-manager" name="manager_name" autocomplete="off" autofocus data-focus />
             <label for="round-pin"><%= t('till.managerPin') %></label>
             <input id="round-pin" type="password" name="manager_pin" autocomplete="off" />
           <% } %>
@@ -244,12 +251,16 @@
           }
         });
 
-        // The cursor belongs in the one box. Anything that steals it hands it
-        // straight back, so a scan or a typed price always lands.
-        entry.focus();
+        // The cursor goes to whatever is asking for it — normally the item
+        // box, but the customer name or a manager field when the till has
+        // stopped to ask. Focusing the item box unconditionally meant a name
+        // typed at that moment went into the sale, and the till asked again
+        // forever.
+        var focusTarget = document.querySelector('[data-focus]') || entry;
+        focusTarget.focus();
         document.addEventListener('click', function (event) {
           if (event.target.closest('input, select, button, a, summary')) return;
-          entry.focus();
+          focusTarget.focus();
         });
 
         // A quantity saves the moment it changes. Enter submits natively, so

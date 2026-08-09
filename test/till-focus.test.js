@@ -1,0 +1,170 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { openDatabase } from '../src/lib/db.js';
+import { migrate } from '../src/lib/migrate.js';
+import { createProduct, addBarcode } from '../src/lib/products.js';
+import { createUser } from '../src/lib/users.js';
+import { createApp } from '../src/server.js';
+
+const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
+
+function shop() {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const hamper = createProduct(db, {
+    name: 'Hamper',
+    sell_by: 'EACH',
+    vat_code: 'STD',
+    price_cents: 10000,
+  });
+  addBarcode(db, hamper, '6003333333333');
+  createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  createUser(db, { name: 'Mo', pin: '9999', role: 'manager' });
+  return { db, hamper };
+}
+
+async function startApp(db) {
+  const server = createApp(db).listen(0);
+  await once(server, 'listening');
+  return { server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function stopApp(server, db) {
+  server.close();
+  await once(server, 'close');
+  db.close();
+}
+
+const post = (base, path, fields = {}, cookie = '') =>
+  fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+    body: new URLSearchParams(fields),
+    redirect: 'manual',
+  });
+
+async function signIn(base) {
+  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+  return (response.headers.get('set-cookie') ?? '').split(';')[0];
+}
+
+const till = async (base) => (await fetch(`${base}/till`)).text();
+
+test('normally the cursor sits in the item box', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await till(base);
+
+    assert.match(html, /id="entry"[^>]*data-focus/, 'the item box asks for the cursor');
+    // Counted on inputs only: the script mentions the selector by name too.
+    assert.equal((html.match(/<input[^>]*data-focus/g) ?? []).length, 1, 'only one field asks');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('when the till asks for a customer, the cursor goes there instead', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6003333333333' });
+
+    const asked = await post(base, '/till/pay', { method: 'CREDIT' }, cookie);
+    const html = await asked.text();
+
+    // The bug this replaces: the script focused the item box on every load, so
+    // the name was typed into the sale instead of the customer field, and the
+    // till asked again forever.
+    assert.match(html, /id="customer-name"[^>]*data-focus/, 'the name field asks for the cursor');
+    assert.doesNotMatch(html, /id="entry"[^>]*data-focus/, 'and the item box gives it up');
+    assert.equal((html.match(/<input[^>]*data-focus/g) ?? []).length, 1, 'exactly one field asks');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the same applies when a manager is asked for', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6003333333333' });
+
+    const asked = await post(base, '/till/adjust', { type: 'ROUNDING', amount: '25.00' }, cookie);
+    const html = await asked.text();
+
+    assert.match(html, /id="round-manager"[^>]*data-focus/);
+    assert.doesNotMatch(html, /id="entry"[^>]*data-focus/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the script follows whatever is asking, rather than always the item box', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await till(base);
+
+    assert.match(html, /querySelector\('\[data-focus\]'\)/, 'it looks for the asking field');
+    // The old unconditional grab is gone.
+    assert.doesNotMatch(html, /^\s*entry\.focus\(\);\s*$/m);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a new customer typed at the till is created by completing the sale', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6003333333333' });
+
+    // Step one: press Credit, get asked for the name.
+    const asked = await post(base, '/till/pay', { method: 'CREDIT' }, cookie);
+    assert.equal(asked.status, 400);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 0);
+
+    // Step two: type a name nobody has used before and press Credit again.
+    const done = await post(
+      base,
+      '/till/pay',
+      { method: 'CREDIT', customer_name: 'Brand New Person', customer_phone: '0829998888' },
+      cookie
+    );
+
+    assert.equal(done.status, 302);
+    const customer = db.prepare('SELECT name, phone FROM customers').get();
+    assert.deepEqual(customer, { name: 'Brand New Person', phone: '0829998888' });
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customer_ledger').get().n, 1);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the two boxes say plainly which one takes money', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await till(base);
+
+    assert.match(html, /Add item to sale/, 'the top-left box');
+    assert.match(html, /Amount to pay/, 'the right-hand one');
+    // The old labels were "Scan, price or name" and a bare "Amount", which is
+    // what let a payment be typed into the sale.
+    assert.doesNotMatch(html, /Scan, price or name/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
