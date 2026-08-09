@@ -190,14 +190,36 @@ export function tillRoutes(db) {
     if (!['CASH', 'CARD', 'EFT'].includes(method)) return response.redirect('/till');
 
     if (method === 'CASH') {
-      if (tenderedCents === 0) {
+      // The Amount box holds whatever the customer actually handed over. It
+      // adds to any notes already tapped, because a customer pays with a note
+      // and coins, and no combination of buttons makes R25.
+      const typedTender = String(request.body.amount ?? '').trim();
+      let tendered = tenderedCents;
+
+      if (typedTender !== '') {
+        let typedCents;
+        try {
+          typedCents = parseRands(typedTender);
+        } catch {
+          return showTill(response, { status: 400, error: t('till.badAmount') });
+        }
+        // A positive whole number of cents. parseRands already refuses a sign
+        // and a third decimal; zero would tender nothing while looking like a
+        // deliberate amount.
+        if (!Number.isInteger(typedCents) || typedCents <= 0) {
+          return showTill(response, { status: 400, error: t('till.badAmount') });
+        }
+        tendered += typedCents;
+      }
+
+      if (tendered === 0) {
         return showTill(response, { status: 400, error: t('till.tenderFirst') });
       }
 
       const due = remaining();
       const roundedDue = roundToFiveCents(due);
 
-      if (tenderedCents >= roundedDue) {
+      if (tendered >= roundedDue) {
         // Cash closes the sale, so the cash amount rounds to the nearest 5c
         // and the difference is recorded as its own line — the drawer then
         // reconciles to the cent at cash-up.
@@ -210,13 +232,13 @@ export function tillRoutes(db) {
             authorised_by: userId,
           });
         }
-        const changeCents = tenderedCents - roundedDue;
+        const changeCents = tendered - roundedDue;
         tenderedCents = 0;
         settleIfPaid(userId, changeCents);
       } else {
-        // A part payment toward a split. Whole notes, so no rounding needed;
-        // the method that finishes the sale deals with the cents.
-        payments.push({ method: 'CASH', amount_cents: tenderedCents });
+        // A part payment toward a split, recorded exactly as handed over.
+        // Only the amount that closes a sale rounds to the nearest 5c.
+        payments.push({ method: 'CASH', amount_cents: tendered });
         tenderedCents = 0;
       }
 

@@ -419,3 +419,106 @@ test('R10 is one of the quick-cash notes', async () => {
     await stopApp(server, db);
   }
 });
+
+test('a typed cash amount is tendered, not only the note buttons', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await loginAs(base, 'Suraya', '1111');
+    await post(base, '/till/scan', { barcode: '6001111111111' }); // R17.50
+
+    // R25 as a note plus coins: no combination of buttons makes it.
+    await post(base, '/till/pay', { method: 'CASH', amount: '25.00' }, cookie);
+
+    assert.deepEqual(rows(db, 'SELECT method, amount_cents FROM payments'), [
+      { method: 'CASH', amount_cents: 1750 },
+    ]);
+    assert.match(await page(base), /id="change"[\s\S]{0,200}?R7\.50/, 'change from R25');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a typed cash amount short of the total is a part payment', async () => {
+  const { db, hamper } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await loginAs(base, 'Suraya', '1111');
+    await post(base, '/till/add', { product_id: String(hamper) }); // R100
+
+    // The case that was impossible before: R25 in mixed cash toward a split.
+    await post(base, '/till/pay', { method: 'CASH', amount: '25.00' }, cookie);
+
+    // Held in the open sale, not yet in the database — nothing is written
+    // until the sale balances.
+    assert.match(await page(base), /id="remaining"[\s\S]{0,120}?R75\.00/);
+    assert.equal(rows(db, 'SELECT * FROM sales').length, 0, 'the sale is still open');
+
+    await post(base, '/till/pay', { method: 'EFT' }, cookie);
+
+    assert.deepEqual(rows(db, 'SELECT method, amount_cents FROM payments ORDER BY id'), [
+      { method: 'CASH', amount_cents: 2500 },
+      { method: 'EFT', amount_cents: 7500 },
+    ]);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a typed amount adds to notes already tapped', async () => {
+  const { db, hamper } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await loginAs(base, 'Suraya', '1111');
+    await post(base, '/till/add', { product_id: String(hamper) });
+    await post(base, '/till/tender', { amount: '5000' }, cookie); // R50 note
+    await post(base, '/till/pay', { method: 'CASH', amount: '50.00' }, cookie); // and R50 typed
+
+    assert.deepEqual(rows(db, 'SELECT method, amount_cents FROM payments'), [
+      { method: 'CASH', amount_cents: 10000 },
+    ]);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an unreadable or zero cash amount is refused, tendering nothing', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await loginAs(base, 'Suraya', '1111');
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+
+    for (const amount of ['abc', '0', '0.00', '-5.00', '1.234']) {
+      const refused = await post(base, '/till/pay', { method: 'CASH', amount }, cookie);
+      assert.equal(refused.status, 400, `"${amount}" must be refused`);
+    }
+
+    assert.equal(rows(db, 'SELECT * FROM sales').length, 0);
+    assert.equal(rows(db, 'SELECT * FROM payments').length, 0);
+    assert.match(await page(base), /id="tendered"[\s\S]{0,120}?R0\.00/, 'nothing was tendered');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('cash with neither notes nor a typed amount still asks for one', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await loginAs(base, 'Suraya', '1111');
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+
+    const refused = await post(base, '/till/pay', { method: 'CASH', amount: '' }, cookie);
+
+    assert.equal(refused.status, 400);
+    assert.equal(rows(db, 'SELECT * FROM sales').length, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
