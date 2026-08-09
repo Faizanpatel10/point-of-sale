@@ -72,7 +72,10 @@
                 <tr>
                   <td><%= line.description %></td>
                   <td>
-                    <form method="post" action="/till/line/<%= index %>" class="inline">
+                    <%# No confirm button: the field saves when it changes or
+                        on Enter. A second tap per line on the screen used all
+                        day is a tap that gets skipped. %>
+                    <form method="post" action="/till/line/<%= index %>" class="qty-form">
                       <input
                         class="qty"
                         type="number"
@@ -82,7 +85,6 @@
                         aria-label="<%= line.sell_by === 'WEIGHT' ? t('till.grams') : t('till.qty') %>"
                       />
                       <%= line.sell_by === 'WEIGHT' ? 'g' : '' %>
-                      <button type="submit" class="quiet"><%= t('till.change') %></button>
                     </form>
                   </td>
                   <td class="amount"><%= formatRands(line.line_total_cents) %></td>
@@ -268,6 +270,14 @@
           } else if (event.key.length === 1) {
             buffer += event.key;
           }
+        });
+
+        // A quantity saves the moment it changes — retype and move on. Enter
+        // submits natively, so without JavaScript the field still works.
+        document.querySelectorAll('.qty-form .qty').forEach(function (field) {
+          field.addEventListener('change', function () {
+            field.form.submit();
+          });
         });
 
         // The keypad types into the amount box. Without JavaScript the box

@@ -375,3 +375,11 @@ body.till {
     padding: 0;
   }
 }
+
+/* The quantity saves on change or Enter, so the row is just the field. */
+.qty-form {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}

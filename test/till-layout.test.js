@@ -105,3 +105,40 @@ test('once a sale completes the change is the biggest thing on screen', () => {
   assert.ok(change > liveTotal, `change ${change}rem must beat even a live total ${liveTotal}rem`);
   assert.ok(settledTotal < liveTotal, 'and the spent total steps back');
 });
+
+test('a cart line has a bare quantity field and no Change button', async () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const { createProduct, addBarcode } = await import('../src/lib/products.js');
+  const bread = createProduct(db, { name: 'Brown bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 });
+  addBarcode(db, bread, '6001111111111');
+
+  const server = createApp(db).listen(0);
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    await fetch(`${base}/till/scan`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ barcode: '6001111111111' }),
+      redirect: 'manual',
+    });
+
+    const html = await (await fetch(`${base}/till`)).text();
+    const row = html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>'));
+
+    assert.match(row, /name="qty"/, 'the quantity is still editable in place');
+    assert.match(row, /action="\/till\/line\/0"/);
+    // One tap to retype, none to confirm. The button was a second tap on the
+    // busiest row of the busiest screen.
+    assert.doesNotMatch(row, /<button[^>]*>\s*Change/, 'no per-line Change button');
+
+    // Typing a number and moving on has to save it, or the edit is silently lost.
+    assert.match(html, /addEventListener\('change'/, 'the field submits when it changes');
+  } finally {
+    server.close();
+    await once(server, 'close');
+    db.close();
+  }
+});
