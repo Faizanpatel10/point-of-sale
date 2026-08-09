@@ -133,5 +133,10 @@
   "vat.ZER": "Zero-rated",
   "vat.EXE": "Exempt",
   "till.entry": "Scan, price or name",
-  "till.entryHelp": "Scan a barcode, type a price like 45, or type part of a name."
+  "till.entryHelp": "Scan a barcode, type a price like 45, or type part of a name.",
+  "till.more": "More",
+  "till.moreTitle": "More options",
+  "till.holdHelp": "Park this sale to serve the next customer, then bring it back.",
+  "till.voidHelp": "Throw away the sale on screen. Nothing is recorded.",
+  "till.reasonHelp": "Required for a discount or a giveaway."
 }

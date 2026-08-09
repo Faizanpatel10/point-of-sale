@@ -176,14 +176,17 @@ test('quick-add from the products screen still ends on the product list', async 
   }
 });
 
-test('the till shows the tile grid in its set order', async () => {
+test('the tile grid keeps its set order on the grid screen', async () => {
+  // The grid came off the till: the one input box rings an unbarcoded item up
+  // by price or by name. The grid and its ordering still exist behind the
+  // catalogue, so that is where the ordering is checked now.
   const { db } = shop();
   const { server, base } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await fetch(`${base}/products/tiles`)).text();
 
-    assert.match(html, /Single cigarette/, 'unbarcoded items are reachable at all');
+    assert.match(html, /Single cigarette/);
     assert.match(html, /Tomatoes/);
     assert.ok(
       html.indexOf('Single cigarette') < html.indexOf('Tomatoes'),
@@ -194,7 +197,18 @@ test('the till shows the tile grid in its set order', async () => {
   }
 });
 
-test('tapping a tile adds that product', async () => {
+test('the till itself no longer carries the grid', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    assert.doesNotMatch(await (await fetch(`${base}/till`)).text(), /Single cigarette/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('adding a product straight by id still works', async () => {
   const { db, cigarette } = shop();
   const { server, base } = await startApp(db);
 

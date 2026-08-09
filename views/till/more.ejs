@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('till.moreTitle') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('till.moreTitle') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <p class="total"><%= t('till.remaining') %> <%= formatRands(remainingCents) %></p>
+
+    <%# Everything a cashier reaches for occasionally. Each one is spelled out
+        rather than abbreviated: this page is read, not memorised. %>
+    <section>
+      <h2><%= t('till.discount') %> / <%= t('till.giveaway') %></h2>
+      <form method="post" action="/till/adjust">
+        <p>
+          <label>
+            <%= t('till.amount') %>
+            <input name="amount" inputmode="decimal" autocomplete="off" />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('till.reason') %>
+            <input name="reason" autocomplete="off" />
+          </label>
+          <small><%= t('till.reasonHelp') %></small>
+        </p>
+        <p>
+          <label>
+            <%= t('till.managerName') %>
+            <input name="manager_name" autocomplete="off" />
+          </label>
+          <label>
+            <%= t('till.managerPin') %>
+            <input type="password" name="manager_pin" autocomplete="off" />
+          </label>
+          <small><%= t('till.managerHelp') %></small>
+        </p>
+        <button type="submit" name="type" value="DISCOUNT"><%= t('till.discount') %></button>
+        <button type="submit" name="type" value="GIVEAWAY"><%= t('till.giveaway') %></button>
+      </form>
+    </section>
+
+    <section>
+      <h2><%= t('till.hold') %></h2>
+      <p><%= t('till.holdHelp') %></p>
+      <form method="post" action="/till/hold">
+        <button type="submit" class="quiet"><%= t('till.hold') %></button>
+      </form>
+
+      <% if (parked.length > 0) { %>
+        <ul>
+          <% parked.forEach(function (held, index) { %>
+            <% const count = held.cart.length; %>
+            <% const names = held.cart.map(function (line) { return line.description; }).join(', '); %>
+            <li>
+              <form method="post" action="/till/recall/<%= index %>">
+                <button type="submit" class="quiet"><%= t('till.recall') %> — <%= count %> <%= count === 1 ? t('till.item') : t('till.items') %>: <%= names %></button>
+              </form>
+            </li>
+          <% }); %>
+        </ul>
+      <% } %>
+    </section>
+
+    <section>
+      <h2><%= t('till.void') %></h2>
+      <p><%= t('till.voidHelp') %></p>
+      <form method="post" action="/till/void">
+        <button type="submit" class="void"><%= t('till.void') %></button>
+      </form>
+    </section>
+
+    <% if (lastSale) { %>
+      <section class="void-sale">
+        <h2><%= t('till.voidSale') %> <%= lastSale.number %></h2>
+        <form method="post" action="/sales/<%= lastSale.saleId %>/void">
+          <p>
+            <label>
+              <%= t('till.reason') %>
+              <input name="reason" autocomplete="off" required />
+            </label>
+          </p>
+          <p>
+            <label>
+              <%= t('till.managerName') %>
+              <input name="manager_name" autocomplete="off" />
+            </label>
+            <label>
+              <%= t('till.managerPin') %>
+              <input type="password" name="manager_pin" autocomplete="off" />
+            </label>
+          </p>
+          <button type="submit" class="void"><%= t('till.voidSale') %></button>
+        </form>
+      </section>
+    <% } %>
+  </body>
+</html>

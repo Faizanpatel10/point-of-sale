@@ -208,7 +208,7 @@ test('the voided sale then prints as VOID and shows why', async () => {
   }
 });
 
-test('the till offers to void the sale just rung up', async () => {
+test('More offers to void the sale just rung up', async () => {
   const fixture = shop();
   const { server, base } = await startApp(fixture.db);
 
@@ -218,7 +218,7 @@ test('the till offers to void the sale just rung up', async () => {
     await post(base, '/till/tender', { exact: '1' }, cookie);
     await post(base, '/till/pay', { method: 'CASH' }, cookie);
 
-    const till = await (await fetch(`${base}/till`)).text();
+    const till = await (await fetch(`${base}/till/more`)).text();
     const saleId = fixture.db.prepare('SELECT id FROM sales').get().id;
 
     assert.match(till, new RegExp(`/sales/${saleId}/void`), 'a void form for the sale just made');

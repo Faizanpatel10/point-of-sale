@@ -1,5 +1,5 @@
 import express from 'express';
-import { findByBarcode, listTiles, searchByName } from '../lib/products.js';
+import { findByBarcode, searchByName } from '../lib/products.js';
 import { addLine, changeQty, removeLine, cartTotal } from '../lib/cart.js';
 import { paymentsTotal } from '../lib/payment.js';
 import { completeSale } from '../lib/sales.js';
@@ -83,7 +83,6 @@ export function tillRoutes(db) {
       cart,
       search,
       results: search === '' ? [] : searchByName(db, search),
-      tiles: listTiles(db),
       totalCents: cartTotal(cart),
       remainingCents: remaining(),
       tenderedCents,
@@ -97,6 +96,20 @@ export function tillRoutes(db) {
 
   router.get('/', (request, response) =>
     showTill(response, { search: String(request.query.q ?? '') })
+  );
+
+  // Everything the cashier reaches for occasionally, on one page behind one
+  // labelled button. Keeping them on the till meant a screen of buttons that
+  // are wrong to press during an ordinary sale.
+  router.get('/more', (request, response) =>
+    response.render('till/more', {
+      parked,
+      lastSale,
+      remainingCents: remaining(),
+      error: null,
+      formatRands,
+      t,
+    })
   );
 
   // One box, three behaviours, decided by what was typed:

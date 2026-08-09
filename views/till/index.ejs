@@ -7,8 +7,6 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body class="till">
-    <%# Everything a cashier might need that is not the sale itself. A link
-        buried under the tile grid is a link nobody finds. %>
     <nav class="till-nav">
       <a href="/till"><%= t('till.title') %></a>
       <a href="/sales"><%= t('sales.title') %></a>
@@ -19,6 +17,29 @@
       <p role="alert"><%= error %></p>
     <% } %>
 
+    <%# One box for everything: scan it, type a price, or type a name. It sits
+        above everything else because it is where the whole day is spent. %>
+    <form method="post" action="/till/enter" id="entry-form">
+      <label for="entry"><%= t('till.entry') %></label>
+      <input id="entry" name="entry" autocomplete="off" autofocus />
+      <small><%= t('till.entryHelp') %></small>
+    </form>
+
+    <% if (search !== '') { %>
+      <ul class="results">
+        <% results.forEach(function (product) { %>
+          <li>
+            <form method="post" action="/till/add">
+              <input type="hidden" name="product_id" value="<%= product.id %>" />
+              <button type="submit">
+                <%= product.name %> — <%= formatRands(product.price_cents) %><%= product.sell_by === 'WEIGHT' ? ' / kg' : '' %>
+              </button>
+            </form>
+          </li>
+        <% }); %>
+      </ul>
+    <% } %>
+
     <div class="layout">
       <section class="cart-pane">
         <% const settled = lastSale && cart.length === 0; %>
@@ -27,40 +48,12 @@
         <% if (settled) { %>
           <p class="change-label"><%= t('till.changeDue') %></p>
           <p class="change" id="change"><%= formatRands(lastSale.changeCents) %></p>
-          <p class="change-sale"><%= t('till.saleComplete') %> <%= lastSale.number %></p>
-          <%# Print is a tap; no receipt is doing nothing. %>
-          <p>
+          <p class="change-sale">
+            <%= t('till.saleComplete') %> <%= lastSale.number %> —
             <a href="/sales/<%= lastSale.saleId %>/receipt?change=<%= lastSale.changeCents %>">
               <%= t('till.printReceipt') %>
             </a>
           </p>
-
-          <%# In plain sight: a cashier who has just rung up the wrong sale
-              needs the way out to be visible, not folded behind a heading
-              they have never opened. The manager PIN is the safeguard against
-              a mis-tap, not the fold. %>
-          <section class="void-sale">
-            <h2><%= t('till.voidSale') %></h2>
-            <form method="post" action="/sales/<%= lastSale.saleId %>/void">
-              <p>
-                <label>
-                  <%= t('till.reason') %>
-                  <input name="reason" autocomplete="off" required />
-                </label>
-              </p>
-              <p>
-                <label>
-                  <%= t('till.managerName') %>
-                  <input name="manager_name" autocomplete="off" />
-                </label>
-                <label>
-                  <%= t('till.managerPin') %>
-                  <input type="password" name="manager_pin" autocomplete="off" />
-                </label>
-              </p>
-              <button type="submit" class="void"><%= t('till.voidSale') %></button>
-            </form>
-          </section>
         <% } %>
 
         <% if (cart.length === 0) { %>
@@ -80,9 +73,6 @@
                 <tr>
                   <td><%= line.description %></td>
                   <td>
-                    <%# No confirm button: the field saves when it changes or
-                        on Enter. A second tap per line on the screen used all
-                        day is a tap that gets skipped. %>
                     <form method="post" action="/till/line/<%= index %>" class="qty-form">
                       <input
                         class="qty"
@@ -97,8 +87,7 @@
 
                     <%# One tap instead of scanning the same thing again. Not
                         offered on a weighed line: the scale already said what
-                        the weight is, and doubling grams is not what a cashier
-                        means by times two. %>
+                        the weight is. %>
                     <% if (line.sell_by !== 'WEIGHT') { %>
                       <span class="times">
                         <% [2, 3, 4].forEach(function (multiple) { %>
@@ -122,33 +111,6 @@
             </tbody>
           </table>
         <% } %>
-
-        <% if (parked.length > 0) { %>
-          <h2><%= t('till.held') %></h2>
-          <ul>
-            <% parked.forEach(function (held, index) { %>
-              <li>
-                <%# Built as one string so the label reads as written: line
-                    breaks in the template would land inside the sentence.
-                    Reads aloud as "Recall — 2 items: bread, milk". %>
-                <% const count = held.cart.length; %>
-                <% const names = held.cart.map(function (line) { return line.description; }).join(', '); %>
-                <form method="post" action="/till/recall/<%= index %>">
-                  <button type="submit" class="quiet"><%= t('till.recall') %> — <%= count %> <%= count === 1 ? t('till.item') : t('till.items') %>: <%= names %></button>
-                </form>
-              </li>
-            <% }); %>
-          </ul>
-        <% } %>
-
-        <div class="park-void">
-          <form method="post" action="/till/hold">
-            <button type="submit" class="quiet"><%= t('till.hold') %></button>
-          </form>
-          <form method="post" action="/till/void">
-            <button type="submit" class="void"><%= t('till.void') %></button>
-          </form>
-        </div>
       </section>
 
       <section class="action-pane">
@@ -169,16 +131,11 @@
           </form>
         </div>
 
+        <%# The Amount box stays without its keypad: the PC has a keyboard, and
+            this is how a cashier tenders an amount no note makes, like R25. %>
         <form method="post" action="/till/pay" id="pay-form">
-          <label>
-            <%= t('till.amount') %>
-            <input id="amount" name="amount" inputmode="decimal" autocomplete="off" />
-          </label>
-          <div class="keypad">
-            <% ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', 'back'].forEach(function (key) { %>
-              <button type="button" data-key="<%= key %>"><%= key === 'back' ? '⌫' : key %></button>
-            <% }); %>
-          </div>
+          <label for="amount"><%= t('till.amount') %></label>
+          <input id="amount" name="amount" inputmode="decimal" autocomplete="off" />
           <div class="pay-buttons">
             <button type="submit" class="pay" name="method" value="CASH"><%= t('till.payCash') %></button>
             <button type="submit" class="pay" name="method" value="CARD"><%= t('till.payCard') %></button>
@@ -186,88 +143,22 @@
           </div>
         </form>
 
-        <section class="adjust">
-          <h2><%= t('till.adjustments') %></h2>
-          <div>
-            <form method="post" action="/till/adjust">
-              <p>
-                <label>
-                  <%= t('till.amount') %>
-                  <input name="amount" inputmode="decimal" autocomplete="off" />
-                </label>
-              </p>
-              <p>
-                <label>
-                  <%= t('till.reason') %>
-                  <input name="reason" autocomplete="off" />
-                </label>
-              </p>
-              <p>
-                <label>
-                  <%= t('till.managerName') %>
-                  <input name="manager_name" autocomplete="off" />
-                </label>
-                <label>
-                  <%= t('till.managerPin') %>
-                  <input type="password" name="manager_pin" autocomplete="off" />
-                </label>
-                <small><%= t('till.managerHelp') %></small>
-              </p>
-              <button type="submit" class="quiet" name="type" value="ROUNDING"><%= t('till.roundDown') %></button>
-              <button type="submit" class="quiet" name="type" value="DISCOUNT"><%= t('till.discount') %></button>
-              <button type="submit" class="quiet" name="type" value="GIVEAWAY"><%= t('till.giveaway') %></button>
-            </form>
-          </div>
-        </section>
-      </section>
-
-      <section class="tiles-pane">
-        <%# One box for everything: scan it, type a price, or type a name.
-            Nothing to choose between and nowhere else for the cursor to be. %>
-        <form method="post" action="/till/enter" id="entry-form">
-          <label for="entry"><%= t('till.entry') %></label>
-          <input id="entry" name="entry" autocomplete="off" autofocus />
-          <small><%= t('till.entryHelp') %></small>
+        <%# The one adjustment used daily. A round-down needs no reason: it is
+            self-explanatory in the record, unlike a discount or a giveaway. %>
+        <form method="post" action="/till/adjust" class="round-down">
+          <label for="round-amount"><%= t('till.roundDown') %></label>
+          <input id="round-amount" name="amount" inputmode="decimal" autocomplete="off" />
+          <button type="submit" class="quiet" name="type" value="ROUNDING"><%= t('till.roundDown') %></button>
         </form>
 
-        <% if (search !== '') { %>
-          <ul>
-            <% results.forEach(function (product) { %>
-              <li>
-                <form method="post" action="/till/add">
-                  <input type="hidden" name="product_id" value="<%= product.id %>" />
-                  <button type="submit">
-                    <%= product.name %> — <%= formatRands(product.price_cents) %><%= product.sell_by === 'WEIGHT' ? ' / kg' : '' %>
-                  </button>
-                </form>
-              </li>
-            <% }); %>
-          </ul>
-        <% } %>
-
-        <p><a href="/sales"><%= t('sales.title') %></a></p>
-
-        <% if (tiles.length > 0) { %>
-          <div class="tiles">
-            <% tiles.forEach(function (product) { %>
-              <form method="post" action="/till/add">
-                <input type="hidden" name="product_id" value="<%= product.id %>" />
-                <button type="submit">
-                  <%= product.name %><br />
-                  <%= formatRands(product.price_cents) %><%= product.sell_by === 'WEIGHT' ? ' / kg' : '' %>
-                </button>
-              </form>
-            <% }); %>
-          </div>
-        <% } %>
+        <p><a class="more-button" href="/till/more"><%= t('till.more') %></a></p>
       </section>
     </div>
 
     <script>
       // A scanner is a keyboard that types faster than any human. The listener
       // sits on the document and buffers keystrokes that arrive fast, so a
-      // scan lands no matter what has focus — including a dialog, which is
-      // exactly where the old focused-input approach lost scans.
+      // scan lands no matter what has focus.
       (function () {
         var entryForm = document.getElementById('entry-form');
         var entry = document.getElementById('entry');
@@ -297,22 +188,11 @@
           entry.focus();
         });
 
-        // A quantity saves the moment it changes — retype and move on. Enter
-        // submits natively, so without JavaScript the field still works.
+        // A quantity saves the moment it changes. Enter submits natively, so
+        // without JavaScript the field still works.
         document.querySelectorAll('.qty-form .qty').forEach(function (field) {
           field.addEventListener('change', function () {
             field.form.submit();
-          });
-        });
-
-        // The keypad types into the amount box. Without JavaScript the box
-        // still takes typing, so nothing depends on this.
-        var amount = document.getElementById('amount');
-        document.querySelectorAll('.keypad [data-key]').forEach(function (key) {
-          key.addEventListener('click', function () {
-            var value = key.getAttribute('data-key');
-            if (value === 'back') amount.value = amount.value.slice(0, -1);
-            else amount.value += value;
           });
         });
       })();

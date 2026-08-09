@@ -24,33 +24,36 @@ async function tillPage() {
   return html;
 }
 
-test('the till is three panes: cart, actions, tiles, in that order', async () => {
+test('the till is two panes: the sale, then what to do about it', async () => {
   const html = await tillPage();
 
   const cart = html.indexOf('cart-pane');
   const actions = html.indexOf('action-pane');
-  const tiles = html.indexOf('tiles-pane');
-  assert.ok(cart !== -1 && actions !== -1 && tiles !== -1, 'all three panes exist');
-  assert.ok(cart < actions && actions < tiles);
+  assert.ok(cart !== -1 && actions !== -1, 'both panes exist');
+  assert.ok(cart < actions);
+  assert.equal(html.indexOf('tiles-pane'), -1, 'the tile grid pane is gone');
 
   // The total lives in the cart pane, where the customer can see it.
   assert.ok(cart < html.indexOf('id="total"') && html.indexOf('id="total"') < actions);
 });
 
-test('the cart takes half the width, actions a quarter, tiles the rest', () => {
-  // The grid must not dominate — the most common complaint about
-  // commercial POS screens.
-  assert.match(CSS(), /\.layout[^}]*grid-template-columns:\s*2fr 1fr 1fr/);
+test('the cart takes two thirds of the width, the actions the rest', () => {
+  // The sale itself is what the cashier and the customer both look at.
+  // Read by string search, not a regex: escaping this through a shell has
+  // twice produced a pattern that silently could not match.
+  const layout = CSS().slice(CSS().indexOf('.layout {'));
+  assert.ok(
+    layout.slice(0, layout.indexOf('}')).includes('grid-template-columns: 2fr 1fr;'),
+    'the cart pane is twice the width of the actions pane'
+  );
 });
 
-test('Pay is green, Void is red, and they are never adjacent', async () => {
+test('Pay is green and on the till; Void is red and a page away', async () => {
   const html = await tillPage();
 
-  const cartPane = html.slice(html.indexOf('cart-pane'), html.indexOf('action-pane'));
-  const actionPane = html.slice(html.indexOf('action-pane'), html.indexOf('tiles-pane'));
-  assert.match(actionPane, /class="pay"/, 'the pay buttons are in the action pane');
-  assert.match(cartPane, /class="void"/, 'void is a pane away, not next to Pay');
-  assert.doesNotMatch(actionPane, /class="void"/);
+  assert.match(html, /class="pay"/, 'the pay buttons are on the till');
+  // Void is not merely non-adjacent now, it is not on this screen at all.
+  assert.doesNotMatch(html, /class="void"/);
 
   const css = CSS();
   assert.match(css, /\.pay\s*{[^}]*var\(--accent\)/, 'pay wears the green');

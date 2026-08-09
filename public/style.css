@@ -263,15 +263,15 @@ form.inline label {
 
 /* Till layout ------------------------------------------------------- */
 
-/* Cart and total take half the width, the keypad and actions a quarter,
-   and the tile grid the rest. The grid must never dominate. */
+/* Two panes: the sale on the left, what to do about it on the right. The
+   tile grid is gone — the one input box replaced it. */
 body.till {
   max-width: none;
 }
 
 .layout {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr;
   gap: calc(var(--gap) * 1.5);
   align-items: start;
 }
@@ -417,4 +417,24 @@ body.till {
 .times button {
   min-width: 3rem;
   padding: 0.4rem 0.5rem;
+}
+
+.more-button {
+  display: inline-block;
+  padding: 0.8rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.round-down {
+  margin-top: calc(var(--gap) * 1.5);
+  padding-top: var(--gap);
+  border-top: 1px solid var(--line);
+}
+
+.results {
+  list-style: none;
+  padding: 0;
 }

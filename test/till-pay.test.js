@@ -53,6 +53,7 @@ async function loginAs(base, name, pin) {
 }
 
 const page = async (base) => (await fetch(`${base}/till`)).text();
+const morePage = async (base) => (await fetch(`${base}/till/more`)).text();
 const rows = (db, sql) => db.prepare(sql).all();
 
 test('cash for the exact total completes the sale', async () => {
@@ -353,7 +354,7 @@ test('hold parks the sale and recall brings it back', async () => {
     await post(base, '/till/hold', {}, cookie);
     let html = await page(base);
     assert.doesNotMatch(html, /Brown bread<\/td>/, 'the cart is clear for the next customer');
-    assert.match(html, /\/till\/recall\/0/, 'and the held sale is offered back');
+    assert.match(await morePage(base), /\/till\/recall\/0/, 'and the held sale is offered back on More');
 
     await post(base, '/till/recall/0', {}, cookie);
     html = await page(base);
@@ -564,7 +565,7 @@ test('a held sale is labelled in words, not punctuation soup', async () => {
     await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/hold', {}, cookie);
 
-    const one = await page(base);
+    const one = await morePage(base);
     assert.match(one, /1 item: Brown bread/);
     assert.doesNotMatch(one, /×\s*\//, 'no stray times-slash');
 
@@ -573,13 +574,13 @@ test('a held sale is labelled in words, not punctuation soup', async () => {
     await post(base, '/till/add', { product_id: String(hamper) });
     await post(base, '/till/hold', {}, cookie);
 
-    assert.match(await page(base), /2 items: Brown bread, Hamper/);
+    assert.match(await morePage(base), /2 items: Brown bread, Hamper/);
   } finally {
     await stopApp(server, db);
   }
 });
 
-test('the void button for the sale just rung up is in plain sight', async () => {
+test('the void button for the sale just rung up is one tap away on More', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
@@ -588,10 +589,10 @@ test('the void button for the sale just rung up is in plain sight', async () => 
     await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/pay', { method: 'CASH', amount: '20.00' }, cookie);
 
-    const html = await page(base);
+    const html = await morePage(base);
     const saleId = db.prepare('SELECT id FROM sales').get().id;
 
-    assert.match(html, new RegExp(`/sales/${saleId}/void`), 'the void form is on the till');
+    assert.match(html, new RegExp(`/sales/${saleId}/void`), 'the void form is on More');
     const folded = html.match(/<details[\s\S]*?<\/details>/g) ?? [];
     for (const block of folded) {
       assert.doesNotMatch(block, /\/void/, 'and not tucked inside a fold');
