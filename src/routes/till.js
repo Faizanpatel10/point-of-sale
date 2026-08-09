@@ -6,7 +6,7 @@ import { paymentsTotal } from '../lib/payment.js';
 import { completeSale } from '../lib/sales.js';
 import { parseWeight } from '../lib/weight.js';
 import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/money.js';
-import { getSession } from '../lib/session.js';
+import { getSession, userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
 
 const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
@@ -86,7 +86,7 @@ export function tillRoutes(db) {
       .prepare("SELECT CAST(value AS INTEGER) AS value FROM settings WHERE key = 'adjustment_threshold_cents'")
       .get().value;
 
-  const showTill = (response, { search = '', status = 200, error = null, needManager = null } = {}) =>
+  const showTill = (request, response, { search = '', status = 200, error = null, needManager = null } = {}) =>
     response.status(status).render('till/index', {
       cart,
       search,
@@ -94,6 +94,9 @@ export function tillRoutes(db) {
       // the amount already typed. A cashier in a queue must always have a way
       // forward, never a refusal with nowhere to go.
       needManager,
+      // The price screen is offered only to the owner. A link that always
+      // refuses teaches the cashier to distrust the screen.
+      isOwner: userFromRequest(db, request)?.role === 'owner',
       results: search === '' ? [] : searchByName(db, search),
       totalCents: cartTotal(cart),
       remainingCents: remaining(),
@@ -107,7 +110,7 @@ export function tillRoutes(db) {
     });
 
   router.get('/', (request, response) =>
-    showTill(response, { search: String(request.query.q ?? '') })
+    showTill(request, response, { search: String(request.query.q ?? '') })
   );
 
   // Everything the cashier reaches for occasionally, on one page behind one
@@ -187,7 +190,7 @@ export function tillRoutes(db) {
       } catch {
         // Refused rather than guessed. Treating an unreadable weight as zero
         // would sell the goods for nothing.
-        return showTill(response, { status: 400, error: t('till.badWeight') });
+        return showTill(request, response, { status: 400, error: t('till.badWeight') });
       }
 
       return response.redirect('/till');
@@ -226,9 +229,9 @@ export function tillRoutes(db) {
     } catch {
       // Unreadable leaves the line exactly as it was. Guessing here would sell
       // goods at a price nobody chose.
-      return showTill(response, { status: 400, error: t('till.badAmount') });
+      return showTill(request, response, { status: 400, error: t('till.badAmount') });
     }
-    if (priceCents <= 0) return showTill(response, { status: 400, error: t('till.badAmount') });
+    if (priceCents <= 0) return showTill(request, response, { status: 400, error: t('till.badAmount') });
 
     const line = cart[index];
     // Measured against what the shelf said, not against the last override.
@@ -248,7 +251,7 @@ export function tillRoutes(db) {
         userId === null ? null : verifyManager(db, request.body.manager_name, request.body.manager_pin);
 
       if (managerId === null) {
-        return showTill(response, {
+        return showTill(request, response, {
           status: 401,
           error: t('till.managerNeeded'),
           needManager: { type: 'PRICE', index, price: typed },
@@ -301,7 +304,7 @@ export function tillRoutes(db) {
   router.post('/pay', (request, response) => {
     const userId = userIdFrom(request);
     // The sale records who sold and who authorised. No user, no sale.
-    if (userId === null) return showTill(response, { status: 401, error: t('till.signInFirst') });
+    if (userId === null) return showTill(request, response, { status: 401, error: t('till.signInFirst') });
     if (cart.length === 0) return response.redirect('/till');
 
     const method = request.body.method;
@@ -319,19 +322,19 @@ export function tillRoutes(db) {
         try {
           typedCents = parseRands(typedTender);
         } catch {
-          return showTill(response, { status: 400, error: t('till.badAmount') });
+          return showTill(request, response, { status: 400, error: t('till.badAmount') });
         }
         // A positive whole number of cents. parseRands already refuses a sign
         // and a third decimal; zero would tender nothing while looking like a
         // deliberate amount.
         if (!Number.isInteger(typedCents) || typedCents <= 0) {
-          return showTill(response, { status: 400, error: t('till.badAmount') });
+          return showTill(request, response, { status: 400, error: t('till.badAmount') });
         }
         tendered += typedCents;
       }
 
       if (tendered === 0) {
-        return showTill(response, { status: 400, error: t('till.tenderFirst') });
+        return showTill(request, response, { status: 400, error: t('till.tenderFirst') });
       }
 
       const due = remaining();
@@ -370,10 +373,10 @@ export function tillRoutes(db) {
     try {
       amountCents = typed === '' ? remaining() : parseRands(typed);
     } catch {
-      return showTill(response, { status: 400, error: t('till.badAmount') });
+      return showTill(request, response, { status: 400, error: t('till.badAmount') });
     }
     if (amountCents <= 0 || amountCents > remaining()) {
-      return showTill(response, { status: 400, error: t('till.overRemaining') });
+      return showTill(request, response, { status: 400, error: t('till.overRemaining') });
     }
 
     payments.push({ method, amount_cents: amountCents });
@@ -383,7 +386,7 @@ export function tillRoutes(db) {
 
   router.post('/adjust', (request, response) => {
     const userId = userIdFrom(request);
-    if (userId === null) return showTill(response, { status: 401, error: t('till.signInFirst') });
+    if (userId === null) return showTill(request, response, { status: 401, error: t('till.signInFirst') });
     if (cart.length === 0) return response.redirect('/till');
 
     const { type } = request.body;
@@ -393,17 +396,17 @@ export function tillRoutes(db) {
     // without a reason is the kind of hole stock leaks through.
     const reason = String(request.body.reason ?? '').trim();
     if (type !== 'ROUNDING' && reason === '') {
-      return showTill(response, { status: 400, error: t('till.reasonNeeded') });
+      return showTill(request, response, { status: 400, error: t('till.reasonNeeded') });
     }
 
     let amountCents;
     try {
       amountCents = parseRands(String(request.body.amount ?? '').trim());
     } catch {
-      return showTill(response, { status: 400, error: t('till.badAmount') });
+      return showTill(request, response, { status: 400, error: t('till.badAmount') });
     }
     if (amountCents <= 0 || amountCents > remaining()) {
-      return showTill(response, { status: 400, error: t('till.overRemaining') });
+      return showTill(request, response, { status: 400, error: t('till.overRemaining') });
     }
 
     // At or over the threshold, someone with the authority has to stand there
@@ -414,7 +417,7 @@ export function tillRoutes(db) {
       // the three cannot drift apart on who counts as authority.
       const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);
       if (managerId === null) {
-        return showTill(response, {
+        return showTill(request, response, {
           status: 401,
           error: t('till.managerNeeded'),
           // Handed back so the till can ask for the signature in place,
@@ -452,7 +455,7 @@ export function tillRoutes(db) {
 
     // Recalling onto a live sale would silently merge two customers' goods.
     if (cart.length > 0 || payments.length > 0 || adjustments.length > 0) {
-      return showTill(response, { status: 400, error: t('till.holdFirst') });
+      return showTill(request, response, { status: 400, error: t('till.holdFirst') });
     }
 
     ({ cart, payments, adjustments, tenderedCents } = held);

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('prices.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('prices.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <%# Search, change, save. Deliberately not the product form: changing a
+        price is a daily job and should not mean walking past name, VAT,
+        category and pack settings to reach one field. %>
+    <form method="get" action="/prices" class="inline">
+      <label for="q"><%= t('prices.find') %></label>
+      <input id="q" type="search" name="q" value="<%= search %>" autocomplete="off" autofocus />
+      <button type="submit"><%= t('prices.find') %></button>
+    </form>
+
+    <% if (search !== '' && products.length === 0) { %>
+      <p><%= t('prices.noMatch') %></p>
+    <% } %>
+
+    <% if (products.length > 0) { %>
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('products.name') %></th>
+            <th class="amount"><%= t('products.price') %></th>
+            <th><%= t('prices.wasBefore') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% products.forEach(function (product) { %>
+            <tr>
+              <td><%= product.name %></td>
+              <td class="amount">
+                <form method="post" action="/prices/<%= product.id %>" class="price-form">
+                  <input type="hidden" name="q" value="<%= search %>" />
+                  <input
+                    class="price"
+                    name="price"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    value="<%= formatRands(product.price_cents).slice(1) %>"
+                    aria-label="<%= product.sell_by === 'WEIGHT' ? t('products.pricePerKg') : t('products.price') %>"
+                  />
+                  <%= product.sell_by === 'WEIGHT' ? '/ kg' : '' %>
+                  <button type="submit"><%= t('prices.save') %></button>
+                </form>
+              </td>
+              <td>
+                <% if (product.lastChange) { %>
+                  <%= formatRands(product.lastChange.old_price_cents) %>
+                  <small>
+                    <%= product.lastChange.changed_at.slice(0, 10) %>
+                    <%= product.lastChange.changed_by ? '— ' + product.lastChange.changed_by : '' %>
+                  </small>
+                <% } %>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </body>
+</html>

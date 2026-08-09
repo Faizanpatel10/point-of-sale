@@ -140,5 +140,11 @@
   "till.voidHelp": "Throw away the sale on screen. Nothing is recorded.",
   "till.reasonHelp": "Required for a discount or a giveaway.",
   "till.price": "Price",
-  "till.pricePerKg": "Price per kg"
+  "till.pricePerKg": "Price per kg",
+  "prices.title": "Change prices",
+  "prices.find": "Find a product",
+  "prices.noMatch": "Nothing by that name.",
+  "prices.save": "Save",
+  "prices.wasBefore": "Was",
+  "prices.badPrice": "That price could not be read. Type it like 19.50"
 }

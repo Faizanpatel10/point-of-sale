@@ -11,6 +11,9 @@
       <a href="/till"><%= t('till.title') %></a>
       <a href="/sales"><%= t('sales.title') %></a>
       <a href="/products"><%= t('products.title') %></a>
+      <% if (isOwner) { %>
+        <a href="/prices"><%= t('prices.title') %></a>
+      <% } %>
     </nav>
 
     <% if (error) { %>
