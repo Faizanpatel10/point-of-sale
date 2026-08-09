@@ -19,7 +19,13 @@
       "Bash(git commit -q -m 'Add customer_id to the expected payments columns *)",
       "Bash(node --test test/credit-till.test.js)",
       "Bash(node -e \"JSON.parse\\(require\\('node:fs'\\).readFileSync\\('.claude/settings.local.json','utf8'\\)\\); console.log\\('settings JSON valid'\\);\")",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(node --test test/credit-screen.test.js)",
+      "Bash(PORT=3100 DB_PATH=scratch/credit-walkthrough.db node src/server.js)",
+      "Bash(node --test test/till-focus.test.js)",
+      "Bash(node --test --test-name-pattern=\"cursor sits in the item box\" test/till-focus.test.js)",
+      "Bash(node --test test/credit-add-customer.test.js)",
+      "Bash(node --test --test-name-pattern=\"money box is marked out|item box stays plain\" test/till-focus.test.js)"
     ],
     "deny": [
       "Bash(rm:*)",
