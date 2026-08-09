@@ -79,7 +79,13 @@ test('sale_items table has the expected columns', () => {
 
 test('payments table has the expected columns', () => {
   const db = migrated();
-  assert.deepEqual(columnsOf(db, 'payments'), ['id', 'sale_id', 'method', 'amount_cents']);
+  assert.deepEqual(columnsOf(db, 'payments'), [
+    'id',
+    'sale_id',
+    'method',
+    'amount_cents',
+    'customer_id',
+  ]);
   db.close();
 });
 
