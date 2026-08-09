@@ -554,3 +554,27 @@ test('a live sale keeps the total large', async () => {
     await stopApp(server, db);
   }
 });
+
+test('a held sale is labelled in words, not punctuation soup', async () => {
+  const { db, hamper } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await loginAs(base, 'Suraya', '1111');
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/hold', {}, cookie);
+
+    const one = await page(base);
+    assert.match(one, /1 item: Brown bread/);
+    assert.doesNotMatch(one, /×\s*\//, 'no stray times-slash');
+
+    // A second held sale, this one with two lines, to check the plural.
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/add', { product_id: String(hamper) });
+    await post(base, '/till/hold', {}, cookie);
+
+    assert.match(await page(base), /2 items: Brown bread, Hamper/);
+  } finally {
+    await stopApp(server, db);
+  }
+});

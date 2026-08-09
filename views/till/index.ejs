@@ -61,7 +61,7 @@
           <table class="cart">
             <thead>
               <tr>
-                <th><%= t('till.item') %></th>
+                <th><%= t('till.itemHeading') %></th>
                 <th><%= t('till.qty') %></th>
                 <th class="amount"><%= t('till.lineTotal') %></th>
                 <th></th>
@@ -102,10 +102,13 @@
           <ul>
             <% parked.forEach(function (held, index) { %>
               <li>
+                <%# Built as one string so the label reads as written: line
+                    breaks in the template would land inside the sentence.
+                    Reads aloud as "Recall — 2 items: bread, milk". %>
+                <% const count = held.cart.length; %>
+                <% const names = held.cart.map(function (line) { return line.description; }).join(', '); %>
                 <form method="post" action="/till/recall/<%= index %>">
-                  <button type="submit" class="quiet">
-                    <%= t('till.recall') %> — <%= held.cart.length %> × / <%= held.cart.map(function (line) { return line.description; }).join(', ') %>
-                  </button>
+                  <button type="submit" class="quiet"><%= t('till.recall') %> — <%= count %> <%= count === 1 ? t('till.item') : t('till.items') %>: <%= names %></button>
                 </form>
               </li>
             <% }); %>
