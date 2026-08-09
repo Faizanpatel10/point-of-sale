@@ -143,6 +143,11 @@ This system holds cash records, customer debt, and personal information — POPI
 ### Scratch files
 - Throwaway verification scripts go in `scratch/`, which is gitignored. Never write them outside the repo.
 
+### Writing test code
+- Use the Edit and Write tools for any code containing a regex or an escape sequence. Never a shell heredoc.
+- Heredocs have silently corrupted regexes twice: `\s` arrived as `s`, and `\b` arrived as a literal backspace byte. Both produced patterns that could never match, so a test failed for a reason that had nothing to do with the code, or passed while asserting nothing.
+- If a pattern is awkward to escape, use a plain string search instead. `css.indexOf('.layout {')` is harder to get wrong than a regex built from a selector.
+
 ---
 
 ## Definition of done
