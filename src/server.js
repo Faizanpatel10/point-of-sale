@@ -9,6 +9,7 @@ import { tillRoutes } from './routes/till.js';
 import { salesRoutes } from './routes/sales.js';
 import { settingsRoutes } from './routes/settings.js';
 import { pricesRoutes } from './routes/prices.js';
+import { creditRoutes } from './routes/credit.js';
 import { t } from './lib/strings.js';
 
 export function createApp(db) {
@@ -26,6 +27,7 @@ export function createApp(db) {
   app.use('/sales', salesRoutes(db));
   app.use('/settings', settingsRoutes(db));
   app.use('/prices', pricesRoutes(db));
+  app.use('/credit', creditRoutes(db));
 
   app.get('/login', (request, response) =>
     response.render('login', { failed: request.query.failed === '1', t })

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= customer.name %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= customer.name %></h1>
+    <p>
+      <a href="/credit">← <%= t('credit.title') %></a>
+      <% if (customer.phone) { %> — <%= customer.phone %><% } %>
+    </p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <p class="total"><%= t('credit.owes') %> <%= formatRands(balanceCents) %></p>
+
+    <%# Taking money against the account. The commonest thing done on this
+        page, so it is above the history rather than below it. %>
+    <form method="post" action="/credit/<%= customer.id %>/payment" class="inline">
+      <label for="amount"><%= t('credit.payment') %></label>
+      <input id="amount" name="amount" inputmode="decimal" autocomplete="off" />
+      <button type="submit"><%= t('credit.recordPayment') %></button>
+    </form>
+
+    <h2><%= t('credit.history') %></h2>
+
+    <% if (entries.length === 0) { %>
+      <p><%= t('credit.nothingYet') %></p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('credit.when') %></th>
+            <th><%= t('credit.what') %></th>
+            <th class="amount"><%= t('credit.amount') %></th>
+            <th class="amount"><%= t('credit.balanceAfter') %></th>
+            <th><%= t('credit.recordedBy') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% entries.forEach(function (entry) { %>
+            <tr>
+              <td><%= entry.datetime.slice(0, 16).replace('T', ' ') %></td>
+              <td>
+                <% if (entry.type === 'CHARGE') { %>
+                  <%= t('credit.goods') %>
+                  <% if (entry.sale_number) { %>
+                    <a href="/sales/<%= entry.sale_id %>/receipt"><%= entry.sale_number %></a>
+                  <% } %>
+                <% } else { %>
+                  <%= t('credit.paid') %>
+                <% } %>
+              </td>
+              <%# Stored signed so the column sums; shown as a plain amount,
+                  because the What column already says which way it went. %>
+              <td class="amount"><%= formatRands(Math.abs(entry.amount_cents)) %></td>
+              <td class="amount"><%= formatRands(entry.balance_after_cents) %></td>
+              <td><%= entry.recorded_by || '' %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </body>
+</html>

@@ -1,0 +1,242 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { openDatabase } from '../src/lib/db.js';
+import { migrate } from '../src/lib/migrate.js';
+import { createProduct, addBarcode } from '../src/lib/products.js';
+import { createUser } from '../src/lib/users.js';
+import { findOrCreateCustomer, customerBalance, recordCharge } from '../src/lib/credit.js';
+import { createApp } from '../src/server.js';
+
+const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
+
+function shop() {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const bread = createProduct(db, {
+    name: 'Brown bread',
+    sell_by: 'EACH',
+    vat_code: 'ZER',
+    price_cents: 1750,
+  });
+  addBarcode(db, bread, '6001111111111');
+  const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  return { db, bread, cashier };
+}
+
+async function startApp(db) {
+  const server = createApp(db).listen(0);
+  await once(server, 'listening');
+  return { server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function stopApp(server, db) {
+  server.close();
+  await once(server, 'close');
+  db.close();
+}
+
+const post = (base, path, fields = {}, cookie = '') =>
+  fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+    body: new URLSearchParams(fields),
+    redirect: 'manual',
+  });
+
+async function signIn(base) {
+  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+  return (response.headers.get('set-cookie') ?? '').split(';')[0];
+}
+
+const get = async (base, path, cookie = '') =>
+  (await fetch(`${base}${path}`, { headers: { cookie } })).text();
+
+test('the credit book lists who owes what, most owed first', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', phone: '0821234567' });
+  const sipho = findOrCreateCustomer(db, { name: 'Sipho' });
+  recordCharge(db, { customerId: thandi, amountCents: 5000, userId: cashier });
+  recordCharge(db, { customerId: sipho, amountCents: 12000, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const html = await get(base, '/credit', cookie);
+
+    assert.match(html, /Sipho/);
+    assert.match(html, /Thandi/);
+    assert.ok(html.indexOf('Sipho') < html.indexOf('Thandi'), 'the biggest debt is at the top');
+    assert.match(html, /R120\.00/);
+    assert.match(html, /R50\.00/);
+    assert.match(html, /R170\.00/, 'and what the book is owed altogether');
+    assert.match(html, /0821234567/, 'with a number to call');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a customer can be found by name when the book is long', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  findOrCreateCustomer(db, { name: 'Sipho' });
+  recordCharge(db, { customerId: thandi, amountCents: 5000, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const html = await get(base, '/credit?q=than', cookie);
+
+    assert.match(html, /Thandi/);
+    assert.doesNotMatch(html, /Sipho/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a customer page reads like the paper page did', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', phone: '0821234567' });
+  recordCharge(db, { customerId: thandi, amountCents: 5000, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, `/credit/${thandi}/payment`, { amount: '20.00' }, cookie);
+
+    const html = await get(base, `/credit/${thandi}`, cookie);
+
+    assert.match(html, /Thandi/);
+    assert.match(html, /0821234567/);
+    assert.match(html, /R30\.00/, 'what is still owed');
+    assert.match(html, /R50\.00/, 'the charge');
+    assert.match(html, /R20\.00/, 'and the payment');
+    assert.match(html, /Suraya/, 'and who wrote each line');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a payment against an account reduces the balance and says who took it', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  recordCharge(db, { customerId: thandi, amountCents: 5000, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const response = await post(base, `/credit/${thandi}/payment`, { amount: '20.00' }, cookie);
+
+    assert.equal(response.status, 302);
+    assert.equal(customerBalance(db, thandi), 3000);
+
+    const entry = db
+      .prepare("SELECT type, amount_cents, user_id FROM customer_ledger WHERE type = 'PAYMENT'")
+      .get();
+    assert.deepEqual(entry, { type: 'PAYMENT', amount_cents: -2000, user_id: cashier });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an unreadable or zero payment is refused and the balance holds', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  recordCharge(db, { customerId: thandi, amountCents: 5000, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+
+    for (const amount of ['abc', '0', '-5.00', '']) {
+      const refused = await post(base, `/credit/${thandi}/payment`, { amount }, cookie);
+      assert.equal(refused.status, 400, `"${amount}" must be refused`);
+    }
+
+    assert.equal(customerBalance(db, thandi), 5000);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the credit book is only for someone signed in', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  recordCharge(db, { customerId: thandi, amountCents: 5000, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    // Balances and phone numbers are customers' personal information.
+    const list = await fetch(`${base}/credit`, { redirect: 'manual' });
+    assert.equal(list.status, 302);
+    assert.equal(list.headers.get('location'), '/login');
+
+    const page = await fetch(`${base}/credit/${thandi}`, { redirect: 'manual' });
+    assert.equal(page.status, 302);
+
+    const paid = await post(base, `/credit/${thandi}/payment`, { amount: '20.00' });
+    assert.equal(paid.status, 302);
+    assert.equal(customerBalance(db, thandi), 5000, 'and nothing was recorded');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a customer who does not exist is a 404, not a blank page', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    assert.equal((await fetch(`${base}/credit/999`, { headers: { cookie } })).status, 404);
+    assert.equal((await post(base, '/credit/999/payment', { amount: '20.00' }, cookie)).status, 404);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a charge made at the till shows on the page with its sale', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+
+    const customer = db.prepare('SELECT id FROM customers').get().id;
+    const html = await get(base, `/credit/${customer}`, cookie);
+
+    assert.match(html, /R17\.50/);
+    assert.match(html, /0001/, 'the sale number is on the line');
+    assert.match(html, /\/sales\/\d+\/receipt/, 'and the receipt is one tap away');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the credit book is reachable from the till', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    assert.match(await get(base, '/till'), /href="\/credit"/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an empty book says so rather than showing an empty table', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const html = await get(base, '/credit', cookie);
+
+    assert.match(html, /Nobody owes anything/i);
+  } finally {
+    await stopApp(server, db);
+  }
+});

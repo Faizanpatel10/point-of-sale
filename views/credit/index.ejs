@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('credit.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('credit.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <form method="get" action="/credit" class="inline">
+      <label for="q"><%= t('credit.find') %></label>
+      <input id="q" type="search" name="q" value="<%= search %>" autocomplete="off" autofocus />
+      <button type="submit"><%= t('credit.find') %></button>
+    </form>
+
+    <% if (customers.length === 0) { %>
+      <p><%= search === '' ? t('credit.nobodyOwes') : t('credit.noMatch') %></p>
+    <% } else { %>
+      <p class="total"><%= t('credit.totalOwed') %> <%= formatRands(totalOwedCents) %></p>
+
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('credit.customer') %></th>
+            <th><%= t('credit.phone') %></th>
+            <th class="amount"><%= t('credit.owes') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% customers.forEach(function (customer) { %>
+            <tr>
+              <td><a href="/credit/<%= customer.id %>"><%= customer.name %></a></td>
+              <td><%= customer.phone || '' %></td>
+              <%# A negative balance means the shop owes them, which is worth
+                  seeing rather than hiding behind a zero. %>
+              <td class="amount"><%= formatRands(customer.balance_cents) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </body>
+</html>
