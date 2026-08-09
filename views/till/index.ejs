@@ -94,6 +94,22 @@
                       />
                       <%= line.sell_by === 'WEIGHT' ? 'g' : '' %>
                     </form>
+
+                    <%# One tap instead of scanning the same thing again. Not
+                        offered on a weighed line: the scale already said what
+                        the weight is, and doubling grams is not what a cashier
+                        means by times two. %>
+                    <% if (line.sell_by !== 'WEIGHT') { %>
+                      <span class="times">
+                        <% [2, 3, 4].forEach(function (multiple) { %>
+                          <form method="post" action="/till/line/<%= index %>">
+                            <button type="submit" class="quiet" name="qty" value="<%= multiple %>">
+                              ×<%= multiple %>
+                            </button>
+                          </form>
+                        <% }); %>
+                      </span>
+                    <% } %>
                   </td>
                   <td class="amount"><%= formatRands(line.line_total_cents) %></td>
                   <td class="actions">

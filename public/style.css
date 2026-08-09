@@ -406,3 +406,15 @@ body.till {
 .adjust h2 {
   margin-top: 0;
 }
+
+/* One tap to two, three or four of the same, instead of scanning again. */
+.times {
+  display: inline-flex;
+  gap: 0.3rem;
+  margin-left: 0.5rem;
+}
+
+.times button {
+  min-width: 3rem;
+  padding: 0.4rem 0.5rem;
+}

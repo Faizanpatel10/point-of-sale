@@ -263,3 +263,88 @@ test('a short number is a price even when nothing matches it', async () => {
     await stopApp(server, db);
   }
 });
+
+test('a line offers times-quantity buttons', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await enter(base, '6001111111111');
+
+    const rows = cartRows(await page(base));
+    for (const n of [2, 3, 4]) {
+      assert.match(rows, new RegExp(`value="${n}"`), `a times-${n} button`);
+    }
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('tapping times-three sets that line to three', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await enter(base, '6001111111111'); // one loaf, R17.50
+
+    await fetch(`${base}/till/line/0`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ qty: '3' }),
+      redirect: 'manual',
+    });
+
+    const html = await page(base);
+    assert.match(html, /id="total"[\s\S]{0,80}?R52\.50/, 'three loaves, not four');
+    assert.match(cartRows(html), /value="3"/, 'and the field shows three');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a weighed line has no times buttons', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+  const { createProduct } = await import('../src/lib/products.js');
+  const tomatoes = createProduct(db, {
+    name: 'Tomatoes',
+    sell_by: 'WEIGHT',
+    vat_code: 'ZER',
+    price_cents: 3875,
+  });
+
+  try {
+    await fetch(`${base}/till/add`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ product_id: String(tomatoes), weight: '1.35' }),
+      redirect: 'manual',
+    });
+
+    // Doubling grams is not what a cashier means by times-two, and the scale
+    // already said what the weight is.
+    assert.doesNotMatch(cartRows(await page(base)), /class="times"/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an open-price line can be multiplied too', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await enter(base, '45'); // two identical bags at R45
+
+    await fetch(`${base}/till/line/0`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ qty: '2' }),
+      redirect: 'manual',
+    });
+
+    assert.match(await page(base), /id="total"[\s\S]{0,80}?R90\.00/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
