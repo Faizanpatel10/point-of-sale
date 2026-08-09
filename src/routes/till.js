@@ -10,9 +10,9 @@ import { verifyPin } from '../lib/pin.js';
 import { t } from '../lib/strings.js';
 
 const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
-// The five quick-cash buttons. A whitelist, so a crafted post cannot tender an
-// amount that no note is.
-const NOTES = [2000, 5000, 10000, 20000];
+// The quick-cash buttons: every note in circulation here. A whitelist, so a
+// crafted post cannot tender an amount that no note is.
+const NOTES = [1000, 2000, 5000, 10000, 20000];
 
 // The whole sale in progress lives in memory and nowhere else, and is
 // deliberately not written to the database until it completes. A cart is not

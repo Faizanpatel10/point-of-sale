@@ -401,3 +401,21 @@ test('void abandons the sale without a trace', async () => {
     await stopApp(server, db);
   }
 });
+
+test('R10 is one of the quick-cash notes', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await loginAs(base, 'Suraya', '1111');
+    assert.match(await page(base), /value="1000"/, 'the note the shop actually handles');
+
+    await post(base, '/till/scan', { barcode: '6001111111111' });
+    await post(base, '/till/tender', { amount: '1000' }, cookie);
+    await post(base, '/till/tender', { amount: '1000' }, cookie);
+
+    assert.match(await page(base), /id="tendered"[\s\S]{0,120}?R20\.00/, 'two tens make twenty');
+  } finally {
+    await stopApp(server, db);
+  }
+});
