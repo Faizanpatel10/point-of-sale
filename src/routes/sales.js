@@ -77,6 +77,9 @@ export function salesRoutes(db) {
       for (const line of db
         .prepare('SELECT product_id, qty FROM sale_items WHERE sale_id = ?')
         .all(sale.id)) {
+        // An open-price line has no product, so no stock went out and none
+        // comes back — the same rule completeSale applies on the way in.
+        if (line.product_id == null) continue;
         addMovement.run(
           line.product_id,
           line.qty,

@@ -176,6 +176,36 @@ test('a sale can only be voided once', async () => {
   }
 });
 
+test('a sale with an open-price line can still be voided', async () => {
+  const fixture = shop();
+  // Most of this shop's sales carry a typed price with no catalogue row
+  // behind it. A void has to put back the bread and quietly skip the open
+  // line, which has no stock to return.
+  const openPriceItem = { id: null, name: 'Item', sell_by: 'EACH', vat_code: 'ZER', price_cents: 2500 };
+  const cart = addLine(addLine([], fixture.bread, 1), openPriceItem, 1);
+  const saleId = completeSale(fixture.db, {
+    cart,
+    payments: [{ method: 'CASH', amount_cents: 1750 + 2500 }],
+    adjustments: [],
+    userId: fixture.cashier,
+  });
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    const response = await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+
+    assert.equal(response.status, 302);
+    assert.equal(fixture.db.prepare('SELECT status FROM sales WHERE id = ?').get(saleId).status, 'VOID');
+    assert.equal(stockLevel(fixture.db, fixture.bread.id), 0, 'the bread came back');
+    // One movement out for the bread, one back. The open line moves nothing
+    // in either direction.
+    assert.equal(fixture.db.prepare('SELECT COUNT(*) AS n FROM stock_movements').get().n, 2);
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
 test('voiding a sale that does not exist is a 404', async () => {
   const fixture = shop();
   const { server, base } = await startApp(fixture.db);
