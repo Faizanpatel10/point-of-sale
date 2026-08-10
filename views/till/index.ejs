@@ -191,6 +191,12 @@
               phone are not sitting on screen through every cash sale. %>
           <% if (needCustomer) { %>
             <div class="credit-customer">
+              <%# Enter in a field presses the form's first submit button.
+                  While the till is asking for a name, that has to be Credit —
+                  otherwise Enter after the name tried to pay cash and threw
+                  the name away. Hidden: it exists for the keyboard, not the
+                  screen. %>
+              <button type="submit" name="method" value="CREDIT" hidden tabindex="-1" aria-hidden="true"></button>
               <label for="customer-name"><%= t('till.customerName') %></label>
               <input id="customer-name" name="customer_name" autocomplete="off" autofocus data-focus required />
               <label for="customer-phone"><%= t('till.customerPhone') %></label>
@@ -250,6 +256,10 @@
         var buffer = '';
         var last = 0;
         document.addEventListener('keydown', function (event) {
+          // Keys landing in a field are someone typing, not a scanner: the
+          // item box handles its own scans natively, and hijacking any other
+          // field stole the customer's name and rang it up as an item.
+          if (event.target !== entry && event.target.closest('input, textarea, select')) return;
           var now = Date.now();
           if (now - last > 100) buffer = '';
           last = now;

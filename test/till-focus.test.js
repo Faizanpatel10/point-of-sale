@@ -108,6 +108,63 @@ test('the same applies when a manager is asked for', async () => {
   }
 });
 
+test('while the till asks for a customer, Enter means Credit, not Cash', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6003333333333' });
+
+    const asked = await post(base, '/till/pay', { method: 'CREDIT' }, cookie);
+    const html = await asked.text();
+
+    // Enter in a field presses the form's first submit button. With the name
+    // fields showing, that button must carry CREDIT — otherwise typing the
+    // name and pressing Enter tried to pay cash and threw the name away.
+    const payForm = /action="\/till\/pay"([\s\S]*?)<\/form>/.exec(html)[1];
+    const firstMethod = /name="method"[^>]*value="([A-Z]+)"/.exec(payForm)[1];
+    assert.equal(firstMethod, 'CREDIT');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('on an ordinary sale the pay buttons start at Cash, as before', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await till(base);
+
+    const payForm = /action="\/till\/pay"([\s\S]*?)<\/form>/.exec(html)[1];
+    const firstMethod = /name="method"[^>]*value="([A-Z]+)"/.exec(payForm)[1];
+    assert.equal(firstMethod, 'CASH');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('keys typed into a field are never read as a scan', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await till(base);
+
+    // The scanner listener buffers fast keystrokes from anywhere on the page.
+    // Characters landing in a field are someone typing — hijacking them stole
+    // the customer's name out of the name box and rang it up as an item.
+    assert.match(
+      html,
+      /addEventListener\('keydown'[\s\S]{0,300}closest\('input, textarea, select'\)/,
+      'the keydown listener leaves field input alone'
+    );
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('the script follows whatever is asking, rather than always the item box', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
