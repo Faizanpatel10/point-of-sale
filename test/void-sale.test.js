@@ -227,11 +227,11 @@ test('the voided sale then prints as VOID and shows why', async () => {
     const cookie = await signIn(base, 'Suraya', '1111');
     await post(base, `/sales/${saleId}/void`, GOOD, cookie);
 
-    const receipt = await (await fetch(`${base}/sales/${saleId}/receipt`)).text();
+    const receipt = await (await fetch(`${base}/sales/${saleId}/receipt`, { headers: { cookie } })).text();
     assert.match(receipt, /\*\*\* VOID \*\*\*/);
     assert.match(receipt, /Rang up the wrong customer/);
 
-    const list = await (await fetch(`${base}/sales`)).text();
+    const list = await (await fetch(`${base}/sales`, { headers: { cookie } })).text();
     assert.match(list, /VOID/);
   } finally {
     await stopApp(server, fixture.db);

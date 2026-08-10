@@ -56,13 +56,21 @@ const post = (base, path, fields = {}, cookie = '') =>
     redirect: 'manual',
   });
 
+async function signIn(base) {
+  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+  return (response.headers.get('set-cookie') ?? '').split(';')[0];
+}
+
+const get = (base, path, cookie) => fetch(`${base}${path}`, { headers: { cookie } });
+
 test('GET /sales/:id/receipt renders any past sale', async () => {
   const fixture = shop();
   const saleId = sellBread(fixture);
   const { server, base } = await startApp(fixture.db);
 
   try {
-    const response = await fetch(`${base}/sales/${saleId}/receipt`);
+    const cookie = await signIn(base);
+    const response = await get(base, `/sales/${saleId}/receipt`, cookie);
     const html = await response.text();
 
     assert.equal(response.status, 200);
@@ -81,10 +89,11 @@ test('the fresh receipt shows change; a junk change parameter is ignored', async
   const { server, base } = await startApp(fixture.db);
 
   try {
-    const withChange = await (await fetch(`${base}/sales/${saleId}/receipt?change=1500`)).text();
+    const cookie = await signIn(base);
+    const withChange = await (await get(base, `/sales/${saleId}/receipt?change=1500`, cookie)).text();
     assert.match(withChange, /Change[\s\S]{0,40}?R15\.00/);
 
-    const junk = await (await fetch(`${base}/sales/${saleId}/receipt?change=lots`)).text();
+    const junk = await (await get(base, `/sales/${saleId}/receipt?change=lots`, cookie)).text();
     assert.doesNotMatch(junk, /Change/);
   } finally {
     await stopApp(server, fixture.db);
@@ -96,8 +105,9 @@ test('a receipt for a sale that never happened is a 404', async () => {
   const { server, base } = await startApp(fixture.db);
 
   try {
-    assert.equal((await fetch(`${base}/sales/999/receipt`)).status, 404);
-    assert.equal((await fetch(`${base}/sales/999/receipt.escpos`)).status, 404);
+    const cookie = await signIn(base);
+    assert.equal((await get(base, '/sales/999/receipt', cookie)).status, 404);
+    assert.equal((await get(base, '/sales/999/receipt.escpos', cookie)).status, 404);
   } finally {
     await stopApp(server, fixture.db);
   }
@@ -109,7 +119,8 @@ test('the printer endpoint serves raw ESC/POS bytes', async () => {
   const { server, base } = await startApp(fixture.db);
 
   try {
-    const response = await fetch(`${base}/sales/${saleId}/receipt.escpos`);
+    const cookie = await signIn(base);
+    const response = await get(base, `/sales/${saleId}/receipt.escpos`, cookie);
 
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type') ?? '', /application\/octet-stream/);
@@ -128,7 +139,8 @@ test('GET /sales lists past sales newest first, each with its receipt', async ()
   const { server, base } = await startApp(fixture.db);
 
   try {
-    const html = await (await fetch(`${base}/sales`)).text();
+    const cookie = await signIn(base);
+    const html = await (await get(base, '/sales', cookie)).text();
 
     assert.match(html, /0001/);
     assert.match(html, /0002/);
@@ -144,8 +156,7 @@ test('completing a sale at the till offers the receipt with the change on it', a
   const { server, base } = await startApp(fixture.db);
 
   try {
-    const login = await post(base, '/login', { name: 'Suraya', pin: '1111' });
-    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
+    const cookie = await signIn(base);
 
     await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/tender', { amount: '2000' }, cookie);
@@ -156,7 +167,7 @@ test('completing a sale at the till offers the receipt with the change on it', a
     assert.ok(link, 'the fresh sale links its receipt, change included');
     assert.match(till, /href="\/sales"/, 'and past sales are reachable for reprints');
 
-    const receipt = await (await fetch(`${base}${link[0]}`)).text();
+    const receipt = await (await get(base, link[0], cookie)).text();
     assert.match(receipt, /Change[\s\S]{0,40}?R2\.50/, 'R20 on R17.50');
   } finally {
     await stopApp(server, fixture.db);

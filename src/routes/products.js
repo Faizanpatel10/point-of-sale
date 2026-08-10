@@ -14,6 +14,7 @@ import {
   listBarcodes,
 } from '../lib/products.js';
 import { formatRands, parseRands } from '../lib/money.js';
+import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
 
 const BLANK_PRODUCT = {
@@ -87,6 +88,14 @@ function applyParentLink(db, childId, body) {
 
 export function productRoutes(db) {
   const router = express.Router();
+
+  // The catalogue and its prices must not be open to anyone on the wifi who
+  // can reach the till PC. Credit and settings already require a session;
+  // products join them.
+  router.use((request, response, next) => {
+    if (!userFromRequest(db, request)) return response.redirect('/login');
+    return next();
+  });
 
   // "More options" starts open whenever it holds something, so nothing the
   // shopkeeper entered can hide behind a closed heading — and after a rejected

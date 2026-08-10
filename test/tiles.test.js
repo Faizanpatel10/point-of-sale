@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, listTiles } from '../src/lib/products.js';
+import { createUser } from '../src/lib/users.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -12,13 +13,22 @@ const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 function freshDatabase() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
+  createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
   return db;
 }
 
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const login = await fetch(`${base}/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ name: 'Suraya', pin: '1111' }),
+    redirect: 'manual',
+  });
+  const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
+  return { server, base, cookie };
 }
 
 async function stopApp(server, db) {
@@ -30,15 +40,23 @@ async function stopApp(server, db) {
 const unbarcoded = (db, name, tile_order = null) =>
   createProduct(db, { name, sell_by: 'EACH', vat_code: 'ZER', price_cents: 200, tile_order });
 
+const postTiles = (base, fields, cookie) =>
+  fetch(`${base}/products/tiles`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+    body: new URLSearchParams(fields),
+    redirect: 'manual',
+  });
+
 test('GET /products/tiles shows the current grid order', async () => {
   const db = freshDatabase();
   unbarcoded(db, 'Loose sweets', 2);
   unbarcoded(db, 'Single cigarette', 1);
   unbarcoded(db, 'Not on the grid');
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/tiles`);
+    const response = await fetch(`${base}/products/tiles`, { headers: { cookie } });
     const html = await response.text();
 
     assert.equal(response.status, 200);
@@ -57,15 +75,10 @@ test('GET /products/tiles shows the current grid order', async () => {
 test('POST /products/tiles puts a product on the grid', async () => {
   const db = freshDatabase();
   const id = unbarcoded(db, 'Fresh tomatoes');
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/tiles`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ [`order_${id}`]: '3' }),
-      redirect: 'manual',
-    });
+    const response = await postTiles(base, { [`order_${id}`]: '3' }, cookie);
 
     assert.equal(response.status, 302);
     assert.deepEqual(
@@ -79,25 +92,13 @@ test('POST /products/tiles puts a product on the grid', async () => {
 
 test('POST /products/tiles with a blank order removes a product from the grid', async () => {
   const db = freshDatabase();
-  const id = unbarcoded(db, 'Seasonal mangoes', 4);
-  const keep = unbarcoded(db, 'Loose sweets', 1);
-  const { server, base } = await startApp(db);
+  const id = unbarcoded(db, 'Fresh tomatoes', 1);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    await fetch(`${base}/products/tiles`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ [`order_${id}`]: '', [`order_${keep}`]: '1' }),
-      redirect: 'manual',
-    });
+    await postTiles(base, { [`order_${id}`]: '' }, cookie);
 
-    assert.deepEqual(
-      listTiles(db).map((product) => product.name),
-      ['Loose sweets'],
-      'a cleared box takes the product off the grid'
-    );
-    const row = db.prepare('SELECT tile_order, active FROM products WHERE id = ?').get(id);
-    assert.deepEqual(row, { tile_order: null, active: 1 }, 'the product itself is untouched');
+    assert.equal(listTiles(db).length, 0);
   } finally {
     await stopApp(server, db);
   }

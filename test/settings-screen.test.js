@@ -182,7 +182,7 @@ test('what the owner saves is what the receipt prints', async () => {
       userId,
     });
 
-    const receipt = await (await fetch(`${base}/sales/${saleId}/receipt`)).text();
+    const receipt = await (await fetch(`${base}/sales/${saleId}/receipt`, { headers: { cookie } })).text();
 
     assert.match(receipt, /Mad Mo Spaza/);
     assert.match(receipt, /12 Main Rd, Azaadville/);

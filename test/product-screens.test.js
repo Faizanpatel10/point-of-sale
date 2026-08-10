@@ -11,6 +11,7 @@ import {
   addBarcode,
   findByBarcode,
 } from '../src/lib/products.js';
+import { createUser } from '../src/lib/users.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -18,13 +19,22 @@ const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 function freshDatabase() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
+  createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
   return db;
 }
 
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const login = await fetch(`${base}/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ name: 'Suraya', pin: '1111' }),
+    redirect: 'manual',
+  });
+  const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
+  return { server, base, cookie };
 }
 
 async function stopApp(server, db) {
@@ -33,20 +43,30 @@ async function stopApp(server, db) {
   db.close();
 }
 
-const editProduct = (base, id, fields) =>
-  fetch(`${base}/products/${id}`, {
+const get = (base, path, cookie) => fetch(`${base}${path}`, { headers: { cookie } });
+
+const postForm = (base, path, fields, cookie) =>
+  fetch(`${base}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+    body: new URLSearchParams(fields),
+    redirect: 'manual',
+  });
+
+const editProduct = (base, id, fields, cookie) =>
+  postForm(
+    base,
+    `/products/${id}`,
+    {
       name: 'PS single',
       sell_by: 'EACH',
       vat_code: 'STD',
       price: '3.50',
       cost: '0',
       ...fields,
-    }),
-    redirect: 'manual',
-  });
+    },
+    cookie
+  );
 
 function packAndSingle(db) {
   const pack = createProduct(db, {
@@ -68,10 +88,10 @@ function packAndSingle(db) {
 test('the edit form offers a parent pack and a units field', async () => {
   const db = freshDatabase();
   const { pack, single } = packAndSingle(db);
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/products/${single}/edit`)).text();
+    const html = await (await get(base, `/products/${single}/edit`, cookie)).text();
 
     assert.match(html, /name="parent_product_id"/);
     assert.match(html, /name="units_per_parent"/);
@@ -95,13 +115,13 @@ test('the edit form offers a parent pack and a units field', async () => {
 test('POST /products/:id links a single to its pack', async () => {
   const db = freshDatabase();
   const { pack, single } = packAndSingle(db);
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
     const response = await editProduct(base, single, {
       parent_product_id: String(pack),
       units_per_parent: '20',
-    });
+    }, cookie);
 
     assert.equal(response.status, 302);
     const row = db
@@ -118,10 +138,10 @@ test('POST /products/:id with no parent clears an existing link', async () => {
   const db = freshDatabase();
   const { pack, single } = packAndSingle(db);
   linkChildProduct(db, single, pack, 20);
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    await editProduct(base, single, { parent_product_id: '', units_per_parent: '' });
+    await editProduct(base, single, { parent_product_id: '', units_per_parent: '' }, cookie);
 
     const row = db
       .prepare('SELECT parent_product_id, units_per_parent FROM products WHERE id = ?')
@@ -142,14 +162,14 @@ test('the form cannot build a two-level pack chain', async () => {
     vat_code: 'STD',
     price_cents: 50,
   });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
     const response = await editProduct(base, third, {
       name: 'PS puff',
       parent_product_id: String(single),
       units_per_parent: '10',
-    });
+    }, cookie);
 
     assert.notEqual(response.status, 302, 'the depth guard is not bypassed by the form');
     const row = db.prepare('SELECT parent_product_id FROM products WHERE id = ?').get(third);
@@ -163,10 +183,10 @@ test('the product list shows cost per unit for a linked product', async () => {
   const db = freshDatabase();
   const { pack, single } = packAndSingle(db);
   linkChildProduct(db, single, pack, 20);
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/products`)).text();
+    const html = await (await get(base, `/products`, cookie)).text();
 
     assert.match(html, /R2\.15/, 'cost per broken-out unit is shown');
   } finally {
@@ -181,10 +201,10 @@ const MORE = /<details([^>]*)>/;
 
 test('a new product form shows only the four fields that matter, with the rest folded away', async () => {
   const db = freshDatabase();
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/products/new`)).text();
+    const html = await (await get(base, `/products/new`, cookie)).text();
 
     const details = html.match(MORE);
     assert.ok(details, 'there is a More options section');
@@ -216,10 +236,10 @@ test('the section is already open when one of its fields has something in it', a
     price_cents: 3999,
     cost_cents: 3100,
   });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/products/${id}/edit`)).text();
+    const html = await (await get(base, `/products/${id}/edit`, cookie)).text();
 
     // A cost was entered once. Hiding it would make it look like there is none.
     assert.match(html.match(MORE)[1], /open/);
@@ -236,10 +256,10 @@ test('a weighed product opens the section, since Sold by lives there', async () 
     vat_code: 'ZER',
     price_cents: 3875,
   });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    assert.match((await (await fetch(`${base}/products/${id}/edit`)).text()).match(MORE)[1], /open/);
+    assert.match((await (await get(base, `/products/${id}/edit`, cookie)).text()).match(MORE)[1], /open/);
   } finally {
     await stopApp(server, db);
   }
@@ -253,10 +273,10 @@ test('a plain product with nothing extra keeps the section closed when edited', 
     vat_code: 'STD',
     price_cents: 500,
   });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    assert.doesNotMatch((await (await fetch(`${base}/products/${id}/edit`)).text()).match(MORE)[1], /open/);
+    assert.doesNotMatch((await (await get(base, `/products/${id}/edit`, cookie)).text()).match(MORE)[1], /open/);
   } finally {
     await stopApp(server, db);
   }
@@ -267,7 +287,7 @@ test('a validation error opens the section so the cause is visible', async () =>
   const { pack, single } = packAndSingle(db);
   linkChildProduct(db, single, pack, 20);
   const third = createProduct(db, { name: 'PS puff', sell_by: 'EACH', vat_code: 'STD', price_cents: 50 });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
     // Rejected for a two-level chain, and the field that caused it is folded
@@ -276,7 +296,7 @@ test('a validation error opens the section so the cause is visible', async () =>
       name: 'PS puff',
       parent_product_id: String(single),
       units_per_parent: '10',
-    });
+    }, cookie);
 
     assert.equal(response.status, 400);
     assert.match((await response.text()).match(MORE)[1], /open/);
@@ -287,15 +307,12 @@ test('a validation error opens the section so the cause is visible', async () =>
 
 test('the form saves correctly with the section left collapsed', async () => {
   const db = freshDatabase();
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
     // Exactly what a browser posts when More options is never opened: the
     // fields are still in the form and still submitted, at their defaults.
-    const response = await fetch(`${base}/products`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+    const response = await postForm(base, `/products`, {
         name: 'Salt 500g',
         price: '12.99',
         vat_code: 'STD',
@@ -305,9 +322,7 @@ test('the form saves correctly with the section left collapsed', async () => {
         category_id: '',
         parent_product_id: '',
         units_per_parent: '',
-      }),
-      redirect: 'manual',
-    });
+      }, cookie);
 
     assert.equal(response.status, 302);
     const row = db
@@ -330,10 +345,10 @@ test('the form saves correctly with the section left collapsed', async () => {
 
 test('the form asks about pack breaking in plain words', async () => {
   const db = freshDatabase();
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/products/new`)).text();
+    const html = await (await get(base, `/products/new`, cookie)).text();
 
     assert.match(html, /Is this sold out of a bigger pack\?/);
     assert.match(html, /No, this is a whole item/);
@@ -345,22 +360,17 @@ test('the form asks about pack breaking in plain words', async () => {
 
 test('POST /products saves the barcode typed on the new product form', async () => {
   const db = freshDatabase();
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+    const response = await postForm(base, `/products`, {
         name: 'Salt 500g',
         sell_by: 'EACH',
         vat_code: 'STD',
         price: '12.99',
         cost: '0',
         barcode: '6001234567890',
-      }),
-      redirect: 'manual',
-    });
+      }, cookie);
 
     assert.equal(response.status, 302);
     const found = findByBarcode(db, '6001234567890');
@@ -372,22 +382,17 @@ test('POST /products saves the barcode typed on the new product form', async () 
 
 test('a blank barcode field saves no barcode', async () => {
   const db = freshDatabase();
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    await fetch(`${base}/products`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+    await postForm(base, `/products`, {
         name: 'Loose sweets',
         sell_by: 'EACH',
         vat_code: 'STD',
         price: '1.00',
         cost: '0',
         barcode: '  ',
-      }),
-      redirect: 'manual',
-    });
+      }, cookie);
 
     const rows = db.prepare('SELECT COUNT(*) AS n FROM product_barcodes').get().n;
     assert.equal(rows, 0, 'an empty box must not become an empty barcode');
@@ -406,10 +411,10 @@ test('the edit form lists the barcodes a product already has', async () => {
   });
   addBarcode(db, id, '6001111111111');
   addBarcode(db, id, '6002222222222');
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/products/${id}/edit`)).text();
+    const html = await (await get(base, `/products/${id}/edit`, cookie)).text();
 
     assert.match(html, /name="barcode"/, 'and a box to add another');
     assert.match(html, /6001111111111/);
@@ -428,22 +433,17 @@ test('POST /products/:id adds a second barcode without losing the first', async 
     price_cents: 1500,
   });
   addBarcode(db, id, '6001111111111');
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/${id}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+    const response = await postForm(base, `/products/${id}`, {
         name: 'Cooldrink 500ml',
         sell_by: 'EACH',
         vat_code: 'STD',
         price: '15.00',
         cost: '0',
         barcode: '6003333333333',
-      }),
-      redirect: 'manual',
-    });
+      }, cookie);
 
     assert.equal(response.status, 302);
     assert.equal(findByBarcode(db, '6001111111111')?.id, id, 'the old barcode still scans');
@@ -468,22 +468,17 @@ test('a barcode owned by another product is refused and the rest of the edit rol
     vat_code: 'STD',
     price_cents: 2000,
   });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/${other}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+    const response = await postForm(base, `/products/${other}`, {
         name: 'Other renamed',
         sell_by: 'EACH',
         vat_code: 'STD',
         price: '25.00',
         cost: '0',
         barcode: '6009999999999',
-      }),
-      redirect: 'manual',
-    });
+      }, cookie);
 
     assert.equal(response.status, 400);
     assert.equal(findByBarcode(db, '6009999999999')?.id, owner, 'the barcode keeps its owner');
@@ -501,10 +496,10 @@ test('a barcode owned by another product is refused and the rest of the edit rol
 test('the list right-aligns money and keeps the actions in one cell', async () => {
   const db = freshDatabase();
   createProduct(db, { name: 'Brown bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/products`)).text();
+    const html = await (await get(base, `/products`, cookie)).text();
 
     assert.match(html, /class="amount"[^>]*>\s*R17\.50/, 'the price is in a right-aligned cell');
 
@@ -529,14 +524,14 @@ test('GET /products hides deactivated products unless asked', async () => {
   });
   createProduct(db, { name: 'Fresh milk', sell_by: 'EACH', vat_code: 'ZER', price_cents: 2000 });
   db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const withoutFilter = await (await fetch(`${base}/products`)).text();
+    const withoutFilter = await (await get(base, `/products`, cookie)).text();
     assert.doesNotMatch(withoutFilter, /Retired biscuits/);
     assert.match(withoutFilter, /Fresh milk/);
 
-    const withFilter = await (await fetch(`${base}/products?deactivated=1`)).text();
+    const withFilter = await (await get(base, `/products?deactivated=1`, cookie)).text();
     assert.match(withFilter, /Retired biscuits/);
     assert.match(withFilter, /Fresh milk/, 'active products stay visible alongside');
     assert.match(withFilter, /reactivate/i, 'a deactivated row offers reactivation');
@@ -554,13 +549,10 @@ test('POST /products/:id/reactivate brings a product back', async () => {
     price_cents: 4500,
   });
   db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/${id}/reactivate`, {
-      method: 'POST',
-      redirect: 'manual',
-    });
+    const response = await postForm(base, `/products/${id}/reactivate`, {}, cookie);
 
     assert.equal(response.status, 302);
     const row = db.prepare('SELECT name, price_cents, active FROM products WHERE id = ?').get(id);
@@ -578,10 +570,10 @@ test('GET /products/:id/edit prefills the form', async () => {
     vat_code: 'ZER',
     price_cents: 3500,
   });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/${id}/edit`);
+    const response = await get(base, `/products/${id}/edit`, cookie);
     const html = await response.text();
 
     assert.equal(response.status, 200);
@@ -602,21 +594,16 @@ test('POST /products/:id updates the product', async () => {
     price_cents: 3999,
     cost_cents: 3100,
   });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/${id}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+    const response = await postForm(base, `/products/${id}`, {
         name: 'Sugar 2kg',
         sell_by: 'EACH',
         vat_code: 'STD',
         price: '42.50',
         cost: '31.00',
-      }),
-      redirect: 'manual',
-    });
+      }, cookie);
 
     assert.equal(response.status, 302);
     const row = db.prepare('SELECT price_cents, cost_cents FROM products WHERE id = ?').get(id);
@@ -634,13 +621,10 @@ test('POST /products/:id/deactivate deactivates without deleting', async () => {
     vat_code: 'STD',
     price_cents: 500,
   });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/${id}/deactivate`, {
-      method: 'POST',
-      redirect: 'manual',
-    });
+    const response = await postForm(base, `/products/${id}/deactivate`, {}, cookie);
 
     assert.equal(response.status, 302);
     const row = db.prepare('SELECT name, active FROM products WHERE id = ?').get(id);
@@ -652,10 +636,10 @@ test('POST /products/:id/deactivate deactivates without deleting', async () => {
 
 test('GET /products/new renders the form', async () => {
   const db = freshDatabase();
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/new`);
+    const response = await get(base, `/products/new`, cookie);
     const html = await response.text();
 
     assert.equal(response.status, 200);
@@ -669,21 +653,16 @@ test('GET /products/new renders the form', async () => {
 
 test('POST /products creates the product with the price in cents', async () => {
   const db = freshDatabase();
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+    const response = await postForm(base, `/products`, {
         name: 'Maize meal 5kg',
         sell_by: 'EACH',
         vat_code: 'ZER',
         price: '89.99',
         cost: '72.50',
-      }),
-      redirect: 'manual',
-    });
+      }, cookie);
 
     assert.equal(response.status, 302);
 
@@ -706,10 +685,10 @@ test('GET /products?q= filters the list', async () => {
   for (const name of ['Brown bread', 'Milk 1L']) {
     createProduct(db, { name, sell_by: 'EACH', vat_code: 'ZER', price_cents: 1500 });
   }
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/products?q=bre`)).text();
+    const html = await (await get(base, `/products?q=bre`, cookie)).text();
 
     assert.match(html, /Brown bread/);
     assert.doesNotMatch(html, /Milk 1L/);
@@ -730,10 +709,10 @@ test('GET /products lists products with price, VAT code and category', async () 
     price_cents: 1750,
     category_id: categoryId,
   });
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products`);
+    const response = await get(base, `/products`, cookie);
     const html = await response.text();
 
     assert.equal(response.status, 200);

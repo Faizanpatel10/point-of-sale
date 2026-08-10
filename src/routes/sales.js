@@ -16,6 +16,13 @@ const changeFrom = (request) => {
 export function salesRoutes(db) {
   const router = express.Router();
 
+  // Past sales and receipts are the shop's money history. Same rule as the
+  // credit book: a session, or the login screen.
+  router.use((request, response, next) => {
+    if (!userFromRequest(db, request)) return response.redirect('/login');
+    return next();
+  });
+
   router.get('/', (request, response) => {
     const sales = db
       .prepare(

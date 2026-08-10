@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
+import { createUser } from '../src/lib/users.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -12,13 +13,22 @@ const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 function freshDatabase() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
+  createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
   return db;
 }
 
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const login = await fetch(`${base}/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ name: 'Suraya', pin: '1111' }),
+    redirect: 'manual',
+  });
+  const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
+  return { server, base, cookie };
 }
 
 async function stopApp(server, db) {
@@ -27,26 +37,30 @@ async function stopApp(server, db) {
   db.close();
 }
 
-const quickAdd = (base, fields) =>
+const quickAdd = (base, fields, cookie) =>
   fetch(`${base}/products/quick-add`, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
     body: new URLSearchParams(fields),
     redirect: 'manual',
   });
 
 test('POST /products/quick-add creates the product and its barcode together', async () => {
   const db = freshDatabase();
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await quickAdd(base, {
-      barcode: '6001234567890',
-      name: 'Simba chips',
-      cost: '8.50',
-      price: '12.00',
-      vat_code: 'STD',
-    });
+    const response = await quickAdd(
+      base,
+      {
+        barcode: '6001234567890',
+        name: 'Simba chips',
+        cost: '8.50',
+        price: '12.00',
+        vat_code: 'STD',
+      },
+      cookie
+    );
 
     assert.equal(response.status, 302);
 
@@ -73,16 +87,20 @@ test('POST /products/quick-add leaves nothing behind when the barcode insert fai
     price_cents: 999,
   });
   addBarcode(db, owner, '6001234567890');
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    await quickAdd(base, {
-      barcode: '6001234567890',
-      name: 'Duplicate attempt',
-      cost: '1.00',
-      price: '2.00',
-      vat_code: 'STD',
-    });
+    await quickAdd(
+      base,
+      {
+        barcode: '6001234567890',
+        name: 'Duplicate attempt',
+        cost: '1.00',
+        price: '2.00',
+        vat_code: 'STD',
+      },
+      cookie
+    );
 
     const names = db.prepare('SELECT name FROM products ORDER BY name').all().map((r) => r.name);
     assert.deepEqual(names, ['Already owns it'], 'no orphaned product row is created');
@@ -103,20 +121,26 @@ test('POST /products/quick-add reactivates a deactivated product at the confirme
   });
   addBarcode(db, id, '6009999999999');
   db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const form = await (await fetch(`${base}/products/quick-add?barcode=6009999999999`)).text();
+    const form = await (
+      await fetch(`${base}/products/quick-add?barcode=6009999999999`, { headers: { cookie } })
+    ).text();
     assert.match(form, /Retired cooldrink/, 'the old details are shown');
     assert.match(form, /R15\.00/, 'the price it was retired at is shown');
 
-    const response = await quickAdd(base, {
-      barcode: '6009999999999',
-      name: 'Retired cooldrink',
-      cost: '11.00',
-      price: '18.50',
-      vat_code: 'STD',
-    });
+    const response = await quickAdd(
+      base,
+      {
+        barcode: '6009999999999',
+        name: 'Retired cooldrink',
+        cost: '11.00',
+        price: '18.50',
+        vat_code: 'STD',
+      },
+      cookie
+    );
 
     assert.equal(response.status, 302);
 
@@ -135,10 +159,12 @@ test('POST /products/quick-add reactivates a deactivated product at the confirme
 
 test('GET /products/quick-add offers a four-field form for the scanned barcode', async () => {
   const db = freshDatabase();
-  const { server, base } = await startApp(db);
+  const { server, base, cookie } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/products/quick-add?barcode=6001234567890`);
+    const response = await fetch(`${base}/products/quick-add?barcode=6001234567890`, {
+      headers: { cookie },
+    });
     const html = await response.text();
 
     assert.equal(response.status, 200);

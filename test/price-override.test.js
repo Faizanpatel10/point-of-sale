@@ -173,7 +173,7 @@ test('the receipt shows only what the customer paid', async () => {
     await post(base, '/till/pay', { method: 'CASH', amount: '20.00' }, cookie);
 
     const saleId = db.prepare('SELECT id FROM sales').get().id;
-    const receipt = await (await fetch(`${base}/sales/${saleId}/receipt`)).text();
+    const receipt = await (await fetch(`${base}/sales/${saleId}/receipt`, { headers: { cookie } })).text();
 
     assert.match(receipt, /R15\.00/, 'the price they paid');
     assert.doesNotMatch(receipt, /17\.50/, 'and no struck-through original');

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
+import { createUser } from '../src/lib/users.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -12,6 +13,7 @@ const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
+  createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
 
   const bread = createProduct(db, {
     name: 'Brown bread',
@@ -53,13 +55,18 @@ async function stopApp(server, db) {
   db.close();
 }
 
-const post = (base, path, fields) =>
+const post = (base, path, fields, cookie = '') =>
   fetch(`${base}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
     body: new URLSearchParams(fields),
     redirect: 'manual',
   });
+
+async function signIn(base) {
+  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+  return (response.headers.get('set-cookie') ?? '').split(';')[0];
+}
 
 test('GET /till opens with an empty cart and a zero total', async () => {
   const { db } = shop();
@@ -130,16 +137,22 @@ test('quick-adding from the till returns to the cart with the item in it', async
   const { server, base } = await startApp(db);
 
   try {
+    const cookie = await signIn(base);
     await post(base, '/till/enter', { entry: '6009999999999' });
 
-    const saved = await post(base, '/products/quick-add', {
-      barcode: '6009999999999',
-      name: 'Chips',
-      vat_code: 'STD',
-      price: '12.50',
-      cost: '0',
-      return: 'till',
-    });
+    const saved = await post(
+      base,
+      '/products/quick-add',
+      {
+        barcode: '6009999999999',
+        name: 'Chips',
+        vat_code: 'STD',
+        price: '12.50',
+        cost: '0',
+        return: 'till',
+      },
+      cookie
+    );
     assert.equal(saved.status, 302);
     // Named explicitly: the product list also shows "Chips" and "R12.50", so
     // asserting only on those would pass while landing on the wrong screen.
@@ -162,13 +175,19 @@ test('quick-add from the products screen still ends on the product list', async 
   const { server, base } = await startApp(db);
 
   try {
-    const saved = await post(base, '/products/quick-add', {
-      barcode: '6008888888888',
-      name: 'Airtime',
-      vat_code: 'STD',
-      price: '5.00',
-      cost: '0',
-    });
+    const cookie = await signIn(base);
+    const saved = await post(
+      base,
+      '/products/quick-add',
+      {
+        barcode: '6008888888888',
+        name: 'Airtime',
+        vat_code: 'STD',
+        price: '5.00',
+        cost: '0',
+      },
+      cookie
+    );
 
     assert.equal(saved.headers.get('location'), '/products', 'unchanged when not from the till');
   } finally {
@@ -184,7 +203,8 @@ test('the tile grid keeps its set order on the grid screen', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/products/tiles`)).text();
+    const cookie = await signIn(base);
+    const html = await (await fetch(`${base}/products/tiles`, { headers: { cookie } })).text();
 
     assert.match(html, /Single cigarette/);
     assert.match(html, /Tomatoes/);
