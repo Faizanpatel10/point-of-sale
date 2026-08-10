@@ -9,7 +9,9 @@
   <body>
     <h1><%= t('login.title') %></h1>
 
-    <% if (failed) { %>
+    <% if (locked) { %>
+      <p role="alert"><%= t('login.locked') %></p>
+    <% } else if (failed) { %>
       <p role="alert"><%= t('login.failed') %></p>
     <% } %>
 

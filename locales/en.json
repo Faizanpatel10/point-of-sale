@@ -82,6 +82,7 @@
   "login.pin": "PIN",
   "login.submit": "Sign in",
   "login.failed": "That name and PIN did not match. Please try again.",
+  "login.locked": "Too many wrong PINs. Wait a minute, then try again.",
   "products.title": "Products",
   "products.search": "Search",
   "products.searchPlaceholder": "Name",

@@ -4,6 +4,12 @@ import { openDatabase } from './lib/db.js';
 import { migrate } from './lib/migrate.js';
 import { verifyPin } from './lib/pin.js';
 import { createSession } from './lib/session.js';
+import {
+  isLocked,
+  recordFailure,
+  clearFailures,
+  resetLoginThrottle,
+} from './lib/login-throttle.js';
 import { productRoutes } from './routes/products.js';
 import { tillRoutes } from './routes/till.js';
 import { salesRoutes } from './routes/sales.js';
@@ -13,6 +19,10 @@ import { creditRoutes } from './routes/credit.js';
 import { t } from './lib/strings.js';
 
 export function createApp(db) {
+  // Each test boots a fresh app; the attempt count must not leak between them.
+  // In the shop there is one createApp call for the life of the process.
+  resetLoginThrottle();
+
   const app = express();
   app.set('view engine', 'ejs');
   app.use(express.urlencoded({ extended: false }));
@@ -30,10 +40,22 @@ export function createApp(db) {
   app.use('/credit', creditRoutes(db));
 
   app.get('/login', (request, response) =>
-    response.render('login', { failed: request.query.failed === '1', t })
+    response.render('login', {
+      failed: request.query.failed === '1',
+      locked: request.query.locked === '1',
+      t,
+    })
   );
 
   app.post('/login', (request, response) => {
+    // One PC, one till — the remote address is usually loopback. Still keyed
+    // so a second machine on the wifi cannot share the same attempt count.
+    const key = request.socket.remoteAddress ?? 'unknown';
+
+    if (isLocked(key)) {
+      return response.redirect('/login?locked=1');
+    }
+
     const user = db
       .prepare('SELECT id, pin_hash, pin_salt FROM users WHERE name = ? AND active = 1')
       .get(request.body.name);
@@ -41,9 +63,11 @@ export function createApp(db) {
     if (!user || !verifyPin(request.body.pin, user.pin_hash, user.pin_salt)) {
       // Which of the two was wrong is deliberately not said: it would confirm
       // whether a name exists to anyone trying PINs.
+      recordFailure(key);
       return response.redirect('/login?failed=1');
     }
 
+    clearFailures(key);
     response.cookie('sid', createSession(user.id), { httpOnly: true, sameSite: 'strict' });
     return response.redirect('/till');
   });
@@ -54,7 +78,9 @@ export function createApp(db) {
 if (import.meta.main) {
   const db = openDatabase(process.env.DB_PATH);
   migrate(db, 'migrations');
-  createApp(db).listen(process.env.PORT, () => {
-    console.log(`Spaza POS listening on port ${process.env.PORT}`);
+  // Loopback only: the till browser runs on this PC. Listening on every
+  // interface would put the catalogue and sales on the shop wifi.
+  createApp(db).listen(process.env.PORT, '127.0.0.1', () => {
+    console.log(`Spaza POS listening on http://127.0.0.1:${process.env.PORT}`);
   });
 }

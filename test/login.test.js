@@ -130,6 +130,45 @@ test('POST /login with the correct PIN returns a session cookie', async () => {
   }
 });
 
+test('five wrong PINs lock sign-in for a minute', async () => {
+  const db = databaseWithUser();
+  const { server, base } = await startApp(db);
+
+  const wrong = () =>
+    fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name: 'Ayesha', pin: '0000' }),
+      redirect: 'manual',
+    });
+
+  try {
+    for (let i = 0; i < 5; i++) {
+      const response = await wrong();
+      assert.equal(response.headers.get('location'), '/login?failed=1');
+    }
+
+    const locked = await wrong();
+    assert.equal(locked.headers.get('location'), '/login?locked=1');
+
+    const page = await (await fetch(`${base}/login?locked=1`)).text();
+    assert.match(page, /Too many wrong PINs/);
+
+    // Even the correct PIN is refused while locked — otherwise the lock is a
+    // message with no force behind it.
+    const correct = await fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name: 'Ayesha', pin: '1234' }),
+      redirect: 'manual',
+    });
+    assert.equal(correct.headers.get('location'), '/login?locked=1');
+    assert.doesNotMatch(correct.headers.get('set-cookie') ?? '', /sid=/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('a session token identifies its user, and a forged one identifies nobody', async () => {
   const { createSession, getSession } = await import('../src/lib/session.js');
 
