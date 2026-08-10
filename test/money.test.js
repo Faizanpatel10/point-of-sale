@@ -24,6 +24,17 @@ test('formatRands(5) returns "R0.05"', () => {
   assert.equal(formatRands(5), 'R0.05');
 });
 
+// A credit balance can go negative when the shop owes the customer (or after
+// an overpayment). Math.floor(-50/100) is -1 in JavaScript, so a naive
+// implementation prints "R-1.-50". The sign belongs once, in front.
+test('formatRands(-50) returns "R-0.50"', () => {
+  assert.equal(formatRands(-50), 'R-0.50');
+});
+
+test('formatRands(-4990) returns "R-49.90"', () => {
+  assert.equal(formatRands(-4990), 'R-49.90');
+});
+
 test('parseRands("49.9") returns 4990', () => {
   assert.equal(parseRands('49.9'), 4990);
 });

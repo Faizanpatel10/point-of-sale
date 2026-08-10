@@ -29,7 +29,11 @@ export function sumCents(centsList) {
 }
 
 export function formatRands(cents) {
-  const rands = Math.floor(cents / 100);
-  const remainder = cents % 100;
-  return `R${rands}.${String(remainder).padStart(2, '0')}`;
+  // Absolute first: Math.floor(-50 / 100) is -1 in JavaScript, which would
+  // print "R-1.-50" for a credit overpayment. The sign belongs once, in front.
+  const sign = cents < 0 ? '-' : '';
+  const absolute = Math.abs(cents);
+  const rands = Math.floor(absolute / 100);
+  const remainder = absolute % 100;
+  return `R${sign}${rands}.${String(remainder).padStart(2, '0')}`;
 }
