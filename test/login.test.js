@@ -34,6 +34,20 @@ async function stopApp(server, db) {
   db.close();
 }
 
+test('opening the site at / sends the cashier to sign in', async () => {
+  const db = databaseWithUser();
+  const { server, base } = await startApp(db);
+
+  try {
+    const response = await fetch(`${base}/`, { redirect: 'manual' });
+
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), '/login');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('GET /login renders the form to sign in with', async () => {
   const db = databaseWithUser();
   const { server, base } = await startApp(db);

@@ -32,6 +32,10 @@ export function createApp(db) {
 
   app.get('/health', (request, response) => response.json({ ok: true }));
 
+  // The address bar on the till PC will be typed as the site itself, not
+  // /login. There is no home page; the day starts by signing in.
+  app.get('/', (request, response) => response.redirect('/login'));
+
   app.use('/products', productRoutes(db));
   app.use('/till', tillRoutes(db));
   app.use('/sales', salesRoutes(db));
