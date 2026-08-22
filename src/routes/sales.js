@@ -1,8 +1,11 @@
 import express from 'express';
 import { receiptData, receiptText, receiptEscPos } from '../lib/receipt.js';
 import { formatRands } from '../lib/money.js';
+import { parseWeight } from '../lib/weight.js';
 import { verifyManager } from '../lib/users.js';
 import { recordReversal } from '../lib/credit.js';
+import { returnSale, returnedQty } from '../lib/returns.js';
+import { formatStockQty } from '../lib/stock.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
 
@@ -32,6 +35,72 @@ export function salesRoutes(db) {
       )
       .all();
     response.render('sales/list', { sales, formatRands, t });
+  });
+
+  const linesForReturn = (saleId) =>
+    db
+      .prepare('SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id')
+      .all(saleId)
+      .map((line) => ({
+        ...line,
+        remaining: line.qty - returnedQty(db, line.id),
+      }));
+
+  const showReturn = (response, { sale, error = null, status = 200 }) =>
+    response.status(status).render('sales/return', {
+      sale,
+      lines: linesForReturn(sale.id),
+      error,
+      formatRands,
+      formatStockQty,
+      t,
+    });
+
+  const parseReturnQty = (line, typed) => {
+    const raw = String(typed ?? '').trim();
+    if (raw === '') return 0;
+    if (line.sell_by === 'WEIGHT') return parseWeight(raw);
+    if (!/^\d+$/.test(raw)) throw new Error('bad-qty');
+    return Number(raw);
+  };
+
+  router.get('/:id/return', (request, response) => {
+    const sale = db.prepare('SELECT * FROM sales WHERE id = ?').get(request.params.id);
+    if (!sale) return response.status(404).send('Not found');
+    return showReturn(response, { sale });
+  });
+
+  router.post('/:id/return', (request, response) => {
+    const sale = db.prepare('SELECT * FROM sales WHERE id = ?').get(request.params.id);
+    if (!sale) return response.status(404).send('Not found');
+
+    const reason = String(request.body.reason ?? '').trim();
+    if (reason === '') {
+      return showReturn(response, { sale, error: t('sales.returnReasonNeeded'), status: 400 });
+    }
+
+    const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);
+    if (managerId === null) {
+      return showReturn(response, { sale, error: t('sales.returnManagerNeeded'), status: 401 });
+    }
+
+    let items;
+    try {
+      items = linesForReturn(sale.id).map((line) => ({
+        saleItemId: line.id,
+        qty: parseReturnQty(line, request.body[`qty_${line.id}`]),
+      }));
+    } catch {
+      return showReturn(response, { sale, error: t('stock.badQty'), status: 400 });
+    }
+
+    try {
+      returnSale(db, { saleId: sale.id, items, reason, userId: managerId });
+    } catch (error) {
+      return showReturn(response, { sale, error: error.message, status: 400 });
+    }
+
+    return response.redirect(`/sales/${sale.id}/receipt`);
   });
 
   // Registered before /:id/receipt so the suffix is never read as part of it.
@@ -126,6 +195,7 @@ export function salesRoutes(db) {
     return response.render('sales/receipt', {
       text: receiptText(data, { changeCents: changeFrom(request) }),
       saleId: request.params.id,
+      status: data.status,
       t,
     });
   });

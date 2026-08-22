@@ -23,6 +23,7 @@
     <% if (report) { %>
       <p class="total"><%= t('reports.takings') %> <%= formatRands(report.salesTotalCents) %></p>
       <p><%= t('reports.saleCount') %> <%= report.saleCount %></p>
+      <p><%= t('reports.refunds') %> <%= formatRands(report.refundsCents) %></p>
 
       <h2><%= t('reports.payments') %></h2>
       <table>

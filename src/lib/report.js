@@ -64,10 +64,19 @@ export function dailyReport(db, date) {
     )
     .all(from, to);
 
+  const refundsCents = db
+    .prepare(
+      `SELECT COALESCE(SUM(amount_cents), 0) AS total
+         FROM refunds
+        WHERE datetime >= ? AND datetime < ?`
+    )
+    .get(from, to).total;
+
   return {
     date,
     salesTotalCents: sales.total,
     saleCount: sales.n,
+    refundsCents,
     payments,
     adjustments,
     topSellers,

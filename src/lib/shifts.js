@@ -15,7 +15,17 @@ export function expectedCash(db, { from, to, openingFloatCents }) {
     )
     .get(from, to).total;
 
-  return openingFloatCents + cashTaken;
+  const cashRefunded = db
+    .prepare(
+      `SELECT COALESCE(SUM(amount_cents), 0) AS total
+         FROM refunds
+        WHERE method = 'CASH'
+          AND datetime >= ?
+          AND datetime <= ?`
+    )
+    .get(from, to).total;
+
+  return openingFloatCents + cashTaken - cashRefunded;
 }
 
 function requireCents(value) {

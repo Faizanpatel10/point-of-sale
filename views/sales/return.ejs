@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('sales.returnTitle') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('sales.returnTitle') %> <%= sale.sale_number %></h1>
+    <p><a href="/sales">← <%= t('sales.title') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <p><%= t('sales.returnHelp') %></p>
+
+    <form method="post" action="/sales/<%= sale.id %>/return">
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('products.name') %></th>
+            <th class="amount"><%= t('sales.sold') %></th>
+            <th><%= t('sales.comingBack') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% lines.forEach(function (line) { %>
+            <tr>
+              <td><%= line.description %></td>
+              <td class="amount"><%= formatStockQty(line.sell_by, line.remaining) %></td>
+              <td>
+                <input
+                  name="qty_<%= line.id %>"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  <%= line.remaining === 0 ? 'disabled' : '' %>
+                />
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+
+      <p>
+        <label>
+          <%= t('till.reason') %>
+          <input name="reason" autocomplete="off" required />
+        </label>
+      </p>
+      <p>
+        <label>
+          <%= t('till.managerName') %>
+          <input name="manager_name" autocomplete="off" />
+        </label>
+        <label>
+          <%= t('till.managerPin') %>
+          <input type="password" name="manager_pin" autocomplete="off" />
+        </label>
+      </p>
+      <button type="submit"><%= t('sales.returnSubmit') %></button>
+    </form>
+  </body>
+</html>

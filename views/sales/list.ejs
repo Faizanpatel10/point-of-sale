@@ -31,6 +31,9 @@
               <td><%= sale.status === 'VOID' ? t('sales.void') : '' %></td>
               <td class="actions">
                 <a href="/sales/<%= sale.id %>/receipt"><%= t('sales.receipt') %></a>
+                <% if (sale.status === 'COMPLETE') { %>
+                  <a href="/sales/<%= sale.id %>/return"><%= t('sales.return') %></a>
+                <% } %>
               </td>
             </tr>
           <% }); %>
