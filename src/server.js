@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { spawn } from 'node:child_process';
 import express from 'express';
 import { openDatabase } from './lib/db.js';
 import { migrate } from './lib/migrate.js';
@@ -25,6 +26,7 @@ import { auditRoutes } from './routes/audit.js';
 import { t } from './lib/strings.js';
 import { formatRands } from './lib/money.js';
 import { formatWhen, shopDate, shopTime } from './lib/when.js';
+import { listenLoopback } from './lib/listen.js';
 
 export function createApp(db) {
   // Each test boots a fresh app; the attempt count must not leak between them.
@@ -119,7 +121,14 @@ if (import.meta.main) {
   startBackupSchedule(db, 'backups');
   // Loopback only: the till browser runs on this PC. Listening on every
   // interface would put the catalogue and sales on the shop wifi.
-  createApp(db).listen(process.env.PORT, '127.0.0.1', () => {
-    console.log(`Spaza POS listening on http://127.0.0.1:${process.env.PORT}`);
-  });
+  const port = process.env.PORT;
+  const server = await listenLoopback(createApp(db), port);
+  if (server === null) {
+    console.log(`Spaza POS is already running on http://127.0.0.1:${port}`);
+    process.exit(0);
+  }
+  console.log(`Spaza POS listening on http://127.0.0.1:${port}`);
+  if (process.env.OPEN_BROWSER === '1') {
+    spawn('cmd', ['/c', 'start', '', `http://127.0.0.1:${port}`], { detached: true, stdio: 'ignore' }).unref();
+  }
 }

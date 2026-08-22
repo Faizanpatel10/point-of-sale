@@ -9,6 +9,8 @@
   "scripts": {
     "test": "node --test",
     "dev": "node src/server.js",
+    "start": "node src/server.js",
+    "install-autostart": "node scripts/install-autostart.mjs",
     "backup-db": "node scripts/backup-db.mjs",
     "restore-db": "node scripts/restore-db.mjs",
     "add-user": "node scripts/add-user.mjs",
