@@ -9,6 +9,7 @@ import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/mone
 import { getSession, userFromRequest } from '../lib/session.js';
 import { findCustomerByName, wouldExceedLimit } from '../lib/credit.js';
 import { currentOpenShift } from '../lib/shifts.js';
+import { holdSale, listHeld, takeHeld } from '../lib/held.js';
 import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
 
@@ -33,17 +34,18 @@ const OPEN_PRICE_ITEM = (priceCents) => ({
   price_cents: priceCents,
 });
 
-// The whole sale in progress lives in memory and nowhere else, and is
-// deliberately not written to the database until it completes. A cart is not
-// money yet: an abandoned one should leave no trace, and a power cut mid-scan
-// loses nothing that was ever owed. Parked sales are the same, held not owed.
+// The whole sale in progress lives in memory and nowhere else until it
+// completes. A cart is not money yet: an abandoned one should leave no trace,
+// and a power cut mid-scan loses nothing that was ever owed.
+//
+// A held sale is different: someone is waiting. That one is written down, so
+// restarting the till does not dump them.
 export function tillRoutes(db) {
   const router = express.Router();
   let cart = [];
   let payments = [];
   let adjustments = [];
   let tenderedCents = 0;
-  let parked = [];
   let lastSale = null;
 
   const adjustmentsTotal = () => sumCents(adjustments.map((adjustment) => adjustment.amount_cents));
@@ -126,7 +128,7 @@ export function tillRoutes(db) {
       totalCents: cartTotal(cart),
       remainingCents: remaining(),
       tenderedCents,
-      parked,
+      parked: listHeld(db),
       lastSale,
       error,
       formatRands,
@@ -140,7 +142,7 @@ export function tillRoutes(db) {
     { status = 200, error = null, needManager = null } = {}
   ) =>
     response.status(status).render('till/more', {
-      parked,
+      parked: listHeld(db),
       lastSale,
       remainingCents: remaining(),
       openShift: currentOpenShift(db),
@@ -543,7 +545,13 @@ export function tillRoutes(db) {
 
   router.post('/hold', (request, response) => {
     if (cart.length > 0) {
-      parked.push({ cart, payments, adjustments, tenderedCents });
+      holdSale(db, {
+        cart,
+        payments,
+        adjustments,
+        tenderedCents,
+        userId: userIdFrom(request),
+      });
       resetSale();
     }
 
@@ -551,7 +559,8 @@ export function tillRoutes(db) {
   });
 
   router.post('/recall/:index', (request, response) => {
-    const held = parked[Number.parseInt(request.params.index, 10)];
+    const index = Number.parseInt(request.params.index, 10);
+    const held = listHeld(db)[index];
     if (!held) return response.redirect('/till');
 
     // Recalling onto a live sale would silently merge two customers' goods.
@@ -559,8 +568,8 @@ export function tillRoutes(db) {
       return showTill(request, response, { status: 400, error: t('till.holdFirst') });
     }
 
-    ({ cart, payments, adjustments, tenderedCents } = held);
-    parked.splice(parked.indexOf(held), 1);
+    const taken = takeHeld(db, index);
+    ({ cart, payments, adjustments, tenderedCents } = taken);
     return response.redirect('/till');
   });
 
