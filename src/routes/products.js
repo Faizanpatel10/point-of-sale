@@ -15,6 +15,7 @@ import {
 } from '../lib/products.js';
 import { changeProductPrice } from '../lib/prices.js';
 import { formatRands, parseRands } from '../lib/money.js';
+import { importProducts } from '../lib/import-products.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
 
@@ -128,6 +129,22 @@ export function productRoutes(db) {
       t,
     });
 
+  const ownerOr = (request, response) => {
+    const user = userFromRequest(db, request);
+    if (!user) {
+      response.redirect('/login');
+      return null;
+    }
+    if (user.role !== 'owner') {
+      response.status(403).render('settings/denied', { t });
+      return null;
+    }
+    return user;
+  };
+
+  const showImport = (response, { csv = '', error = null, status = 200 }) =>
+    response.status(status).render('products/import', { csv, error, t });
+
   router.get('/new', (request, response) =>
     renderForm(response, {
       product: BLANK_PRODUCT,
@@ -135,6 +152,25 @@ export function productRoutes(db) {
       title: t('products.newTitle'),
     })
   );
+
+  // Ahead of /:id so "import" is never read as a product id.
+  router.get('/import', (request, response) => {
+    if (!ownerOr(request, response)) return undefined;
+    return showImport(response, {});
+  });
+
+  router.post('/import', (request, response) => {
+    if (!ownerOr(request, response)) return undefined;
+
+    const csv = String(request.body.csv ?? '');
+    try {
+      importProducts(db, csv);
+    } catch (error) {
+      return showImport(response, { csv, error: error.message, status: 400 });
+    }
+
+    return response.redirect('/products');
+  });
 
   router.post('/', (request, response) => {
     try {
@@ -310,6 +346,7 @@ export function productRoutes(db) {
       products,
       search,
       includeDeactivated,
+      isOwner: userFromRequest(db, request)?.role === 'owner',
       formatRands,
       t,
     });

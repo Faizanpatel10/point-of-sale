@@ -35,7 +35,9 @@ export function createApp(db) {
   app.locals.formatWhen = formatWhen;
   app.locals.shopDate = shopDate;
   app.locals.shopTime = shopTime;
-  app.use(express.urlencoded({ extended: false }));
+  // A pasted catalogue of a few hundred lines is larger than Express's
+  // default 100kb body, and the till never posts anything that size.
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   // Served from the shop's own machine. Nothing in this system is fetched
   // from the internet at the moment it is needed.
   app.use(express.static('public'));

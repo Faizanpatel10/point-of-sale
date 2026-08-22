@@ -23,6 +23,9 @@
 
     <p>
       <a href="/products/new"><%= t('products.new') %></a> —
+      <% if (isOwner) { %>
+        <a href="/products/import"><%= t('products.import') %></a> —
+      <% } %>
       <a href="/settings"><%= t('settings.title') %></a>
     </p>
 

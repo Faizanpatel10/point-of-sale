@@ -64,6 +64,7 @@ label {
 
 input,
 select,
+textarea,
 button {
   font: inherit;
 }
@@ -84,8 +85,22 @@ select {
   color: var(--ink);
 }
 
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 16rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.9rem;
+}
+
 input:focus,
 select:focus,
+textarea:focus,
 button:focus {
   outline: 3px solid var(--accent);
   outline-offset: 1px;

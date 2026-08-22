@@ -1,0 +1,182 @@
+import { parseRands } from './money.js';
+import { createProduct, addBarcode, findAnyByBarcode } from './products.js';
+
+const VAT = new Set(['STD', 'ZER', 'EXE']);
+const SELL_BY = new Set(['EACH', 'WEIGHT']);
+
+function parseCsv(text) {
+  const source = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+
+  for (let i = 0; i < source.length; i += 1) {
+    const char = source[i];
+
+    if (quoted) {
+      if (char === '"') {
+        if (source[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        field += char;
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      quoted = true;
+      continue;
+    }
+    if (char === ',') {
+      row.push(field);
+      field = '';
+      continue;
+    }
+    if (char === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+      continue;
+    }
+    if (char === '\r') continue;
+    field += char;
+  }
+
+  if (quoted) {
+    throw new Error('The list has a quote that never closes.');
+  }
+
+  if (field !== '' || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows.filter((cells) => cells.some((cell) => String(cell).trim() !== ''));
+}
+
+function barcodesIn(value) {
+  return [
+    ...new Set(
+      String(value)
+        .split(/[;|]/)
+        .map((code) => code.trim())
+        .filter((code) => code !== '')
+    ),
+  ];
+}
+
+function cell(row, index) {
+  return index === null ? '' : String(row[index] ?? '').trim();
+}
+
+function columnIndex(header, name) {
+  const index = header.indexOf(name);
+  return index === -1 ? null : index;
+}
+
+export function importProducts(db, csvText) {
+  const rows = parseCsv(String(csvText ?? ''));
+  if (rows.length === 0) {
+    throw new Error('The list is empty.');
+  }
+
+  const header = rows[0].map((name) => String(name).trim().toLowerCase());
+  const nameCol = columnIndex(header, 'name');
+  const priceCol = columnIndex(header, 'price');
+  const vatCol = columnIndex(header, 'vat');
+
+  if (nameCol === null || priceCol === null || vatCol === null) {
+    throw new Error('The first line must name the columns name, price and vat.');
+  }
+
+  const barcodeCol = columnIndex(header, 'barcode');
+  const sellByCol = columnIndex(header, 'sell_by');
+  const categoryCol = columnIndex(header, 'category');
+  const costCol = columnIndex(header, 'cost');
+
+  const categoryOf = db.prepare('SELECT id FROM categories WHERE name = ? COLLATE NOCASE');
+
+  return db.transaction(() => {
+    let created = 0;
+    let barcodes = 0;
+    const seen = new Set();
+
+    for (let i = 1; i < rows.length; i += 1) {
+      const line = i + 1;
+      const row = rows[i];
+      const name = cell(row, nameCol);
+      if (name === '') {
+        throw new Error(`Line ${line}: a product needs a name.`);
+      }
+
+      const vat = cell(row, vatCol).toUpperCase();
+      if (!VAT.has(vat)) {
+        throw new Error(`Line ${line}: VAT must be STD, ZER, or EXE — it is never guessed.`);
+      }
+
+      let priceCents;
+      try {
+        priceCents = parseRands(cell(row, priceCol));
+      } catch (error) {
+        throw new Error(`Line ${line}: ${error.message}`);
+      }
+
+      const sellByRaw = cell(row, sellByCol).toUpperCase();
+      const sellBy = sellByRaw === '' ? 'EACH' : sellByRaw;
+      if (!SELL_BY.has(sellBy)) {
+        throw new Error(`Line ${line}: sold by must be EACH or WEIGHT.`);
+      }
+
+      let costCents = 0;
+      const costRaw = cell(row, costCol);
+      if (costRaw !== '') {
+        try {
+          costCents = parseRands(costRaw);
+        } catch (error) {
+          throw new Error(`Line ${line}: ${error.message}`);
+        }
+      }
+
+      let categoryId = null;
+      const categoryName = cell(row, categoryCol);
+      if (categoryName !== '') {
+        const category = categoryOf.get(categoryName);
+        if (!category) {
+          throw new Error(`Line ${line}: no category named "${categoryName}".`);
+        }
+        categoryId = category.id;
+      }
+
+      const codes = barcodesIn(cell(row, barcodeCol));
+      for (const barcode of codes) {
+        if (seen.has(barcode) || findAnyByBarcode(db, barcode)) {
+          throw new Error(`Line ${line}: barcode ${barcode} is already in the shop.`);
+        }
+        seen.add(barcode);
+      }
+
+      const id = createProduct(db, {
+        name,
+        sell_by: sellBy,
+        vat_code: vat,
+        price_cents: priceCents,
+        cost_cents: costCents,
+        category_id: categoryId,
+      });
+      created += 1;
+
+      for (const barcode of codes) {
+        addBarcode(db, id, barcode);
+        barcodes += 1;
+      }
+    }
+
+    return { created, barcodes };
+  })();
+}

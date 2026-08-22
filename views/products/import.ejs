@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('products.importTitle') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('products.importTitle') %></h1>
+    <p><a href="/products">← <%= t('products.title') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <p><%= t('products.importHelp') %></p>
+    <p><%= t('products.importColumns') %></p>
+
+    <form method="post" action="/products/import">
+      <p>
+        <label for="csv"><%= t('products.importCsv') %></label>
+        <textarea id="csv" name="csv" spellcheck="false"><%= csv %></textarea>
+      </p>
+      <button type="submit"><%= t('products.importSubmit') %></button>
+    </form>
+  </body>
+</html>
