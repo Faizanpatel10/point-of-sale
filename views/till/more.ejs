@@ -142,6 +142,18 @@
       </section>
     <% } %>
 
+    <% if (openShift) { %>
+      <section>
+        <h2><%= t('shift.closeTitle') %></h2>
+        <p><a href="/shift/close"><%= t('shift.close') %></a></p>
+      </section>
+    <% } else { %>
+      <section>
+        <h2><%= t('shift.openTitle') %></h2>
+        <p><a href="/shift/open"><%= t('shift.open') %></a></p>
+      </section>
+    <% } %>
+
     <%# End of shift. Kept here rather than on the till, where it would sit
         beside Cash all day waiting to be caught by a thumb. %>
     <section>

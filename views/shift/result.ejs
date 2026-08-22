@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('shift.resultTitle') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('shift.resultTitle') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <p class="total"><%= t('shift.expected') %> <%= formatRands(shift.expected_cash_cents) %></p>
+    <p><%= t('shift.counted') %> <%= formatRands(shift.counted_cash_cents) %></p>
+    <p><%= t('shift.difference') %> <%= formatRands(shift.variance_cents) %></p>
+  </body>
+</html>

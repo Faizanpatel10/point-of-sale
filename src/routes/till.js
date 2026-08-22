@@ -8,6 +8,7 @@ import { parseWeight } from '../lib/weight.js';
 import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/money.js';
 import { getSession, userFromRequest } from '../lib/session.js';
 import { findCustomerByName, wouldExceedLimit } from '../lib/credit.js';
+import { currentOpenShift } from '../lib/shifts.js';
 import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
 
@@ -141,6 +142,7 @@ export function tillRoutes(db) {
       parked,
       lastSale,
       remainingCents: remaining(),
+      openShift: currentOpenShift(db),
       error,
       // A large round-down asks here, on More, rather than dumping manager
       // fields onto the busy till.

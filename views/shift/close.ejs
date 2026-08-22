@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('shift.closeTitle') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('shift.closeTitle') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <p class="total"><%= t('shift.expected') %> <%= formatRands(expectedCents) %></p>
+    <p><%= t('shift.float') %> <%= formatRands(shift.opening_float_cents) %></p>
+
+    <form method="post" action="/shift/close">
+      <label for="amount" class="box-label money-label"><%= t('shift.counted') %></label>
+      <div class="money-field">
+        <span class="money-prefix" aria-hidden="true">R</span>
+        <input id="amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" autofocus />
+      </div>
+      <button type="submit" class="pay"><%= t('shift.close') %></button>
+    </form>
+  </body>
+</html>

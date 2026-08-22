@@ -18,6 +18,7 @@ import { salesRoutes } from './routes/sales.js';
 import { settingsRoutes } from './routes/settings.js';
 import { pricesRoutes } from './routes/prices.js';
 import { creditRoutes } from './routes/credit.js';
+import { shiftRoutes } from './routes/shift.js';
 import { t } from './lib/strings.js';
 import { formatRands } from './lib/money.js';
 import { formatWhen, shopDate, shopTime } from './lib/when.js';
@@ -51,6 +52,7 @@ export function createApp(db) {
   app.use('/settings', settingsRoutes(db));
   app.use('/prices', pricesRoutes(db));
   app.use('/credit', creditRoutes(db));
+  app.use('/shift', shiftRoutes(db));
 
   app.get('/login', (request, response) =>
     response.render('login', {
