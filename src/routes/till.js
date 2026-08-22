@@ -63,6 +63,33 @@ export function tillRoutes(db) {
     tenderedCents = 0;
   };
 
+  // A write that fails must leave the sale as it was before this tap. Paying
+  // then seeing a crash screen would dump the customer and hide the goods.
+  const snapshotSale = () => ({
+    cart: cart.slice(),
+    payments: payments.slice(),
+    adjustments: adjustments.slice(),
+    tenderedCents,
+  });
+
+  const restoreSale = (snapshot) => {
+    cart = snapshot.cart;
+    payments = snapshot.payments;
+    adjustments = snapshot.adjustments;
+    tenderedCents = snapshot.tenderedCents;
+  };
+
+  const keepSale = (request, response, work) => {
+    const snapshot = snapshotSale();
+    try {
+      return work();
+    } catch (error) {
+      restoreSale(snapshot);
+      console.error(error.message);
+      return showTill(request, response, { status: 500, error: t('till.couldNotSave') });
+    }
+  };
+
   // Runs after every payment and adjustment. The sale is recorded the moment
   // nothing is owed — completeSale enforces the balance again in the database
   // layer, so this cannot drift from that rule.
@@ -332,7 +359,7 @@ export function tillRoutes(db) {
 
   // Quick-cash note buttons are gone: the cashier types what was handed over.
 
-  router.post('/pay', (request, response) => {
+  router.post('/pay', (request, response) => keepSale(request, response, () => {
     const userId = userIdFrom(request);
     // The sale records who sold and who authorised. No user, no sale.
     if (userId === null) return showTill(request, response, { status: 401, error: t('till.signInFirst') });
@@ -470,9 +497,9 @@ export function tillRoutes(db) {
     payments.push({ method, amount_cents: amountCents });
     settleIfPaid(userId, 0);
     return response.redirect('/till');
-  });
+  }));
 
-  router.post('/adjust', (request, response) => {
+  router.post('/adjust', (request, response) => keepSale(request, response, () => {
     const userId = userIdFrom(request);
     if (userId === null) return showTill(request, response, { status: 401, error: t('till.signInFirst') });
     if (cart.length === 0) return response.redirect('/till');
@@ -527,7 +554,7 @@ export function tillRoutes(db) {
     adjustments.push({ type, amount_cents: amountCents, reason: reason || null, authorised_by: authorisedBy });
     settleIfPaid(userId, 0);
     return response.redirect('/till');
-  });
+  }));
 
   // Nothing was ever written, so voiding is simply forgetting.
   router.post('/void', (request, response) => {
@@ -543,7 +570,7 @@ export function tillRoutes(db) {
     return response.redirect('/till');
   });
 
-  router.post('/hold', (request, response) => {
+  router.post('/hold', (request, response) => keepSale(request, response, () => {
     if (cart.length > 0) {
       holdSale(db, {
         cart,
@@ -556,7 +583,7 @@ export function tillRoutes(db) {
     }
 
     return response.redirect('/till');
-  });
+  }));
 
   router.post('/recall/:index', (request, response) => {
     const index = Number.parseInt(request.params.index, 10);

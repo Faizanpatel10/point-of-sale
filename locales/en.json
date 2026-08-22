@@ -268,5 +268,8 @@
   "reports.topSellers": "Sold most",
   "reports.noneSold": "Nothing sold this day.",
   "reports.denied": "Only a manager or the owner can open the day's figures.",
-  "reports.badDate": "That day could not be read."
+  "reports.badDate": "That day could not be read.",
+  "till.couldNotSave": "Could not record the sale. The goods are still on the till. Try again.",
+  "error.title": "Something went wrong",
+  "error.generic": "The till is still running. Go back and try again."
 }
