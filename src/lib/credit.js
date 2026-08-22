@@ -1,3 +1,5 @@
+import { recordAudit } from './audit.js';
+
 // The credit book.
 //
 // A balance is the sum of a customer's ledger, never a number anybody edits —
@@ -137,12 +139,24 @@ export function findCustomerByName(db, name) {
   );
 }
 
-export function setCustomerDetails(db, customerId, { phone, address, creditLimitCents }) {
+export function setCustomerDetails(db, customerId, { phone, address, creditLimitCents, userId }) {
+  const before = db.prepare('SELECT name, credit_limit_cents FROM customers WHERE id = ?').get(customerId);
   db.prepare(
     `UPDATE customers
         SET phone = ?, address = ?, credit_limit_cents = ?
       WHERE id = ?`
   ).run(phone, address, creditLimitCents, customerId);
+
+  if (userId != null && before.credit_limit_cents !== creditLimitCents) {
+    recordAudit(db, {
+      userId,
+      action: 'CREDIT_LIMIT',
+      entity: 'customer',
+      entityId: customerId,
+      before: { credit_limit_cents: before.credit_limit_cents },
+      after: { name: before.name, credit_limit_cents: creditLimitCents },
+    });
+  }
 }
 
 // Null limit means no cap. A set limit is in cents, same as every other money

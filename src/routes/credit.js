@@ -76,7 +76,8 @@ export function creditRoutes(db) {
   // Adding somebody before they buy anything: the owner writing up the book,
   // or a customer opening an account at the counter.
   router.post('/', (request, response) => {
-    if (!signedInOr(request, response)) return undefined;
+    const user = signedInOr(request, response);
+    if (!user) return undefined;
 
     const name = String(request.body.name ?? '').trim();
     const phone = String(request.body.phone ?? '').trim();
@@ -121,6 +122,7 @@ export function creditRoutes(db) {
       phone: phone || row.phone,
       address: address || row.address,
       creditLimitCents: limitRaw === '' ? row.credit_limit_cents : creditLimitCents,
+      userId: user.id,
     });
 
     return response.redirect(`/credit/${customerId}`);
@@ -168,7 +170,8 @@ export function creditRoutes(db) {
   });
 
   router.post('/:id/limit', (request, response) => {
-    if (!signedInOr(request, response)) return undefined;
+    const user = signedInOr(request, response);
+    if (!user) return undefined;
 
     const customer = findCustomer(db, request.params.id);
     if (!customer) return response.status(404).send('Not found');
@@ -190,6 +193,7 @@ export function creditRoutes(db) {
       phone: customer.phone,
       address: customer.address,
       creditLimitCents,
+      userId: user.id,
     });
 
     return response.redirect(`/credit/${customer.id}`);

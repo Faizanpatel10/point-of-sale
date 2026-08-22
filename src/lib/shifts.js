@@ -1,3 +1,5 @@
+import { recordAudit } from './audit.js';
+
 export function currentOpenShift(db) {
   return db.prepare('SELECT * FROM shifts WHERE closed_at IS NULL').get() ?? null;
 }
@@ -49,7 +51,7 @@ export function openShift(db, { userId, openingFloatCents, now = new Date() }) {
     .run(userId, now.toISOString(), openingFloatCents).lastInsertRowid;
 }
 
-export function closeShift(db, { countedCashCents, now = new Date() }) {
+export function closeShift(db, { countedCashCents, userId, now = new Date() }) {
   requireCents(countedCashCents);
 
   const open = currentOpenShift(db);
@@ -65,11 +67,27 @@ export function closeShift(db, { countedCashCents, now = new Date() }) {
   });
   const variance = countedCashCents - expected;
 
-  db.prepare(
-    `UPDATE shifts
-        SET closed_at = ?, counted_cash_cents = ?, expected_cash_cents = ?, variance_cents = ?
-      WHERE id = ? AND closed_at IS NULL`
-  ).run(closedAt, countedCashCents, expected, variance, open.id);
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE shifts
+          SET closed_at = ?, counted_cash_cents = ?, expected_cash_cents = ?, variance_cents = ?
+        WHERE id = ? AND closed_at IS NULL`
+    ).run(closedAt, countedCashCents, expected, variance, open.id);
+
+    recordAudit(db, {
+      userId: userId ?? open.user_id,
+      action: 'CASH_UP',
+      entity: 'shift',
+      entityId: open.id,
+      before: { expected_cash_cents: expected, opening_float_cents: open.opening_float_cents },
+      after: {
+        counted_cash_cents: countedCashCents,
+        expected_cash_cents: expected,
+        variance_cents: variance,
+      },
+      now: closedAt,
+    });
+  })();
 
   return db.prepare('SELECT * FROM shifts WHERE id = ?').get(open.id);
 }

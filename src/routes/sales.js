@@ -4,6 +4,7 @@ import { formatRands } from '../lib/money.js';
 import { parseWeight } from '../lib/weight.js';
 import { verifyManager } from '../lib/users.js';
 import { recordReversal } from '../lib/credit.js';
+import { recordAudit } from '../lib/audit.js';
 import { returnSale, returnedQty } from '../lib/returns.js';
 import { formatStockQty } from '../lib/stock.js';
 import { userFromRequest } from '../lib/session.js';
@@ -183,6 +184,16 @@ export function salesRoutes(db) {
           userId: managerId,
         });
       }
+
+      recordAudit(db, {
+        userId: managerId,
+        action: 'VOID',
+        entity: 'sale',
+        entityId: sale.id,
+        before: { status: 'COMPLETE' },
+        after: { sale_number: sale.sale_number, reason },
+        now,
+      });
     })();
 
     return response.redirect(`/sales/${sale.id}/receipt`);

@@ -271,5 +271,17 @@
   "reports.badDate": "That day could not be read.",
   "till.couldNotSave": "Could not record the sale. The goods are still on the till. Try again.",
   "error.title": "Something went wrong",
-  "error.generic": "The till is still running. Go back and try again."
+  "error.generic": "The till is still running. Go back and try again.",
+  "audit.title": "Audit log",
+  "audit.none": "Nothing has been recorded yet.",
+  "audit.when": "When",
+  "audit.who": "Who",
+  "audit.what": "What",
+  "audit.detail": "Detail",
+  "audit.denied": "Only a manager or the owner can open the audit log.",
+  "audit.PRICE": "Price change",
+  "audit.VOID": "Void",
+  "audit.DISCOUNT": "Discount",
+  "audit.CREDIT_LIMIT": "Credit limit",
+  "audit.CASH_UP": "Cash up"
 }

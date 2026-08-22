@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('audit.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('audit.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <% if (entries.length === 0) { %>
+      <p><%= t('audit.none') %></p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('audit.when') %></th>
+            <th><%= t('audit.who') %></th>
+            <th><%= t('audit.what') %></th>
+            <th><%= t('audit.detail') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% entries.forEach(function (entry) { %>
+            <tr>
+              <td><%= formatWhen(entry.datetime) %></td>
+              <td><%= entry.user_name %></td>
+              <td><%= t('audit.' + entry.action) %></td>
+              <td>
+                <% if (entry.action === 'PRICE') { %>
+                  <%= entry.after.name %>
+                  <%= formatRands(entry.before.price_cents) %> → <%= formatRands(entry.after.price_cents) %>
+                <% } else if (entry.action === 'VOID') { %>
+                  <%= entry.after.sale_number %> — <%= entry.after.reason %>
+                <% } else if (entry.action === 'DISCOUNT') { %>
+                  <%= formatRands(entry.after.amount_cents) %><% if (entry.after.reason) { %> — <%= entry.after.reason %><% } %>
+                <% } else if (entry.action === 'CREDIT_LIMIT') { %>
+                  <%= entry.after.name %>
+                  <%= entry.before.credit_limit_cents == null ? t('credit.noLimit') : formatRands(entry.before.credit_limit_cents) %>
+                  →
+                  <%= entry.after.credit_limit_cents == null ? t('credit.noLimit') : formatRands(entry.after.credit_limit_cents) %>
+                <% } else if (entry.action === 'CASH_UP') { %>
+                  <%= t('shift.counted') %> <%= formatRands(entry.after.counted_cash_cents) %>,
+                  <%= t('shift.expected') %> <%= formatRands(entry.after.expected_cash_cents) %>,
+                  <%= t('shift.difference') %> <%= formatRands(entry.after.variance_cents) %>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </body>
+</html>

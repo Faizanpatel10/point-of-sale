@@ -75,7 +75,7 @@ export function shiftRoutes(db) {
 
     let closed;
     try {
-      closed = closeShift(db, { countedCashCents });
+      closed = closeShift(db, { countedCashCents, userId: userFromRequest(db, request).id });
     } catch (error) {
       return showClose(response, { error: error.message, status: 400 });
     }

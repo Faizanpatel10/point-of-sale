@@ -1,6 +1,7 @@
 import { cartTotal } from './cart.js';
 import { isBalanced } from './payment.js';
 import { findOrCreateCustomer, recordCharge } from './credit.js';
+import { recordAudit } from './audit.js';
 
 // The next sale number, zero padded so the receipts sort and read the way a
 // shopkeeper expects. Read inside the same transaction that writes the sale,
@@ -116,6 +117,20 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
         adjustment.reason ?? null,
         adjustment.authorised_by
       );
+      if (adjustment.type === 'DISCOUNT') {
+        recordAudit(db, {
+          userId: adjustment.authorised_by,
+          action: 'DISCOUNT',
+          entity: 'sale',
+          entityId: saleId,
+          after: {
+            sale_number: saleNumber,
+            amount_cents: adjustment.amount_cents,
+            reason: adjustment.reason ?? null,
+          },
+          now,
+        });
+      }
     }
 
     return saleId;
