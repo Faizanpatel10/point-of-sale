@@ -1,6 +1,6 @@
 import { cartTotal } from './cart.js';
 import { isBalanced } from './payment.js';
-import { findOrCreateCustomer, recordCharge } from './credit.js';
+import { findOrCreateCustomer, recordCharge, recordReversal } from './credit.js';
 import { recordAudit } from './audit.js';
 
 // The next sale number, zero padded so the receipts sort and read the way a
@@ -137,4 +137,70 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
   });
 
   return write();
+}
+
+// A void is a new fact on top of the sale, never an edit of the original.
+// Stock, credit and the audit line all follow the same UPDATE: if that
+// UPDATE did not take the row, nothing else may be written either.
+export function voidSale(db, { saleId, reason, userId, now = new Date() }) {
+  const when = typeof now === 'string' ? now : now.toISOString();
+  const sale = db.prepare('SELECT id, sale_number FROM sales WHERE id = ?').get(saleId);
+  if (!sale) return false;
+
+  return db.transaction(() => {
+    const updated = db
+      .prepare(
+        `UPDATE sales SET status = 'VOID', void_reason = ?, voided_by = ?, voided_at = ?
+          WHERE id = ? AND status = 'COMPLETE'`
+      )
+      .run(reason, userId, when, sale.id);
+
+    // Zero rows means another caller already took the sale. Stop before
+    // stock, credit or the audit log grow a second time.
+    if (updated.changes !== 1) return false;
+
+    const addMovement = db.prepare(
+      `INSERT INTO stock_movements (product_id, type, qty_change, reference, reason, datetime, user_id)
+       VALUES (?, 'ADJUSTMENT', ?, ?, ?, ?, ?)`
+    );
+    for (const line of db
+      .prepare('SELECT product_id, qty FROM sale_items WHERE sale_id = ?')
+      .all(sale.id)) {
+      if (line.product_id == null) continue;
+      addMovement.run(
+        line.product_id,
+        line.qty,
+        sale.sale_number,
+        `Void of sale ${sale.sale_number}: ${reason}`,
+        when,
+        userId
+      );
+    }
+
+    for (const credit of db
+      .prepare(
+        `SELECT customer_id, amount_cents FROM payments
+          WHERE sale_id = ? AND method = 'CREDIT' AND customer_id IS NOT NULL`
+      )
+      .all(sale.id)) {
+      recordReversal(db, {
+        customerId: credit.customer_id,
+        amountCents: credit.amount_cents,
+        saleId: sale.id,
+        userId,
+      });
+    }
+
+    recordAudit(db, {
+      userId,
+      action: 'VOID',
+      entity: 'sale',
+      entityId: sale.id,
+      before: { status: 'COMPLETE' },
+      after: { sale_number: sale.sale_number, reason },
+      now: when,
+    });
+
+    return true;
+  })();
 }

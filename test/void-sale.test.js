@@ -7,7 +7,7 @@ import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
 import { addLine } from '../src/lib/cart.js';
-import { completeSale } from '../src/lib/sales.js';
+import { completeSale, voidSale } from '../src/lib/sales.js';
 import { stockLevel } from '../src/lib/stock.js';
 import { customerBalance, customerLedger } from '../src/lib/credit.js';
 import { createApp } from '../src/server.js';
@@ -377,6 +377,71 @@ test('a credit sale cannot be reversed twice', async () => {
     // Twice would leave the shop owing the customer money they never paid.
     assert.equal(customerBalance(fixture.db, customer), 0);
     assert.equal(customerLedger(fixture.db, customer).length, 2);
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+// Two cashiers, or a double-tap, can both read COMPLETE before either
+// UPDATE lands. SQLite will still run those voids one after the other.
+// The second UPDATE must be the thing that stops a second reversal — not
+// a SELECT that both of them already passed.
+test('overlapping voids cannot reverse credit or stock twice', () => {
+  const fixture = shop();
+  const saleId = sellOnAccount(fixture);
+  const customer = onlyCustomer(fixture.db);
+  const args = {
+    saleId,
+    reason: 'Rang up the wrong customer',
+    userId: fixture.manager,
+    now: '2026-08-22T10:00:00.000Z',
+  };
+
+  try {
+    assert.equal(voidSale(fixture.db, args), true, 'the first caller voids the sale');
+    assert.equal(voidSale(fixture.db, args), false, 'the second loses the UPDATE');
+
+    assert.equal(customerBalance(fixture.db, customer), 0);
+    const ledger = customerLedger(fixture.db, customer);
+    assert.equal(ledger.filter((row) => row.type === 'CHARGE').length, 1, 'the charge stays');
+    assert.equal(ledger.filter((row) => row.type === 'REVERSAL').length, 1, 'one reversal, not two');
+    assert.equal(stockLevel(fixture.db, fixture.bread.id), 0, 'stock came back once');
+    assert.equal(
+      fixture.db.prepare(`SELECT COUNT(*) AS n FROM stock_movements WHERE type = 'ADJUSTMENT'`).get().n,
+      1
+    );
+    assert.equal(
+      fixture.db.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'VOID' AND entity_id = ?`).get(saleId)
+        .n,
+      1
+    );
+  } finally {
+    fixture.db.close();
+  }
+});
+
+test('two void requests in flight still reverse the account once', async () => {
+  const fixture = shop();
+  const saleId = sellOnAccount(fixture);
+  const customer = onlyCustomer(fixture.db);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    const [first, second] = await Promise.all([
+      post(base, `/sales/${saleId}/void`, GOOD, cookie),
+      post(base, `/sales/${saleId}/void`, GOOD, cookie),
+    ]);
+
+    const statuses = [first.status, second.status].sort();
+    assert.deepEqual(statuses, [302, 400], 'one void goes through; the other is refused');
+    assert.equal(customerBalance(fixture.db, customer), 0);
+    assert.equal(customerLedger(fixture.db, customer).filter((row) => row.type === 'REVERSAL').length, 1);
+    assert.equal(stockLevel(fixture.db, fixture.bread.id), 0);
+    assert.equal(
+      fixture.db.prepare(`SELECT COUNT(*) AS n FROM stock_movements WHERE type = 'ADJUSTMENT'`).get().n,
+      1
+    );
   } finally {
     await stopApp(server, fixture.db);
   }

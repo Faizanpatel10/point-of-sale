@@ -3,8 +3,7 @@ import { receiptData, receiptText, receiptEscPos } from '../lib/receipt.js';
 import { formatRands } from '../lib/money.js';
 import { parseWeight } from '../lib/weight.js';
 import { verifyManager } from '../lib/users.js';
-import { recordReversal } from '../lib/credit.js';
-import { recordAudit } from '../lib/audit.js';
+import { voidSale } from '../lib/sales.js';
 import { returnSale, returnedQty } from '../lib/returns.js';
 import { formatStockQty } from '../lib/stock.js';
 import { userFromRequest } from '../lib/session.js';
@@ -116,7 +115,7 @@ export function salesRoutes(db) {
   // Voiding is how a mistake is corrected: the sale stays exactly as it was
   // recorded and is marked void on top, so the original is still readable.
   router.post('/:id/void', (request, response) => {
-    const sale = db.prepare('SELECT id, sale_number, status FROM sales WHERE id = ?').get(request.params.id);
+    const sale = db.prepare('SELECT id, sale_number FROM sales WHERE id = ?').get(request.params.id);
     if (!sale) return response.status(404).send('Not found');
 
     const cashier = userFromRequest(db, request);
@@ -134,67 +133,11 @@ export function salesRoutes(db) {
       return response.status(401).render('sales/void-refused', { sale, message: t('sales.voidManagerNeeded'), t });
     }
 
-    // Twice would return the stock twice and invent goods out of nothing.
-    if (sale.status === 'VOID') {
+    // The UPDATE inside voidSale is the gate. A SELECT of VOID here would
+    // miss two callers who both still saw COMPLETE.
+    if (!voidSale(db, { saleId: sale.id, reason, userId: managerId })) {
       return response.status(400).render('sales/void-refused', { sale, message: t('sales.alreadyVoid'), t });
     }
-
-    const now = new Date().toISOString();
-    db.transaction(() => {
-      db.prepare(
-        `UPDATE sales SET status = 'VOID', void_reason = ?, voided_by = ?, voided_at = ?
-          WHERE id = ? AND status = 'COMPLETE'`
-      ).run(reason, managerId, now, sale.id);
-
-      // The goods came back over the counter, so the stock comes back too —
-      // as its own movement, because the original one still happened.
-      const addMovement = db.prepare(
-        `INSERT INTO stock_movements (product_id, type, qty_change, reference, reason, datetime, user_id)
-         VALUES (?, 'ADJUSTMENT', ?, ?, ?, ?, ?)`
-      );
-      for (const line of db
-        .prepare('SELECT product_id, qty FROM sale_items WHERE sale_id = ?')
-        .all(sale.id)) {
-        // An open-price line has no product, so no stock went out and none
-        // comes back — the same rule completeSale applies on the way in.
-        if (line.product_id == null) continue;
-        addMovement.run(
-          line.product_id,
-          line.qty,
-          sale.sale_number,
-          `Void of sale ${sale.sale_number}: ${reason}`,
-          now,
-          managerId
-        );
-      }
-
-      // Anything that went on an account comes off it, for the same reason the
-      // stock comes back: the goods were never bought. Only the credit part of
-      // a split sale was ever a debt, so only that part is reversed.
-      for (const credit of db
-        .prepare(
-          `SELECT customer_id, amount_cents FROM payments
-            WHERE sale_id = ? AND method = 'CREDIT' AND customer_id IS NOT NULL`
-        )
-        .all(sale.id)) {
-        recordReversal(db, {
-          customerId: credit.customer_id,
-          amountCents: credit.amount_cents,
-          saleId: sale.id,
-          userId: managerId,
-        });
-      }
-
-      recordAudit(db, {
-        userId: managerId,
-        action: 'VOID',
-        entity: 'sale',
-        entityId: sale.id,
-        before: { status: 'COMPLETE' },
-        after: { sale_number: sale.sale_number, reason },
-        now,
-      });
-    })();
 
     return response.redirect(`/sales/${sale.id}/receipt`);
   });
