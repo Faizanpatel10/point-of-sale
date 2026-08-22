@@ -105,6 +105,7 @@
   "products.showDeactivated": "Show deactivated",
   "products.deactivatedFlag": "Deactivated",
   "products.save": "Save",
+  "products.priceLocked": "A cashier cannot change the price. Ask a manager.",
   "products.newTitle": "New product",
   "products.editTitle": "Edit product",
   "products.moreOptions": "More options",

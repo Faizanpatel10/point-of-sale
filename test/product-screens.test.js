@@ -601,13 +601,13 @@ test('POST /products/:id updates the product', async () => {
         name: 'Sugar 2kg',
         sell_by: 'EACH',
         vat_code: 'STD',
-        price: '42.50',
-        cost: '31.00',
+        price: '39.99',
+        cost: '32.00',
       }, cookie);
 
     assert.equal(response.status, 302);
     const row = db.prepare('SELECT price_cents, cost_cents FROM products WHERE id = ?').get(id);
-    assert.deepEqual(row, { price_cents: 4250, cost_cents: 3100 });
+    assert.deepEqual(row, { price_cents: 3999, cost_cents: 3200 });
   } finally {
     await stopApp(server, db);
   }

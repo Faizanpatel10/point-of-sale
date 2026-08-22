@@ -13,6 +13,7 @@ import {
   costPerChildUnit,
   listBarcodes,
 } from '../lib/products.js';
+import { changeProductPrice } from '../lib/prices.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
@@ -242,12 +243,33 @@ export function productRoutes(db) {
 
   router.post('/:id', (request, response) => {
     const { id } = request.params;
+    const user = userFromRequest(db, request);
+    const current = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+    if (!current) return response.status(404).send('Not found');
 
     try {
+      const fields = fieldsFromForm(request.body);
+      // The dedicated prices screen already records a shelf-price change.
+      // This form used not to, so a cashier could move what everyone pays
+      // tomorrow and leave no trace.
+      if (fields.price_cents !== current.price_cents && user.role === 'cashier') {
+        return renderForm(response, {
+          product: current,
+          action: `/products/${id}`,
+          title: t('products.editTitle'),
+          error: t('products.priceLocked'),
+          status: 400,
+        });
+      }
+
       // One transaction: a rejected link or barcode must not leave the name and
       // price edits applied on their own.
       db.transaction(() => {
-        updateProduct(db, id, fieldsFromForm(request.body));
+        const { price_cents, ...rest } = fields;
+        updateProduct(db, id, rest);
+        if (price_cents !== current.price_cents) {
+          changeProductPrice(db, id, price_cents, user.id);
+        }
         applyParentLink(db, id, request.body);
         applyBarcode(db, id, request.body);
       })();
