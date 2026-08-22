@@ -245,5 +245,19 @@
   "stock.type.WASTE": "Damaged",
   "stock.type.BREAK_PACK": "Broke a pack",
   "stock.type.GIVEAWAY": "Giveaway",
-  "stock.type.PERSONAL": "Personal use"
+  "stock.type.PERSONAL": "Personal use",
+  "reports.title": "Day's figures",
+  "reports.date": "Day",
+  "reports.show": "Show",
+  "reports.takings": "Takings",
+  "reports.saleCount": "Sales",
+  "reports.payments": "How it was paid",
+  "reports.adjustments": "Adjustments",
+  "reports.cashUp": "Cash up",
+  "reports.noShift": "No till was opened this day.",
+  "reports.shiftOpen": "Still open — cash up to see the difference.",
+  "reports.topSellers": "Sold most",
+  "reports.noneSold": "Nothing sold this day.",
+  "reports.denied": "Only a manager or the owner can open the day's figures.",
+  "reports.badDate": "That day could not be read."
 }

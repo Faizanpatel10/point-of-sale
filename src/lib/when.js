@@ -38,3 +38,21 @@ export function formatWhen(iso) {
   const { date, time } = parts(iso);
   return `${date} ${time}`;
 }
+
+export function shopToday(now = new Date()) {
+  return shopDate(now.toISOString());
+}
+
+// Inclusive start and exclusive end of a Johannesburg calendar day, as UTC
+// ISO strings. South Africa has no daylight saving: the offset is always +02.
+export function shopDayBounds(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new Error('Invalid shop date');
+  }
+  const from = new Date(`${date}T00:00:00+02:00`);
+  if (Number.isNaN(from.getTime())) {
+    throw new Error('Invalid shop date');
+  }
+  const to = new Date(from.getTime() + 24 * 60 * 60 * 1000);
+  return { from: from.toISOString(), to: to.toISOString() };
+}

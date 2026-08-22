@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('reports.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('reports.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <form method="get" action="/report" class="inline">
+      <label for="date"><%= t('reports.date') %></label>
+      <input id="date" type="date" name="date" value="<%= date %>" />
+      <button type="submit"><%= t('reports.show') %></button>
+    </form>
+
+    <% if (report) { %>
+      <p class="total"><%= t('reports.takings') %> <%= formatRands(report.salesTotalCents) %></p>
+      <p><%= t('reports.saleCount') %> <%= report.saleCount %></p>
+
+      <h2><%= t('reports.payments') %></h2>
+      <table>
+        <tbody>
+          <tr>
+            <td><%= t('till.payCash') %></td>
+            <td class="amount"><%= formatRands(report.payments.CASH) %></td>
+          </tr>
+          <tr>
+            <td><%= t('till.payCard') %></td>
+            <td class="amount"><%= formatRands(report.payments.CARD) %></td>
+          </tr>
+          <tr>
+            <td><%= t('till.payEft') %></td>
+            <td class="amount"><%= formatRands(report.payments.EFT) %></td>
+          </tr>
+          <tr>
+            <td><%= t('till.payCredit') %></td>
+            <td class="amount"><%= formatRands(report.payments.CREDIT) %></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2><%= t('reports.adjustments') %></h2>
+      <table>
+        <tbody>
+          <tr>
+            <td><%= t('till.roundDown') %></td>
+            <td class="amount"><%= formatRands(report.adjustments.ROUNDING) %></td>
+          </tr>
+          <tr>
+            <td><%= t('till.discount') %></td>
+            <td class="amount"><%= formatRands(report.adjustments.DISCOUNT) %></td>
+          </tr>
+          <tr>
+            <td><%= t('till.giveaway') %></td>
+            <td class="amount"><%= formatRands(report.adjustments.GIVEAWAY) %></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2><%= t('reports.cashUp') %></h2>
+      <% if (report.shifts.length === 0) { %>
+        <p><%= t('reports.noShift') %></p>
+      <% } else { %>
+        <table>
+          <thead>
+            <tr>
+              <th><%= t('shift.expected') %></th>
+              <th class="amount"><%= t('shift.counted') %></th>
+              <th class="amount"><%= t('shift.difference') %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% report.shifts.forEach(function (shift) { %>
+              <tr>
+                <% if (shift.closed_at) { %>
+                  <td class="amount"><%= formatRands(shift.expected_cash_cents) %></td>
+                  <td class="amount"><%= formatRands(shift.counted_cash_cents) %></td>
+                  <td class="amount"><%= formatRands(shift.variance_cents) %></td>
+                <% } else { %>
+                  <td colspan="3"><%= t('reports.shiftOpen') %></td>
+                <% } %>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+
+      <h2><%= t('reports.topSellers') %></h2>
+      <% if (report.topSellers.length === 0) { %>
+        <p><%= t('reports.noneSold') %></p>
+      <% } else { %>
+        <table>
+          <thead>
+            <tr>
+              <th><%= t('products.name') %></th>
+              <th class="amount"><%= t('sales.total') %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% report.topSellers.forEach(function (row) { %>
+              <tr>
+                <td><%= row.description %></td>
+                <td class="amount"><%= formatRands(row.cents) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    <% } %>
+  </body>
+</html>

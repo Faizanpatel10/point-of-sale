@@ -121,6 +121,7 @@ export function tillRoutes(db) {
       // The price screen is offered only to the owner. A link that always
       // refuses teaches the cashier to distrust the screen.
       isOwner: userFromRequest(db, request)?.role === 'owner',
+      canReport: ['owner', 'manager'].includes(userFromRequest(db, request)?.role),
       results: search === '' ? [] : searchByName(db, search),
       totalCents: cartTotal(cart),
       remainingCents: remaining(),
