@@ -41,7 +41,7 @@ export function customerBalance(db, customerId) {
     .get(customerId).balance;
 }
 
-// Both entries go through here so the running balance is always computed from
+// Every entry goes through here so the running balance is always computed from
 // the same place, inside the same transaction as the row it describes.
 function appendEntry(db, { customerId, type, amountCents, saleId, userId }) {
   return db.transaction(() => {
@@ -74,6 +74,18 @@ export function recordPayment(db, { customerId, amountCents, userId }) {
   }
 
   return appendEntry(db, { customerId, type: 'PAYMENT', amountCents: -amountCents, saleId: null, userId });
+}
+
+// A voided sale taken back off the account. Negative like a payment, so the
+// column still sums to the balance, but typed apart from one: the customer
+// handed over nothing, and a page that said they paid would be indefensible.
+// The charge itself is left alone, so the page still shows what was taken.
+export function recordReversal(db, { customerId, amountCents, saleId, userId }) {
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    throw new Error('A credit reversal must be a positive amount');
+  }
+
+  return appendEntry(db, { customerId, type: 'REVERSAL', amountCents: -amountCents, saleId, userId });
 }
 
 // Most owed first: the owner opens this to see who to chase.

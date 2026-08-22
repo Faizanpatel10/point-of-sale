@@ -2,6 +2,7 @@ import express from 'express';
 import { receiptData, receiptText, receiptEscPos } from '../lib/receipt.js';
 import { formatRands } from '../lib/money.js';
 import { verifyManager } from '../lib/users.js';
+import { recordReversal } from '../lib/credit.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
 
@@ -95,6 +96,23 @@ export function salesRoutes(db) {
           now,
           managerId
         );
+      }
+
+      // Anything that went on an account comes off it, for the same reason the
+      // stock comes back: the goods were never bought. Only the credit part of
+      // a split sale was ever a debt, so only that part is reversed.
+      for (const credit of db
+        .prepare(
+          `SELECT customer_id, amount_cents FROM payments
+            WHERE sale_id = ? AND method = 'CREDIT' AND customer_id IS NOT NULL`
+        )
+        .all(sale.id)) {
+        recordReversal(db, {
+          customerId: credit.customer_id,
+          amountCents: credit.amount_cents,
+          saleId: sale.id,
+          userId: managerId,
+        });
       }
     })();
 

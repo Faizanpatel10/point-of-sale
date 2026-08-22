@@ -80,13 +80,14 @@
               <td><%= shopDate(entry.datetime) %></td>
               <td><%= shopTime(entry.datetime) %></td>
               <td>
-                <% if (entry.type === 'CHARGE') { %>
-                  <%= t('credit.goods') %>
+                <% if (entry.type === 'PAYMENT') { %>
+                  <%= t('credit.paid') %>
+                <% } else { %>
+                  <%# A charge and its reversal both name the sale they came from. %>
+                  <%= entry.type === 'REVERSAL' ? t('credit.reversed') : t('credit.goods') %>
                   <% if (entry.sale_number) { %>
                     <a href="/sales/<%= entry.sale_id %>/receipt"><%= entry.sale_number %></a>
                   <% } %>
-                <% } else { %>
-                  <%= t('credit.paid') %>
                 <% } %>
               </td>
               <%# Stored signed so the column sums; shown as a plain amount,

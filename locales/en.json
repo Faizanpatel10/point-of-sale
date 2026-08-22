@@ -190,6 +190,7 @@
   "credit.recordedBy": "By",
   "credit.goods": "Goods",
   "credit.paid": "Paid",
+  "credit.reversed": "Void of sale",
   "credit.badAmount": "That amount could not be read. Type it like 20.00",
   "till.amountToPay": "They gave",
   "till.amountToPayHelp": "Leave blank if they paid exactly. Type 100 if they handed you R100.",

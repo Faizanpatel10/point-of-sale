@@ -9,6 +9,7 @@ import { createUser } from '../src/lib/users.js';
 import { addLine } from '../src/lib/cart.js';
 import { completeSale } from '../src/lib/sales.js';
 import { stockLevel } from '../src/lib/stock.js';
+import { customerBalance, customerLedger } from '../src/lib/credit.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -32,6 +33,17 @@ const sell = ({ db, cashier, bread }, quantity = 2) =>
     cashier,
     userId: cashier,
   });
+
+// The same two loaves, written to a name in the book instead of paid for.
+const sellOnAccount = ({ db, cashier, bread }, name = 'Thandi') =>
+  completeSale(db, {
+    cart: addLine([], bread, 2),
+    payments: [{ method: 'CREDIT', amount_cents: 3500, customer_name: name }],
+    adjustments: [],
+    userId: cashier,
+  });
+
+const onlyCustomer = (db) => db.prepare('SELECT id FROM customers').get().id;
 
 async function startApp(db) {
   const server = createApp(db).listen(0);
@@ -253,6 +265,172 @@ test('More offers to void the sale just rung up', async () => {
     assert.match(till, new RegExp(`/sales/${saleId}/void`), 'a void form for the sale just made');
     assert.match(till, /name="manager_pin"/, 'which asks for a manager');
     assert.match(till, /name="reason"/);
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+// Goods that went back over the counter were never bought, so the customer
+// cannot still owe for them. Stock already comes back on a void; the debt has
+// to come back with it or the book asks for money the shop is not owed.
+test('voiding a credit sale takes the debt off the customer', async () => {
+  const fixture = shop();
+  const saleId = sellOnAccount(fixture);
+  const customer = onlyCustomer(fixture.db);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    assert.equal(customerBalance(fixture.db, customer), 3500, 'the loaves went on the account');
+
+    const cookie = await signIn(base, 'Suraya', '1111');
+    const response = await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+
+    assert.equal(response.status, 302);
+    assert.equal(customerBalance(fixture.db, customer), 0, 'and came off it');
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+test('the reversal is its own entry, and the original charge stays readable', async () => {
+  const fixture = shop();
+  const saleId = sellOnAccount(fixture);
+  const customer = onlyCustomer(fixture.db);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+
+    // Oldest first here, because the argument is about what was added on top.
+    const entries = customerLedger(fixture.db, customer).reverse();
+    assert.equal(entries.length, 2, 'the charge is not edited or deleted; a row is added');
+    assert.equal(entries[0].type, 'CHARGE');
+    assert.equal(entries[0].amount_cents, 3500, 'what was taken, still on the page');
+
+    const reversal = entries[1];
+    assert.equal(reversal.type, 'REVERSAL', 'not a payment: the customer handed over nothing');
+    assert.equal(reversal.amount_cents, -3500);
+    assert.equal(reversal.balance_after_cents, 0, 'the running balance agrees with the sum');
+    assert.equal(reversal.sale_id, saleId, 'so the page links the sale that was voided');
+    assert.equal(reversal.user_id, fixture.manager, 'the manager who allowed the void');
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+test('the page calls it a void, not a payment they never made', async () => {
+  const fixture = shop();
+  const saleId = sellOnAccount(fixture);
+  const customer = onlyCustomer(fixture.db);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+
+    const page = await (await fetch(`${base}/credit/${customer}`, { headers: { cookie } })).text();
+
+    assert.match(page, /Void of sale/, 'the entry says what it is');
+    assert.equal(
+      (page.match(/Paid/g) ?? []).length,
+      0,
+      'nothing on the page claims the customer handed money over'
+    );
+    assert.match(page, /Owes R0\.00/, 'and the balance at the top agrees');
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+test('a credit sale cannot be reversed twice', async () => {
+  const fixture = shop();
+  const saleId = sellOnAccount(fixture);
+  const customer = onlyCustomer(fixture.db);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+    const again = await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+
+    assert.equal(again.status, 400);
+    // Twice would leave the shop owing the customer money they never paid.
+    assert.equal(customerBalance(fixture.db, customer), 0);
+    assert.equal(customerLedger(fixture.db, customer).length, 2);
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+test('a refused void leaves the debt exactly where it was', async () => {
+  const fixture = shop();
+  const saleId = sellOnAccount(fixture);
+  const customer = onlyCustomer(fixture.db);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    await post(base, `/sales/${saleId}/void`, { ...GOOD, manager_pin: '0000' }, cookie);
+    await post(base, `/sales/${saleId}/void`, { ...GOOD, reason: '  ' }, cookie);
+
+    assert.equal(customerBalance(fixture.db, customer), 3500);
+    assert.equal(customerLedger(fixture.db, customer).length, 1);
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+// Part cash, part on account. Only the credit part was ever owed, so only the
+// credit part comes back off the book.
+test('a split sale reverses only what went on the account', async () => {
+  const fixture = shop();
+  const saleId = completeSale(fixture.db, {
+    cart: addLine([], fixture.bread, 2),
+    payments: [
+      { method: 'CASH', amount_cents: 1500 },
+      { method: 'CREDIT', amount_cents: 2000, customer_name: 'Thandi' },
+    ],
+    adjustments: [],
+    userId: fixture.cashier,
+  });
+  const customer = onlyCustomer(fixture.db);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    assert.equal(customerBalance(fixture.db, customer), 2000);
+
+    const cookie = await signIn(base, 'Suraya', '1111');
+    await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+
+    assert.equal(customerBalance(fixture.db, customer), 0);
+    const reversal = customerLedger(fixture.db, customer)[0];
+    assert.equal(reversal.amount_cents, -2000, 'the cash part was never a debt');
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+// They paid the account down before the mistake was found. Reversing the whole
+// charge then leaves the shop owing them, which is exactly what is true.
+test('a debt already part paid reverses in full, even below zero', async () => {
+  const fixture = shop();
+  const saleId = sellOnAccount(fixture);
+  const customer = onlyCustomer(fixture.db);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    await post(base, `/credit/${customer}/payment`, { amount: '35.00' }, cookie);
+    assert.equal(customerBalance(fixture.db, customer), 0, 'settled in full');
+
+    await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+
+    assert.equal(
+      customerBalance(fixture.db, customer),
+      -3500,
+      'the shop owes them the money they handed over for goods it took back'
+    );
   } finally {
     await stopApp(server, fixture.db);
   }
