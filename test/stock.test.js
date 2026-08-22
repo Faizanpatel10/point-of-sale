@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
-import { stockLevel } from '../src/lib/stock.js';
+import {
+  stockLevel,
+  receiveStock,
+  writeOffWaste,
+  takeForPersonal,
+  countStock,
+} from '../src/lib/stock.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
@@ -64,11 +70,98 @@ test('stock_movements table has the expected columns', () => {
 
 // Matched on the message: a bare assert.throws would be satisfied by
 // "no such table" and would pass before the migration existed.
-test('stock_movements rejects a movement type that is not one of the six', () => {
+test('stock_movements rejects a movement type that is not one of the allowed ones', () => {
   const db = migrated();
   const user = insertUser(db);
   const product = insertProduct(db);
   assert.throws(() => move(db, product, user, { type: 'SHRINKAGE' }), /CHECK constraint failed/);
+  db.close();
+});
+
+test('personal use is its own movement type, not a giveaway', () => {
+  const db = migrated();
+  const user = insertUser(db);
+  const product = insertProduct(db);
+
+  move(db, product, user, { type: 'PERSONAL', qty_change: -1, reason: 'Staff lunch' });
+
+  const row = db
+    .prepare('SELECT type, qty_change, reason FROM stock_movements WHERE product_id = ?')
+    .get(product);
+  assert.deepEqual(row, { type: 'PERSONAL', qty_change: -1, reason: 'Staff lunch' });
+  db.close();
+});
+
+test('receiving stock adds a purchase and the level rises', () => {
+  const db = migrated();
+  const user = insertUser(db);
+  const product = insertProduct(db);
+
+  receiveStock(db, { productId: product, qty: 24, userId: user });
+
+  assert.equal(stockLevel(db, product), 24);
+  const row = db.prepare('SELECT type, qty_change FROM stock_movements WHERE product_id = ?').get(product);
+  assert.deepEqual(row, { type: 'PURCHASE', qty_change: 24 });
+  db.close();
+});
+
+test('damage writes waste out of stock, and will not without a reason', () => {
+  const db = migrated();
+  const user = insertUser(db);
+  const product = insertProduct(db);
+  receiveStock(db, { productId: product, qty: 10, userId: user });
+
+  assert.throws(() => writeOffWaste(db, { productId: product, qty: 2, reason: '  ', userId: user }), /reason/i);
+
+  writeOffWaste(db, { productId: product, qty: 2, reason: 'Dropped', userId: user });
+
+  assert.equal(stockLevel(db, product), 8);
+  const row = db
+    .prepare("SELECT type, qty_change, reason FROM stock_movements WHERE type = 'WASTE'")
+    .get();
+  assert.deepEqual(row, { type: 'WASTE', qty_change: -2, reason: 'Dropped' });
+  db.close();
+});
+
+test('personal use writes its own type out of stock, and will not without a reason', () => {
+  const db = migrated();
+  const user = insertUser(db);
+  const product = insertProduct(db);
+  receiveStock(db, { productId: product, qty: 10, userId: user });
+
+  takeForPersonal(db, { productId: product, qty: 1, reason: 'Staff lunch', userId: user });
+
+  assert.equal(stockLevel(db, product), 9);
+  const row = db
+    .prepare("SELECT type, qty_change FROM stock_movements WHERE type = 'PERSONAL'")
+    .get();
+  assert.deepEqual(row, { type: 'PERSONAL', qty_change: -1 });
+  db.close();
+});
+
+test('a count records the variance, not the number that was typed', () => {
+  const db = migrated();
+  const user = insertUser(db);
+  const product = insertProduct(db);
+  receiveStock(db, { productId: product, qty: 24, userId: user });
+
+  countStock(db, { productId: product, counted: 20, reason: 'Friday count', userId: user });
+
+  assert.equal(stockLevel(db, product), 20);
+  const row = db
+    .prepare("SELECT type, qty_change, reason FROM stock_movements WHERE type = 'ADJUSTMENT'")
+    .get();
+  assert.deepEqual(row, { type: 'ADJUSTMENT', qty_change: -4, reason: 'Friday count' });
+  db.close();
+});
+
+test('receiving nothing is refused and the level does not move', () => {
+  const db = migrated();
+  const user = insertUser(db);
+  const product = insertProduct(db);
+
+  assert.throws(() => receiveStock(db, { productId: product, qty: 0, userId: user }));
+  assert.equal(stockLevel(db, product), 0);
   db.close();
 });
 

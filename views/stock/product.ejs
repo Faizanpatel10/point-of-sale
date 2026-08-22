@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= product.name %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= product.name %></h1>
+    <p><a href="/stock">← <%= t('stock.title') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <p class="total"><%= t('stock.onHand') %> <%= formatStockQty(product.sell_by, level) %></p>
+    <p><small><%= product.sell_by === 'WEIGHT' ? t('stock.qtyHelpWeight') : t('stock.qtyHelpEach') %></small></p>
+
+    <section>
+      <h2><%= t('stock.receive') %></h2>
+      <form method="post" action="/stock/<%= product.id %>">
+        <p>
+          <label>
+            <%= t('stock.qty') %>
+            <input name="qty" inputmode="decimal" autocomplete="off" />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('stock.note') %>
+            <input name="reason" autocomplete="off" />
+          </label>
+        </p>
+        <button type="submit" name="kind" value="receive"><%= t('stock.receive') %></button>
+      </form>
+    </section>
+
+    <section>
+      <h2><%= t('stock.count') %></h2>
+      <form method="post" action="/stock/<%= product.id %>">
+        <p>
+          <label>
+            <%= t('stock.counted') %>
+            <input name="qty" inputmode="decimal" autocomplete="off" />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('till.reason') %>
+            <input name="reason" autocomplete="off" />
+          </label>
+        </p>
+        <button type="submit" name="kind" value="count"><%= t('stock.count') %></button>
+      </form>
+    </section>
+
+    <section>
+      <h2><%= t('stock.waste') %></h2>
+      <form method="post" action="/stock/<%= product.id %>">
+        <p>
+          <label>
+            <%= t('stock.qty') %>
+            <input name="qty" inputmode="decimal" autocomplete="off" />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('till.reason') %>
+            <input name="reason" autocomplete="off" />
+          </label>
+        </p>
+        <button type="submit" name="kind" value="waste"><%= t('stock.waste') %></button>
+      </form>
+    </section>
+
+    <section>
+      <h2><%= t('stock.personal') %></h2>
+      <form method="post" action="/stock/<%= product.id %>">
+        <p>
+          <label>
+            <%= t('stock.qty') %>
+            <input name="qty" inputmode="decimal" autocomplete="off" />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('till.reason') %>
+            <input name="reason" autocomplete="off" />
+          </label>
+        </p>
+        <button type="submit" name="kind" value="personal"><%= t('stock.personal') %></button>
+      </form>
+    </section>
+
+    <section>
+      <h2><%= t('stock.history') %></h2>
+      <% if (movements.length === 0) { %>
+        <p><%= t('stock.noMovements') %></p>
+      <% } else { %>
+        <table>
+          <thead>
+            <tr>
+              <th><%= t('sales.when') %></th>
+              <th><%= t('stock.what') %></th>
+              <th class="amount"><%= t('stock.qty') %></th>
+              <th><%= t('till.reason') %></th>
+              <th><%= t('credit.recordedBy') %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% movements.forEach(function (row) { %>
+              <tr>
+                <td><%= formatWhen(row.datetime) %></td>
+                <td><%= t('stock.type.' + row.type) %></td>
+                <td class="amount"><%= formatStockQty(product.sell_by, row.qty_change) %></td>
+                <td><%= row.reason || '' %></td>
+                <td><%= row.user_name %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </section>
+  </body>
+</html>

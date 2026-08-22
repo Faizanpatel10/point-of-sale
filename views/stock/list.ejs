@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('stock.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('stock.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <form method="get" action="/stock" class="inline">
+      <label for="q"><%= t('stock.find') %></label>
+      <input id="q" type="search" name="q" value="<%= search %>" autocomplete="off" autofocus />
+      <button type="submit"><%= t('stock.find') %></button>
+    </form>
+
+    <% if (products.length === 0) { %>
+      <p><%= t('stock.none') %></p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('products.name') %></th>
+            <th class="amount"><%= t('stock.onHand') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% products.forEach(function (product) { %>
+            <tr>
+              <td><a href="/stock/<%= product.id %>"><%= product.name %></a></td>
+              <td class="amount"><%= formatStockQty(product.sell_by, product.level) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </body>
+</html>
