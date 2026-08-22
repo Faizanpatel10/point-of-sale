@@ -7,7 +7,9 @@ import { completeSale } from '../lib/sales.js';
 import { parseWeight } from '../lib/weight.js';
 import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/money.js';
 import { getSession, userFromRequest } from '../lib/session.js';
+import { findCustomerByName, wouldExceedLimit } from '../lib/credit.js';
 import { t } from '../lib/strings.js';
+import { formatWhen } from '../lib/when.js';
 
 const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
 
@@ -29,9 +31,6 @@ const OPEN_PRICE_ITEM = (priceCents) => ({
   vat_code: 'ZER',
   price_cents: priceCents,
 });
-// The quick-cash buttons: every note in circulation here. A whitelist, so a
-// crafted post cannot tender an amount that no note is.
-const NOTES = [1000, 2000, 5000, 10000, 20000];
 
 // The whole sale in progress lives in memory and nowhere else, and is
 // deliberately not written to the database until it completes. A cart is not
@@ -68,10 +67,24 @@ export function tillRoutes(db) {
     if (cart.length === 0 || remaining() !== 0) return;
 
     const saleId = completeSale(db, { cart, payments, adjustments, userId });
-    const { sale_number } = db
-      .prepare('SELECT sale_number FROM sales WHERE id = ?')
+    const { sale_number, datetime } = db
+      .prepare('SELECT sale_number, datetime FROM sales WHERE id = ?')
       .get(saleId);
-    lastSale = { saleId, number: sale_number, changeCents };
+    const credit = payments.find((payment) => payment.method === 'CREDIT');
+    lastSale = {
+      saleId,
+      number: sale_number,
+      changeCents,
+      totalCents: cartTotal(cart),
+      datetime,
+      when: formatWhen(datetime),
+      lines: cart.map((line) => ({
+        description: line.description,
+        qty: line.qty,
+        line_total_cents: line.line_total_cents,
+      })),
+      customerName: credit?.customer_name ?? null,
+    };
     resetSale();
   };
 
@@ -89,18 +102,21 @@ export function tillRoutes(db) {
   const showTill = (
     request,
     response,
-    { search = '', status = 200, error = null, needManager = null, needCustomer = false } = {}
+    { search = '', status = 200, error = null, needManager = null, needCustomer = false, needCardConfirm = false, cardAmount = '' } = {}
   ) =>
     response.status(status).render('till/index', {
       cart,
       search,
-      // When set, the round-down on the till grows manager fields and keeps
-      // the amount already typed. A cashier in a queue must always have a way
-      // forward, never a refusal with nowhere to go.
+      // Price overrides still ask for a manager on the till, in the line
+      // being changed. Rounding asks on More, where that form now lives.
       needManager,
       // Shown after Credit is pressed without a name: the name and phone
       // appear beside the pay buttons instead of on screen all day.
       needCustomer,
+      // Card waits for Yes: the machine can decline, and the sale must not
+      // be written until the cashier has seen it go through.
+      needCardConfirm,
+      cardAmount,
       // The price screen is offered only to the owner. A link that always
       // refuses teaches the cashier to distrust the screen.
       isOwner: userFromRequest(db, request)?.role === 'owner',
@@ -108,10 +124,27 @@ export function tillRoutes(db) {
       totalCents: cartTotal(cart),
       remainingCents: remaining(),
       tenderedCents,
-      notes: NOTES,
       parked,
       lastSale,
       error,
+      formatRands,
+      formatWhen,
+      t,
+    });
+
+  const showMore = (
+    request,
+    response,
+    { status = 200, error = null, needManager = null } = {}
+  ) =>
+    response.status(status).render('till/more', {
+      parked,
+      lastSale,
+      remainingCents: remaining(),
+      error,
+      // A large round-down asks here, on More, rather than dumping manager
+      // fields onto the busy till.
+      needManager,
       formatRands,
       t,
     });
@@ -123,16 +156,7 @@ export function tillRoutes(db) {
   // Everything the cashier reaches for occasionally, on one page behind one
   // labelled button. Keeping them on the till meant a screen of buttons that
   // are wrong to press during an ordinary sale.
-  router.get('/more', (request, response) =>
-    response.render('till/more', {
-      parked,
-      lastSale,
-      remainingCents: remaining(),
-      error: null,
-      formatRands,
-      t,
-    })
-  );
+  router.get('/more', (request, response) => showMore(request, response));
 
   // One box, three behaviours, decided by what was typed:
   //
@@ -294,19 +318,7 @@ export function tillRoutes(db) {
     return response.redirect('/till');
   });
 
-  // Quick-cash: the notes the customer handed over, tapped in combination.
-  router.post('/tender', (request, response) => {
-    if (request.body.exact !== undefined) {
-      tenderedCents = roundToFiveCents(remaining());
-    } else if (request.body.clear !== undefined) {
-      tenderedCents = 0;
-    } else {
-      const note = Number.parseInt(String(request.body.amount ?? ''), 10);
-      if (NOTES.includes(note)) tenderedCents += note;
-    }
-
-    return response.redirect('/till');
-  });
+  // Quick-cash note buttons are gone: the cashier types what was handed over.
 
   router.post('/pay', (request, response) => {
     const userId = userIdFrom(request);
@@ -344,6 +356,15 @@ export function tillRoutes(db) {
         });
       }
 
+      const existing = findCustomerByName(db, customerName);
+      if (existing && wouldExceedLimit(db, existing.id, amountCents)) {
+        return showTill(request, response, {
+          status: 400,
+          error: t('till.overLimit'),
+          needCustomer: true,
+        });
+      }
+
       // The name travels with the payment and is resolved to a customer when
       // the sale completes, so an abandoned cart leaves no page in the book.
       payments.push({
@@ -357,13 +378,14 @@ export function tillRoutes(db) {
     }
 
     if (method === 'CASH') {
-      // The Amount box holds whatever the customer actually handed over. It
-      // adds to any notes already tapped, because a customer pays with a note
-      // and coins, and no combination of buttons makes R25.
+      // Blank Cash means they handed over what is owed. A typed amount is
+      // what they actually gave — R100 on a R50 sale, or R25 toward a split.
       const typedTender = String(request.body.amount ?? '').trim();
-      let tendered = tenderedCents;
+      let tendered;
 
-      if (typedTender !== '') {
+      if (typedTender === '') {
+        tendered = roundToFiveCents(remaining());
+      } else {
         let typedCents;
         try {
           typedCents = parseRands(typedTender);
@@ -376,11 +398,11 @@ export function tillRoutes(db) {
         if (!Number.isInteger(typedCents) || typedCents <= 0) {
           return showTill(request, response, { status: 400, error: t('till.badAmount') });
         }
-        tendered += typedCents;
+        tendered = typedCents;
       }
 
       if (tendered === 0) {
-        return showTill(request, response, { status: 400, error: t('till.tenderFirst') });
+        return showTill(request, response, { status: 400, error: t('till.badAmount') });
       }
 
       const due = remaining();
@@ -414,7 +436,7 @@ export function tillRoutes(db) {
 
     // Card and EFT stay exact to the cent: no coins are involved. A blank
     // amount means the whole remaining balance.
-    const typed = String(request.body.amount ?? '').trim();
+    const typed = String(request.body.amount || request.body.card_amount || '').trim();
     let amountCents;
     try {
       amountCents = typed === '' ? remaining() : parseRands(typed);
@@ -423,6 +445,14 @@ export function tillRoutes(db) {
     }
     if (amountCents <= 0 || amountCents > remaining()) {
       return showTill(request, response, { status: 400, error: t('till.overRemaining') });
+    }
+
+    if (method === 'CARD' && request.body.card_ok !== '1') {
+      return showTill(request, response, {
+        status: 400,
+        needCardConfirm: true,
+        cardAmount: typed,
+      });
     }
 
     payments.push({ method, amount_cents: amountCents });
@@ -463,12 +493,20 @@ export function tillRoutes(db) {
       // the three cannot drift apart on who counts as authority.
       const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);
       if (managerId === null) {
+        const needManager = { type, amount: String(request.body.amount ?? '').trim() };
+        // Rounding lives on More. Asking for the PIN on the till would put
+        // manager fields back on the busy screen we just cleared.
+        if (type === 'ROUNDING') {
+          return showMore(request, response, {
+            status: 401,
+            error: t('till.managerNeeded'),
+            needManager,
+          });
+        }
         return showTill(request, response, {
           status: 401,
           error: t('till.managerNeeded'),
-          // Handed back so the till can ask for the signature in place,
-          // holding the amount the cashier already typed.
-          needManager: { type, amount: String(request.body.amount ?? '').trim() },
+          needManager,
         });
       }
       authorisedBy = managerId;
@@ -482,6 +520,13 @@ export function tillRoutes(db) {
   // Nothing was ever written, so voiding is simply forgetting.
   router.post('/void', (request, response) => {
     resetSale();
+    lastSale = null;
+    return response.redirect('/till');
+  });
+
+  // The change is still on screen so the cashier can count it out. This puts
+  // the till back to empty for the next person; the sale is already recorded.
+  router.post('/next', (request, response) => {
     lastSale = null;
     return response.redirect('/till');
   });

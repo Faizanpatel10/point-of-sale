@@ -12,6 +12,9 @@
       <a href="/credit">← <%= t('credit.title') %></a>
       <% if (customer.phone) { %> — <%= customer.phone %><% } %>
     </p>
+    <% if (customer.address) { %>
+      <p><%= customer.address %></p>
+    <% } %>
 
     <% if (error) { %>
       <p role="alert"><%= error %></p>
@@ -19,16 +22,41 @@
 
     <p class="total"><%= t('credit.owes') %> <%= formatRands(balanceCents) %></p>
 
-    <%# Taking money against the account. The commonest thing done on this
-        page, so it is above the history rather than below it. %>
-    <form method="post" action="/credit/<%= customer.id %>/payment" class="inline">
-      <label for="amount"><%= t('credit.payment') %></label>
-      <span class="money-field money-field--inline">
-        <span class="money-prefix" aria-hidden="true">R</span>
-        <input id="amount" class="money-box" name="amount" inputmode="decimal" autocomplete="off" />
-      </span>
-      <button type="submit"><%= t('credit.recordPayment') %></button>
-    </form>
+    <% if (receivedCents != null) { %>
+      <p class="sale-ok" id="payment-ok">
+        <%= t('credit.took') %> <%= formatRands(receivedCents) %>.
+        <%= t('credit.stillOwes') %> <%= formatRands(balanceCents) %>.
+      </p>
+    <% } %>
+
+    <section class="credit-action">
+      <form method="post" action="/credit/<%= customer.id %>/payment">
+        <label for="amount" class="box-label money-label"><%= t('credit.theyPaid') %></label>
+        <div class="money-field">
+          <span class="money-prefix" aria-hidden="true">R</span>
+          <input id="amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" autofocus />
+        </div>
+        <button type="submit" class="pay"><%= t('credit.takePayment') %></button>
+      </form>
+    </section>
+
+    <section class="credit-action">
+      <form method="post" action="/credit/<%= customer.id %>/limit">
+        <label for="credit-limit" class="box-label money-label"><%= t('credit.limit') %></label>
+        <div class="money-field">
+          <span class="money-prefix" aria-hidden="true">R</span>
+          <input
+            id="credit-limit"
+            class="money-box money-box--large"
+            name="credit_limit"
+            inputmode="decimal"
+            autocomplete="off"
+            value="<%= customer.credit_limit_cents == null ? '' : formatRands(customer.credit_limit_cents).slice(1) %>"
+          />
+        </div>
+        <button type="submit" class="quiet"><%= t('credit.saveLimit') %></button>
+      </form>
+    </section>
 
     <h2><%= t('credit.history') %></h2>
 
@@ -38,7 +66,8 @@
       <table>
         <thead>
           <tr>
-            <th><%= t('credit.when') %></th>
+            <th><%= t('credit.date') %></th>
+            <th><%= t('credit.time') %></th>
             <th><%= t('credit.what') %></th>
             <th class="amount"><%= t('credit.amount') %></th>
             <th class="amount"><%= t('credit.balanceAfter') %></th>
@@ -48,7 +77,8 @@
         <tbody>
           <% entries.forEach(function (entry) { %>
             <tr>
-              <td><%= entry.datetime.slice(0, 16).replace('T', ' ') %></td>
+              <td><%= shopDate(entry.datetime) %></td>
+              <td><%= shopTime(entry.datetime) %></td>
               <td>
                 <% if (entry.type === 'CHARGE') { %>
                   <%= t('credit.goods') %>

@@ -59,12 +59,33 @@ test('the till carries only the everyday controls', async () => {
 
     assert.match(html, /name="entry"/, 'the one input box');
     assert.match(html, /id="total"/, 'the total');
-    assert.match(html, /class="quick-cash"/, 'the notes');
+    assert.match(html, /id="shop-clock"/, 'the shop clock');
+    assert.doesNotMatch(html, /class="quick-cash"/, 'note buttons are gone');
+    assert.doesNotMatch(html, /action="\/till\/tender"/);
     assert.match(html, /value="CASH"/);
     assert.match(html, /value="CARD"/);
-    assert.match(html, /value="EFT"/);
-    assert.match(html, /value="ROUNDING"/, 'round down');
+    assert.match(html, /value="CREDIT"/);
+    assert.doesNotMatch(html, /value="EFT"/, 'EFT is not an everyday till button');
+    assert.doesNotMatch(html, /value="ROUNDING"/, 'round down is behind More');
     assert.match(html, /href="\/till\/more"/, 'and one More button for the rest');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('Cash, Card and Credit sit on the till, not behind Other', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await till(base);
+
+    assert.doesNotMatch(html, /Scan a barcode, type a price/, 'no how-to under the item box');
+    assert.doesNotMatch(html, /Leave blank if they paid exactly/, 'no how-to under They gave');
+    assert.doesNotMatch(html, /<details/, 'nothing to open');
+    assert.match(html, /value="CASH"/);
+    assert.match(html, /value="CARD"/);
+    assert.match(html, /value="CREDIT"/);
   } finally {
     await stopApp(server, db);
   }
@@ -123,13 +144,15 @@ test('Credit is a way to pay, and asks for the name only when pressed', async ()
   }
 });
 
-test('More holds discount, giveaway, hold and void', async () => {
+test('More holds round-down, discount, giveaway, hold and void', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
   try {
     const html = await more(base);
 
+    assert.match(html, /value="ROUNDING"/, 'round down lives here');
+    assert.match(html, /value="EFT"/, 'EFT is here when it is needed');
     assert.match(html, /value="DISCOUNT"/);
     assert.match(html, /value="GIVEAWAY"/);
     assert.match(html, /action="\/till\/hold"/);
@@ -159,7 +182,7 @@ test('a held sale is recalled from More', async () => {
   }
 });
 
-test('round down still works from the till itself', async () => {
+test('round down still works from More', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
@@ -170,6 +193,21 @@ test('round down still works from the till itself', async () => {
     await post(base, '/till/adjust', { type: 'ROUNDING', amount: '0.50' }, cookie);
 
     assert.match(await till(base), /id="remaining"[\s\S]{0,120}?R17\.00/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('still to pay is not repeated when it is the same as the total', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    const html = await till(base);
+
+    assert.match(html, /id="total"[\s\S]{0,80}?R17\.50/, 'one total to look at');
+    assert.doesNotMatch(html, /id="remaining"/, 'still-to-pay is the same number, so it stays off');
   } finally {
     await stopApp(server, db);
   }
@@ -221,6 +259,130 @@ test('the change still shouts on the till after a sale', async () => {
     const html = await till(base);
     assert.match(html, /id="change"[\s\S]{0,200}?R2\.50/);
     assert.match(html, /class="total settled"/);
+    assert.doesNotMatch(html, /id="pay-form"/, 'pay buttons hide once the sale is done');
+    assert.doesNotMatch(html, /value="CASH"/);
+    assert.match(html, /action="\/till\/next"/, 'Next customer once the change is given');
+    assert.match(html, />Next customer</);
+    assert.doesNotMatch(html, /till\.nextCustomer/);
+    assert.doesNotMatch(html, /till\.wrongCash/);
+    assert.match(html, /id="wrong-cash"/, 'Wrong amount is a way off this screen');
+    assert.match(html, /id="sale-ok"/);
+    assert.match(html, /class="sale-when">\d{4}-\d{2}-\d{2} /);
+    assert.match(html, /Brown bread/, 'the done screen still names what was sold');
+    assert.doesNotMatch(html, /Nothing in the cart yet/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('Next customer clears the change and leaves an empty till', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(base, '/till/pay', { method: 'CASH', amount: '20.00' }, cookie);
+    await post(base, '/till/next', {}, cookie);
+
+    const html = await till(base);
+    assert.doesNotMatch(html, /id="change"/);
+    assert.doesNotMatch(html, /class="total settled"/);
+    assert.match(html, /value="CASH"/, 'ready for the next person');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('They gave has a Clear, so a mistyped amount goes back to empty', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await till(base);
+    assert.match(html, /id="clear-amount"/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('Credit asks for the name and a button that records it', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '14' });
+    const asked = await post(base, '/till/pay', { method: 'CREDIT' }, cookie);
+    const html = await asked.text();
+
+    assert.doesNotMatch(html, /On account/);
+    assert.match(html, />Credit</, 'the pay button is Credit, not On account');
+    assert.match(html, /name="customer_name"/);
+    assert.match(html, /id="record-credit"/);
+    assert.match(html, />Record credit</);
+    assert.doesNotMatch(html, /till\.recordCredit/);
+    assert.match(html, /id="credit-back"/, 'Back leaves Credit without recording');
+    assert.match(html, />Back</);
+    assert.doesNotMatch(html, /till\.goBack/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('after Credit the till names who was charged, not an empty home screen', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '14' });
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+
+    const html = await till(base);
+    assert.match(html, /id="sale-ok"/);
+    assert.match(html, /Thandi/);
+    assert.match(html, /R14\.00/);
+    assert.doesNotMatch(html, /Nothing in the cart yet/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('Card asks whether the machine took it before the sale is recorded', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '14' });
+    const asked = await post(base, '/till/pay', { method: 'CARD' }, cookie);
+    const html = await asked.text();
+
+    assert.equal(asked.status, 400);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
+    assert.match(html, /id="card-ask"/);
+    assert.match(html, /Did the card go through/);
+    assert.match(html, /name="card_ok"/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('No on a card leaves the sale on the till, unrecorded', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '14' });
+    await post(base, '/till/pay', { method: 'CARD' }, cookie);
+
+    const html = await till(base);
+    assert.match(html, /Item/);
+    assert.match(html, /R14\.00/);
+    assert.match(html, /value="CASH"/);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
   } finally {
     await stopApp(server, db);
   }

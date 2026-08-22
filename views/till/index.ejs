@@ -15,6 +15,7 @@
       <% if (isOwner) { %>
         <a href="/prices"><%= t('prices.title') %></a>
       <% } %>
+      <span id="shop-clock" class="shop-clock" aria-label="<%= t('till.clock') %>"></span>
     </nav>
 
     <% if (error) { %>
@@ -25,14 +26,14 @@
         on the page carries data-focus, and the script sends the cursor there:
         the item box grabbed it unconditionally before, so a customer name
         typed when the till asked for one went into the sale instead. %>
-    <% const asking = Boolean(needCustomer || needManager); %>
+    <% const asking = Boolean(needCustomer || needManager || needCardConfirm); %>
+    <% const settled = lastSale && cart.length === 0; %>
 
     <%# One box for everything: scan it, type a price, or type a name. It sits
         above everything else because it is where the whole day is spent. %>
     <form method="post" action="/till/enter" id="entry-form">
       <label for="entry" class="box-label"><%= t('till.entry') %></label>
       <input id="entry" name="entry" autocomplete="off" <%= asking ? '' : 'autofocus data-focus' %> />
-      <small><%= t('till.entryHelp') %></small>
     </form>
 
     <% if (search !== '') { %>
@@ -52,10 +53,20 @@
 
     <div class="layout">
       <section class="cart-pane">
-        <% const settled = lastSale && cart.length === 0; %>
+        <%# settled is computed once above, so the pay pane can hide too. %>
         <p class="total<%= settled ? ' settled' : '' %>" id="total"><%= formatRands(totalCents) %></p>
 
         <% if (settled) { %>
+          <p class="sale-ok" id="sale-ok">
+            <% if (lastSale.customerName) { %>
+              <%= t('till.chargedTo') %> <%= lastSale.customerName %>
+              — <%= formatRands(lastSale.totalCents) %>
+            <% } else { %>
+              <%= t('till.saleOk') %>
+            <% } %>
+          </p>
+          <p class="sale-when"><%= lastSale.when || '' %></p>
+
           <p class="change-label"><%= t('till.changeDue') %></p>
           <p class="change" id="change"><%= formatRands(lastSale.changeCents) %></p>
           <p class="change-sale">
@@ -64,11 +75,37 @@
               <%= t('till.printReceipt') %>
             </a>
           </p>
+
+          <table class="cart">
+            <thead>
+              <tr>
+                <th><%= t('till.itemHeading') %></th>
+                <th><%= t('till.qty') %></th>
+                <th class="amount"><%= t('till.lineTotal') %></th>
+              </tr>
+            </thead>
+            <tbody>
+              <% (lastSale.lines || []).forEach(function (line) { %>
+                <tr>
+                  <td><%= line.description %></td>
+                  <td><%= line.qty %></td>
+                  <td class="amount"><%= formatRands(line.line_total_cents) %></td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+
+          <form method="post" action="/till/next" id="next-customer">
+            <button type="submit" class="pay pay-cash"><%= t('till.nextCustomer') %></button>
+          </form>
+          <p>
+            <a id="wrong-cash" href="/till/more"><%= t('till.wrongCash') %></a>
+          </p>
         <% } %>
 
-        <% if (cart.length === 0) { %>
+        <% if (cart.length === 0 && !settled) { %>
           <p><%= t('till.empty') %></p>
-        <% } else { %>
+        <% } else if (cart.length > 0) { %>
           <table class="cart">
             <thead>
               <tr>
@@ -94,21 +131,6 @@
                       />
                       <%= line.sell_by === 'WEIGHT' ? 'g' : '' %>
                     </form>
-
-                    <%# One tap instead of scanning the same thing again. Not
-                        offered on a weighed line: the scale already said what
-                        the weight is. %>
-                    <% if (line.sell_by !== 'WEIGHT') { %>
-                      <span class="times">
-                        <% [2, 3, 4].forEach(function (multiple) { %>
-                          <form method="post" action="/till/line/<%= index %>">
-                            <button type="submit" class="quiet" name="qty" value="<%= multiple %>">
-                              ×<%= multiple %>
-                            </button>
-                          </form>
-                        <% }); %>
-                      </span>
-                    <% } %>
                   </td>
                   <%# The price is editable in place rather than behind another
                       button: marked-down stock and damaged tins are priced at
@@ -157,90 +179,57 @@
       </section>
 
       <section class="action-pane">
-        <p id="remaining"><%= t('till.remaining') %> <strong><%= formatRands(remainingCents) %></strong></p>
-        <p id="tendered"><%= t('till.tendered') %> <strong><%= formatRands(tenderedCents) %></strong></p>
+        <% if (!settled) { %>
+          <% if (remainingCents !== totalCents) { %>
+            <p id="remaining"><%= t('till.remaining') %> <strong><%= formatRands(remainingCents) %></strong></p>
+          <% } %>
 
-        <div class="quick-cash">
-          <form method="post" action="/till/tender">
-            <button type="submit" name="exact" value="1"><%= t('till.exact') %></button>
-          </form>
-          <% notes.forEach(function (note) { %>
-            <form method="post" action="/till/tender">
-              <button type="submit" name="amount" value="<%= note %>"><%= formatRands(note) %></button>
-            </form>
-          <% }); %>
-          <form method="post" action="/till/tender">
-            <button type="submit" name="clear" value="1" class="quiet"><%= t('till.clearTender') %></button>
-          </form>
-        </div>
-
-        <%# The Amount box stays without its keypad: the PC has a keyboard, and
-            this is how a cashier tenders an amount no note makes, like R25. %>
-        <form method="post" action="/till/pay" id="pay-form">
-          <label for="amount" class="box-label money-label"><%= t('till.amountToPay') %></label>
-          <%# The R sits inside the field so the box reads as money at a glance,
-              before the label is read at all. Hidden from screen readers: the
-              label already says what this is, and a stray "R" read aloud in
-              front of the number would only confuse. %>
-          <div class="money-field">
-            <span class="money-prefix" aria-hidden="true">R</span>
-            <input id="amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" />
-          </div>
-          <small><%= t('till.amountToPayHelp') %></small>
-          <%# Asked for only once Credit has been pressed, so the name and
-              phone are not sitting on screen through every cash sale. %>
-          <% if (needCustomer) { %>
-            <div class="credit-customer">
-              <%# Enter in a field presses the form's first submit button.
-                  While the till is asking for a name, that has to be Credit —
-                  otherwise Enter after the name tried to pay cash and threw
-                  the name away. Hidden: it exists for the keyboard, not the
-                  screen. %>
+          <form method="post" action="/till/pay" id="pay-form">
+            <% if (needCustomer) { %>
+              <%# Enter presses the form's first submit. That has to be Credit
+                  while a name is being typed, or Cash runs instead. %>
               <button type="submit" name="method" value="CREDIT" hidden tabindex="-1" aria-hidden="true"></button>
-              <label for="customer-name"><%= t('till.customerName') %></label>
-              <input id="customer-name" name="customer_name" autocomplete="off" autofocus data-focus required />
-              <label for="customer-phone"><%= t('till.customerPhone') %></label>
-              <input id="customer-phone" name="customer_phone" inputmode="tel" autocomplete="off" />
-              <small><%= t('till.customerHelp') %></small>
+            <% } %>
+            <% if (needCardConfirm) { %>
+              <div id="card-ask">
+                <p class="box-label"><%= t('till.cardAsk') %></p>
+                <input type="hidden" name="method" value="CARD" />
+                <input type="hidden" name="card_amount" value="<%= cardAmount %>" />
+                <button type="submit" class="pay pay-cash" name="card_ok" value="1" id="card-yes" autofocus data-focus>
+                  <%= t('till.cardYes') %>
+                </button>
+                <p><a href="/till" id="card-no"><%= t('till.cardNo') %></a></p>
+              </div>
+            <% } else { %>
+            <div class="cash-take">
+              <label for="amount" class="box-label money-label"><%= t('till.amountToPay') %></label>
+              <div class="money-row">
+                <div class="money-field">
+                  <span class="money-prefix" aria-hidden="true">R</span>
+                  <input id="amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" />
+                </div>
+                <button type="button" id="clear-amount" class="quiet"><%= t('till.clearTender') %></button>
+              </div>
+              <button type="submit" class="pay pay-cash" name="method" value="CASH"><%= t('till.payCash') %></button>
+              <div class="pay-methods">
+                <button type="submit" class="pay" name="method" value="CARD"><%= t('till.payCard') %></button>
+                <button type="submit" class="pay credit" name="method" value="CREDIT"><%= t('till.payCredit') %></button>
+              </div>
             </div>
-          <% } %>
-
-          <div class="pay-buttons">
-            <button type="submit" class="pay" name="method" value="CASH"><%= t('till.payCash') %></button>
-            <button type="submit" class="pay" name="method" value="CARD"><%= t('till.payCard') %></button>
-            <button type="submit" class="pay" name="method" value="EFT"><%= t('till.payEft') %></button>
-            <button type="submit" class="pay credit" name="method" value="CREDIT"><%= t('till.payCredit') %></button>
-          </div>
-        </form>
-
-        <%# The one adjustment used daily. A round-down needs no reason: it is
-            self-explanatory in the record, unlike a discount or a giveaway. %>
-        <% const roundingNeedsManager = needManager && needManager.type === 'ROUNDING'; %>
-        <form method="post" action="/till/adjust" class="round-down">
-          <label for="round-amount"><%= t('till.roundDown') %></label>
-          <span class="money-field money-field--inline">
-            <span class="money-prefix" aria-hidden="true">R</span>
-            <input
-              id="round-amount"
-              class="money-box"
-              name="amount"
-              inputmode="decimal"
-              autocomplete="off"
-              value="<%= roundingNeedsManager ? needManager.amount : '' %>"
-            />
-          </span>
-
-          <%# Only when the amount is big enough to need signing off. Asking
-              every time would be a field the cashier learns to ignore. %>
-          <% if (roundingNeedsManager) { %>
-            <label for="round-manager"><%= t('till.managerName') %></label>
-            <input id="round-manager" name="manager_name" autocomplete="off" autofocus data-focus />
-            <label for="round-pin"><%= t('till.managerPin') %></label>
-            <input id="round-pin" type="password" name="manager_pin" autocomplete="off" />
-          <% } %>
-
-          <button type="submit" class="quiet" name="type" value="ROUNDING"><%= t('till.roundDown') %></button>
-        </form>
+            <% } %>
+            <% if (needCustomer) { %>
+              <div class="credit-customer">
+                <label for="customer-name"><%= t('till.customerName') %></label>
+                <input id="customer-name" name="customer_name" autocomplete="off" autofocus data-focus required />
+                <label for="customer-phone"><%= t('till.customerPhone') %></label>
+                <input id="customer-phone" name="customer_phone" inputmode="tel" autocomplete="off" />
+                <p><%= t('till.customerHelp') %></p>
+                <button type="submit" class="pay" name="method" value="CREDIT" id="record-credit"><%= t('till.recordCredit') %></button>
+                <p><a href="/till" id="credit-back"><%= t('till.goBack') %></a></p>
+              </div>
+            <% } %>
+          </form>
+        <% } %>
 
         <p><a class="more-button" href="/till/more"><%= t('till.more') %></a></p>
       </section>
@@ -294,6 +283,24 @@
             field.form.submit();
           });
         });
+
+        var clearAmount = document.getElementById('clear-amount');
+        var amount = document.getElementById('amount');
+        if (clearAmount && amount) {
+          clearAmount.addEventListener('click', function () {
+            amount.value = '';
+            amount.focus();
+          });
+        }
+
+        var clock = document.getElementById('shop-clock');
+        function pad(n) { return n < 10 ? '0' + n : String(n); }
+        function tick() {
+          var now = new Date();
+          clock.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+        }
+        tick();
+        setInterval(tick, 1000);
       })();
     </script>
   </body>

@@ -17,6 +17,8 @@ import { settingsRoutes } from './routes/settings.js';
 import { pricesRoutes } from './routes/prices.js';
 import { creditRoutes } from './routes/credit.js';
 import { t } from './lib/strings.js';
+import { formatRands } from './lib/money.js';
+import { formatWhen, shopDate, shopTime } from './lib/when.js';
 
 export function createApp(db) {
   // Each test boots a fresh app; the attempt count must not leak between them.
@@ -25,6 +27,11 @@ export function createApp(db) {
 
   const app = express();
   app.set('view engine', 'ejs');
+  app.locals.t = t;
+  app.locals.formatRands = formatRands;
+  app.locals.formatWhen = formatWhen;
+  app.locals.shopDate = shopDate;
+  app.locals.shopTime = shopTime;
   app.use(express.urlencoded({ extended: false }));
   // Served from the shop's own machine. Nothing in this system is fetched
   // from the internet at the moment it is needed.

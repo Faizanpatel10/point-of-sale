@@ -274,3 +274,40 @@ test('a failed sale leaves no charge on the account', async () => {
     await stopApp(server, db);
   }
 });
+
+test('on-account is refused when it would pass the credit limit', async () => {
+  const { db } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 1000 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' }); // R17.50
+
+    const refused = await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+
+    assert.equal(refused.status, 400);
+    assert.match(await refused.text(), /credit limit/);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customer_ledger').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('on-account within the limit still completes', async () => {
+  const { db } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 2000 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 1);
+    assert.equal(customerBalance(db, db.prepare('SELECT id FROM customers').get().id), 1750);
+  } finally {
+    await stopApp(server, db);
+  }
+});

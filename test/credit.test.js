@@ -11,6 +11,7 @@ import {
   recordPayment,
   listCustomers,
   customerLedger,
+  wouldExceedLimit,
 } from '../src/lib/credit.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -27,7 +28,7 @@ test('the credit tables hold what a page in the book holds', () => {
 
   assert.deepEqual(
     db.pragma('table_info(customers)').map((column) => column.name),
-    ['id', 'name', 'phone', 'created_at', 'active']
+    ['id', 'name', 'phone', 'created_at', 'active', 'address', 'credit_limit_cents']
   );
   assert.deepEqual(
     db.pragma('table_info(customer_ledger)').map((column) => column.name),
@@ -175,6 +176,8 @@ test('listCustomers shows who owes what, most owed first', () => {
       ['Nobody', 0],
     ]
   );
+  assert.match(customers.find((customer) => customer.name === 'Sipho').last_datetime, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(customers.find((customer) => customer.name === 'Nobody').last_datetime, null);
 });
 
 test('a customer page reads newest first', () => {
@@ -193,4 +196,51 @@ test('a customer page reads newest first', () => {
     ]
   );
   assert.equal(page[0].recorded_by, 'Suraya', 'and says who wrote it');
+});
+
+test('an address is kept when first given and not wiped later', () => {
+  const { db } = shop();
+
+  const id = findOrCreateCustomer(db, { name: 'Thandi', address: '12 Main Road' });
+  findOrCreateCustomer(db, { name: 'Thandi' });
+
+  assert.equal(db.prepare('SELECT address FROM customers WHERE id = ?').get(id).address, '12 Main Road');
+});
+
+test('a later address fills a blank, the way a later phone does', () => {
+  const { db } = shop();
+
+  const id = findOrCreateCustomer(db, { name: 'Thandi' });
+  findOrCreateCustomer(db, { name: 'Thandi', address: '12 Main Road' });
+
+  assert.equal(db.prepare('SELECT address FROM customers WHERE id = ?').get(id).address, '12 Main Road');
+});
+
+test('a credit limit is stored in cents, and a blank means no cap', () => {
+  const { db } = shop();
+
+  const capped = findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 100000 });
+  const open = findOrCreateCustomer(db, { name: 'Sipho' });
+
+  assert.equal(db.prepare('SELECT credit_limit_cents FROM customers WHERE id = ?').get(capped).credit_limit_cents, 100000);
+  assert.equal(db.prepare('SELECT credit_limit_cents FROM customers WHERE id = ?').get(open).credit_limit_cents, null);
+});
+
+test('a charge that would pass the limit is refused; one that lands on it is not', () => {
+  const { db, userId } = shop();
+  const customer = findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 5000 });
+
+  assert.equal(wouldExceedLimit(db, customer, 5000), false, 'exactly the limit is allowed');
+  assert.equal(wouldExceedLimit(db, customer, 5001), true);
+
+  recordCharge(db, { customerId: customer, amountCents: 4000, userId });
+  assert.equal(wouldExceedLimit(db, customer, 1000), false);
+  assert.equal(wouldExceedLimit(db, customer, 1001), true);
+});
+
+test('no limit means the till does not cap the account', () => {
+  const { db } = shop();
+  const customer = findOrCreateCustomer(db, { name: 'Thandi' });
+
+  assert.equal(wouldExceedLimit(db, customer, 999999), false);
 });

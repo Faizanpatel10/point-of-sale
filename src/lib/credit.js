@@ -5,27 +5,34 @@
 // statement reads like the paper page did, and a test holds the two to
 // agreement.
 
-export function findOrCreateCustomer(db, { name, phone = null }) {
+export function findOrCreateCustomer(db, { name, phone = null, address = null, creditLimitCents = null }) {
   const trimmed = String(name ?? '').trim();
   // Credit written against nobody is money the shop can never collect.
   if (trimmed === '') throw new Error('A credit sale needs a customer name');
 
   const cleanPhone = String(phone ?? '').trim() || null;
+  const cleanAddress = String(address ?? '').trim() || null;
   // COLLATE NOCASE on the column, so this finds "thandi" for "Thandi".
-  const existing = db.prepare('SELECT id, phone FROM customers WHERE name = ?').get(trimmed);
+  const existing = db.prepare('SELECT id, phone, address FROM customers WHERE name = ?').get(trimmed);
 
   if (existing) {
-    // A number given later fills a blank, but a blank never wipes one already
-    // written down.
+    // A number or address given later fills a blank, but a blank never wipes
+    // one already written down.
     if (cleanPhone && !existing.phone) {
       db.prepare('UPDATE customers SET phone = ? WHERE id = ?').run(cleanPhone, existing.id);
+    }
+    if (cleanAddress && !existing.address) {
+      db.prepare('UPDATE customers SET address = ? WHERE id = ?').run(cleanAddress, existing.id);
     }
     return existing.id;
   }
 
   return db
-    .prepare('INSERT INTO customers (name, phone, created_at) VALUES (?, ?, ?)')
-    .run(trimmed, cleanPhone, new Date().toISOString()).lastInsertRowid;
+    .prepare(
+      `INSERT INTO customers (name, phone, address, credit_limit_cents, created_at)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    .run(trimmed, cleanPhone, cleanAddress, creditLimitCents, new Date().toISOString()).lastInsertRowid;
 }
 
 export function customerBalance(db, customerId) {
@@ -73,8 +80,10 @@ export function recordPayment(db, { customerId, amountCents, userId }) {
 export function listCustomers(db) {
   return db
     .prepare(
-      `SELECT customers.id, customers.name, customers.phone,
-              COALESCE(SUM(customer_ledger.amount_cents), 0) AS balance_cents
+      `SELECT customers.id, customers.name, customers.phone, customers.address,
+              customers.credit_limit_cents,
+              COALESCE(SUM(customer_ledger.amount_cents), 0) AS balance_cents,
+              MAX(customer_ledger.datetime) AS last_datetime
          FROM customers
          LEFT JOIN customer_ledger ON customer_ledger.customer_id = customers.id
         WHERE customers.active = 1
@@ -99,5 +108,36 @@ export function customerLedger(db, customerId, limit = 100) {
 }
 
 export function findCustomer(db, customerId) {
-  return db.prepare('SELECT id, name, phone FROM customers WHERE id = ?').get(customerId) ?? null;
+  return (
+    db
+      .prepare('SELECT id, name, phone, address, credit_limit_cents FROM customers WHERE id = ?')
+      .get(customerId) ?? null
+  );
+}
+
+export function findCustomerByName(db, name) {
+  const trimmed = String(name ?? '').trim();
+  if (trimmed === '') return null;
+  return (
+    db
+      .prepare('SELECT id, name, phone, address, credit_limit_cents FROM customers WHERE name = ?')
+      .get(trimmed) ?? null
+  );
+}
+
+export function setCustomerDetails(db, customerId, { phone, address, creditLimitCents }) {
+  db.prepare(
+    `UPDATE customers
+        SET phone = ?, address = ?, credit_limit_cents = ?
+      WHERE id = ?`
+  ).run(phone, address, creditLimitCents, customerId);
+}
+
+// Null limit means no cap. A set limit is in cents, same as every other money
+// figure. The till asks this before writing a charge so the book cannot run
+// past what the owner agreed.
+export function wouldExceedLimit(db, customerId, extraCents) {
+  const row = db.prepare('SELECT credit_limit_cents FROM customers WHERE id = ?').get(customerId);
+  if (row?.credit_limit_cents == null) return false;
+  return customerBalance(db, customerId) + extraCents > row.credit_limit_cents;
 }

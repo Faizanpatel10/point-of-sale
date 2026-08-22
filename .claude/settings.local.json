@@ -25,7 +25,10 @@
       "Bash(node --test test/till-focus.test.js)",
       "Bash(node --test --test-name-pattern=\"cursor sits in the item box\" test/till-focus.test.js)",
       "Bash(node --test test/credit-add-customer.test.js)",
-      "Bash(node --test --test-name-pattern=\"money box is marked out|item box stays plain\" test/till-focus.test.js)"
+      "Bash(node --test --test-name-pattern=\"money box is marked out|item box stays plain\" test/till-focus.test.js)",
+      "Bash(node --test test/money-fields.test.js)",
+      "Bash(grep -E \"money fields without|views\\\\\\\\\\\\\\\\|ℹ \\(tests|pass|fail\\)\")",
+      "Bash(node --test --test-name-pattern=\"marked out by more\" test/till-focus.test.js)"
     ],
     "deny": [
       "Bash(rm:*)",

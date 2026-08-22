@@ -51,7 +51,7 @@ test('the cart takes two thirds of the width, the actions the rest', () => {
 test('Pay is green and on the till; Void is red and a page away', async () => {
   const html = await tillPage();
 
-  assert.match(html, /class="pay"/, 'the pay buttons are on the till');
+  assert.match(html, /class="pay /, 'the pay buttons are on the till');
   // Void is not merely non-adjacent now, it is not on this screen at all.
   assert.doesNotMatch(html, /class="void"/);
 
@@ -153,6 +153,29 @@ test('Past sales is visible on the till without hunting for it', async () => {
   assert.ok(nav.length > 0, 'the till has a nav bar');
   assert.match(nav, /href="\/sales"/, 'Past sales is in it');
   assert.match(nav, /href="\/products"/, 'and so is the catalogue');
+});
+
+test('the R sits beside the digits, not on top of them', () => {
+  const css = CSS();
+  const start = css.indexOf('\n.money-prefix {');
+  assert.ok(start !== -1, 'the R has its own rule');
+  const rule = css.slice(start, css.indexOf('}', start));
+  assert.ok(
+    !rule.includes('position: absolute'),
+    'an overlay R hides the first digit of what was typed'
+  );
+});
+
+test('a cart line amount fits in its cell', () => {
+  const css = CSS();
+
+  assert.ok(css.includes('.cart {'), 'the cart table has its own rule');
+  const cart = css.slice(css.indexOf('.cart {'));
+  assert.ok(
+    cart.slice(0, cart.indexOf('}')).includes('table-layout: fixed'),
+    'columns share the width instead of shoving the price out of the cell'
+  );
+  assert.ok(css.includes('.cart .money-field--inline'), 'and the line price is sized to that cell');
 });
 
 test('nothing on the till hides behind a collapsed section', async () => {

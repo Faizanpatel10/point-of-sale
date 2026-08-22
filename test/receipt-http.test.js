@@ -159,8 +159,7 @@ test('completing a sale at the till offers the receipt with the change on it', a
     const cookie = await signIn(base);
 
     await post(base, '/till/enter', { entry: '6001111111111' });
-    await post(base, '/till/tender', { amount: '2000' }, cookie);
-    await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    await post(base, '/till/pay', { method: 'CASH', amount: '20.00' }, cookie);
 
     const till = await (await fetch(`${base}/till`)).text();
     const link = till.match(/\/sales\/(\d+)\/receipt\?change=250/);

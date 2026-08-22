@@ -16,6 +16,35 @@
 
     <p class="total"><%= t('till.remaining') %> <%= formatRands(remainingCents) %></p>
 
+    <%# The one adjustment used daily, parked here so the till stays the sale. %>
+    <% const roundingNeedsManager = needManager && needManager.type === 'ROUNDING'; %>
+    <section>
+      <h2><%= t('till.roundDown') %></h2>
+      <form method="post" action="/till/adjust" class="round-down">
+        <label for="round-amount"><%= t('till.roundDown') %></label>
+        <span class="money-field money-field--inline">
+          <span class="money-prefix" aria-hidden="true">R</span>
+          <input
+            id="round-amount"
+            class="money-box"
+            name="amount"
+            inputmode="decimal"
+            autocomplete="off"
+            value="<%= roundingNeedsManager ? needManager.amount : '' %>"
+          />
+        </span>
+
+        <% if (roundingNeedsManager) { %>
+          <label for="round-manager"><%= t('till.managerName') %></label>
+          <input id="round-manager" name="manager_name" autocomplete="off" autofocus data-focus />
+          <label for="round-pin"><%= t('till.managerPin') %></label>
+          <input id="round-pin" type="password" name="manager_pin" autocomplete="off" />
+        <% } %>
+
+        <button type="submit" class="quiet" name="type" value="ROUNDING"><%= t('till.roundDown') %></button>
+      </form>
+    </section>
+
     <%# Everything a cashier reaches for occasionally. Each one is spelled out
         rather than abbreviated: this page is read, not memorised. %>
     <section>
@@ -48,6 +77,13 @@
         </p>
         <button type="submit" name="type" value="DISCOUNT"><%= t('till.discount') %></button>
         <button type="submit" name="type" value="GIVEAWAY"><%= t('till.giveaway') %></button>
+      </form>
+    </section>
+
+    <section>
+      <h2><%= t('till.payEft') %></h2>
+      <form method="post" action="/till/pay">
+        <button type="submit" name="method" value="EFT"><%= t('till.payEft') %></button>
       </form>
     </section>
 

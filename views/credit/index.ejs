@@ -17,6 +17,7 @@
     </form>
 
     <p><a class="more-button" href="/credit/new"><%= t('credit.addTitle') %></a></p>
+    <p><%= t('credit.openPage') %></p>
 
     <% if (customers.length === 0) { %>
       <p><%= search === '' ? t('credit.nobodyOwes') : t('credit.noMatch') %></p>
@@ -28,7 +29,10 @@
           <tr>
             <th><%= t('credit.customer') %></th>
             <th><%= t('credit.phone') %></th>
+            <th><%= t('credit.date') %></th>
+            <th><%= t('credit.time') %></th>
             <th class="amount"><%= t('credit.owes') %></th>
+            <th class="amount"><%= t('credit.limit') %></th>
           </tr>
         </thead>
         <tbody>
@@ -36,9 +40,14 @@
             <tr>
               <td><a href="/credit/<%= customer.id %>"><%= customer.name %></a></td>
               <td><%= customer.phone || '' %></td>
+              <td><%= customer.last_datetime ? shopDate(customer.last_datetime) : '' %></td>
+              <td><%= customer.last_datetime ? shopTime(customer.last_datetime) : '' %></td>
               <%# A negative balance means the shop owes them, which is worth
                   seeing rather than hiding behind a zero. %>
               <td class="amount"><%= formatRands(customer.balance_cents) %></td>
+              <td class="amount">
+                <%= customer.credit_limit_cents == null ? t('credit.noLimit') : formatRands(customer.credit_limit_cents) %>
+              </td>
             </tr>
           <% }); %>
         </tbody>

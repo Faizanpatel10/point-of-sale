@@ -72,6 +72,8 @@ test('the credit book lists who owes what, most owed first', async () => {
     assert.match(html, /R50\.00/);
     assert.match(html, /R170\.00/, 'and what the book is owed altogether');
     assert.match(html, /0821234567/, 'with a number to call');
+    assert.match(html, />Date</);
+    assert.match(html, />Time</);
   } finally {
     await stopApp(server, db);
   }
@@ -103,9 +105,9 @@ test('a customer page reads like the paper page did', async () => {
 
   try {
     const cookie = await signIn(base);
-    await post(base, `/credit/${thandi}/payment`, { amount: '20.00' }, cookie);
+    const paid = await post(base, `/credit/${thandi}/payment`, { amount: '20.00' }, cookie);
 
-    const html = await get(base, `/credit/${thandi}`, cookie);
+    const html = await get(base, paid.headers.get('location'), cookie);
 
     assert.match(html, /Thandi/);
     assert.match(html, /0821234567/);
@@ -113,6 +115,8 @@ test('a customer page reads like the paper page did', async () => {
     assert.match(html, /R50\.00/, 'the charge');
     assert.match(html, /R20\.00/, 'and the payment');
     assert.match(html, /Suraya/, 'and who wrote each line');
+    assert.match(html, /name="credit_limit"/, 'a limit can be set on the page');
+    assert.match(html, /id="payment-ok"/);
   } finally {
     await stopApp(server, db);
   }
@@ -236,6 +240,60 @@ test('an empty book says so rather than showing an empty table', async () => {
     const html = await get(base, '/credit', cookie);
 
     assert.match(html, /Nobody owes anything/i);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a credit limit can be set on a customer who is already in the book', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const saved = await post(base, `/credit/${thandi}/limit`, { credit_limit: '200.00' }, cookie);
+
+    assert.equal(saved.status, 302);
+    assert.equal(db.prepare('SELECT credit_limit_cents FROM customers WHERE id = ?').get(thandi).credit_limit_cents, 20000);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the customer page is take-payment and a limit, with room to type', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const html = await get(base, `/credit/${thandi}`, cookie);
+
+    assert.match(html, /They paid/);
+    assert.equal((html.match(/They paid/g) ?? []).length, 1, 'the heading is not repeated');
+    assert.match(html, /Take payment/);
+    assert.match(html, /Save limit/);
+    assert.equal((html.match(/Credit limit/g) ?? []).length, 1, 'the limit is named once');
+    assert.doesNotMatch(html, /How much they may owe/);
+    assert.doesNotMatch(html, /money-field--inline/, 'the boxes are full-size so digits are not hidden');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a payment bigger than what they owe is refused', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  recordCharge(db, { customerId: thandi, amountCents: 5000, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const refused = await post(base, `/credit/${thandi}/payment`, { amount: '60.00' }, cookie);
+
+    assert.equal(refused.status, 400);
+    assert.equal(customerBalance(db, thandi), 5000);
   } finally {
     await stopApp(server, db);
   }

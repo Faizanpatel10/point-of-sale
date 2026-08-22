@@ -265,7 +265,7 @@ test('a short number is a price even when nothing matches it', async () => {
   }
 });
 
-test('a line offers times-quantity buttons', async () => {
+test('a line has a quantity field, not times buttons', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
@@ -273,15 +273,15 @@ test('a line offers times-quantity buttons', async () => {
     await enter(base, '6001111111111');
 
     const rows = cartRows(await page(base));
-    for (const n of [2, 3, 4]) {
-      assert.match(rows, new RegExp(`value="${n}"`), `a times-${n} button`);
-    }
+    assert.match(rows, /name="qty"/);
+    assert.doesNotMatch(rows, /class="times"/);
+    assert.doesNotMatch(rows, /×2/);
   } finally {
     await stopApp(server, db);
   }
 });
 
-test('tapping times-three sets that line to three', async () => {
+test('setting the quantity field to three retotals the line', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 

@@ -236,14 +236,23 @@ test('the money box is marked out by more than its label', async () => {
     // box also carries a size modifier.
     assert.match(html, /<input[^>]*id="amount"[^>]*class="[^"]*money-box/);
 
-    // Heavier border than an ordinary field, and a tint behind it.
+    // Heavier border than an ordinary field, and a tint behind it. The chrome
+    // is on the wrapper so the R can sit beside the digits instead of over them.
     const ordinary = Number.parseFloat(declaration(css, 'input[type="text"],\ninput[type="search"],\ninput[type="password"],\ninput[type="number"],\ninput:not([type]),\nselect', 'border').split('px')[0]);
-    const money = Number.parseFloat(declaration(css, '.money-box', 'border').split('px')[0]);
+    const money = Number.parseFloat(declaration(css, '.money-field', 'border').split('px')[0]);
     assert.ok(money > ordinary, `money border ${money}px must beat the ordinary ${ordinary}px`);
 
-    const tint = declaration(css, '.money-box', 'background');
+    const tint = declaration(css, '.money-field', 'background');
     assert.notEqual(tint, 'var(--paper)', 'the money box is not plain white');
     assert.match(tint, /var\(--money-tint\)/);
+
+    // The inner field must not draw a second box, and must not stretch to
+    // 100% of the wrapper (that slides the digits under the R).
+    const inner = css.slice(css.indexOf('.money-field .money-box {'), css.indexOf('}', css.indexOf('.money-field .money-box {')));
+    assert.ok(inner.includes('width: 0;'), 'leftover space only, never under the R');
+    assert.ok(inner.includes('border: 0;'), 'one border, on the wrapper');
+    assert.ok(inner.includes('outline: none;'), 'focus ring is on the wrapper');
+    assert.ok(inner.includes('color: var(--ink)'), 'digits are not the same colour as the R gutter');
   } finally {
     await stopApp(server, db);
   }
@@ -274,7 +283,7 @@ test('the two boxes say plainly which one takes money', async () => {
     const html = await till(base);
 
     assert.match(html, /Add item to sale/, 'the top-left box');
-    assert.match(html, /Amount to pay/, 'the right-hand one');
+    assert.match(html, /They gave/, 'the right-hand one');
     // The old labels were "Scan, price or name" and a bare "Amount", which is
     // what let a payment be typed into the sale.
     assert.doesNotMatch(html, /Scan, price or name/);

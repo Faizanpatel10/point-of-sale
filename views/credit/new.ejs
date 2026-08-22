@@ -30,6 +30,22 @@
         </label>
         <small><%= t('credit.phoneHelp') %></small>
       </p>
+      <p>
+        <label>
+          <%= t('credit.address') %>
+          <input name="address" value="<%= address %>" autocomplete="off" />
+        </label>
+      </p>
+      <p>
+        <label>
+          <%= t('credit.limit') %>
+          <span class="money-field money-field--inline">
+            <span class="money-prefix" aria-hidden="true">R</span>
+            <input class="money-box" name="credit_limit" value="<%= creditLimit %>" inputmode="decimal" autocomplete="off" />
+          </span>
+        </label>
+        <small><%= t('credit.limitHelp') %></small>
+      </p>
       <button type="submit"><%= t('credit.addSubmit') %></button>
     </form>
   </body>

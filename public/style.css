@@ -306,6 +306,18 @@ body.till {
   margin: 0 0 var(--gap);
 }
 
+.sale-ok {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin: 0 0 0.25rem;
+}
+
+.sale-when {
+  color: var(--muted);
+  margin: 0 0 var(--gap);
+}
+
 .quick-cash {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -337,6 +349,24 @@ body.till {
   min-height: 64px;
   font-size: 1.3rem;
   background: var(--accent);
+}
+
+.pay-cash {
+  min-height: 88px;
+  font-size: 1.8rem;
+  width: 100%;
+}
+
+.cash-take {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: var(--gap);
+}
+
+.pay-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
 }
 
 /* Void lives in the cart pane, a whole pane away from Pay. */
@@ -396,6 +426,14 @@ body.till {
   margin-bottom: var(--gap);
   border-bottom: 1px solid var(--line);
   font-weight: 600;
+  align-items: center;
+}
+
+.shop-clock {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .void-sale,
@@ -420,6 +458,30 @@ body.till {
 .times button {
   min-width: 3rem;
   padding: 0.4rem 0.5rem;
+}
+
+.cart {
+  table-layout: fixed;
+}
+
+.cart th:nth-child(2),
+.cart td:nth-child(2) {
+  width: 5rem;
+}
+
+.cart th.amount,
+.cart td.amount {
+  width: 10rem;
+}
+
+.cart td.actions {
+  width: 6.5rem;
+}
+
+.cart .money-field--inline {
+  display: flex;
+  max-width: 100%;
+  width: 100%;
 }
 
 .more-button {
@@ -448,36 +510,70 @@ body.till {
    same. This one carries an R inside it, a heavier border and a tint, so
    which box takes money is answered before either label is read. */
 .money-field {
-  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 0.4rem;
   max-width: 22rem;
+  border: 2px solid var(--accent);
+  background: var(--money-tint);
+  border-radius: 4px;
+}
+
+.money-field:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.money-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  max-width: 22rem;
+}
+
+.money-row .money-field {
+  flex: 1;
+  max-width: none;
 }
 
 /* Money fields that sit in a table cell or beside a button. The look is
    identical — R, border, tint — only the room it takes is different. */
 .money-field--inline {
-  display: inline-block;
+  display: flex;
   max-width: 9rem;
   vertical-align: middle;
 }
 
 .money-prefix {
-  position: absolute;
-  left: 0.75rem;
-  top: 50%;
-  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  position: static;
+  border: 0;
+  padding: 0 0.25rem 0 0.65rem;
   font-weight: 700;
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   color: var(--accent);
-  /* The R is decoration over the field: clicking it must land in the box. */
-  pointer-events: none;
+  flex: 0 0 auto;
 }
 
-.money-box {
-  border: 2px solid var(--accent);
-  background: var(--money-tint);
-  padding-left: 2.1rem;
+.money-field .money-box {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  max-width: none;
+  padding: 0.55rem 0.7rem 0.55rem 0.5rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  outline: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.money-field .money-box:focus {
+  outline: none;
 }
 
 /* The till's pay box, which is looked at across a counter. */
@@ -498,6 +594,19 @@ body.till {
 
 /* Credit is a payment method like the others, not a special case. The name
    and phone only appear once Credit has been pressed. */
+.credit-action {
+  max-width: 22rem;
+  margin-bottom: calc(var(--gap) * 2);
+}
+
+.credit-action .money-field {
+  margin-bottom: 0.5rem;
+}
+
+.credit-action .pay {
+  width: 100%;
+}
+
 .credit-customer {
   margin-bottom: var(--gap);
   padding: var(--gap);

@@ -57,6 +57,8 @@ test('the credit book offers a way to add somebody new', async () => {
     const form = await get(base, '/credit/new', cookie);
     assert.match(form, /name="name"/);
     assert.match(form, /name="phone"/);
+    assert.match(form, /name="address"/);
+    assert.match(form, /name="credit_limit"/);
   } finally {
     await stopApp(server, db);
   }
@@ -69,13 +71,23 @@ test('a new customer is created and their page opens', async () => {
   try {
     const cookie = await signIn(base);
 
-    const created = await post(base, '/credit', { name: 'Thandi', phone: '0821234567' }, cookie);
+    const created = await post(
+      base,
+      '/credit',
+      { name: 'Thandi', phone: '0821234567', address: '12 Main Road', credit_limit: '1000.00' },
+      cookie
+    );
 
     assert.equal(created.status, 302);
-    const customer = db.prepare('SELECT id, name, phone FROM customers').get();
+    const customer = db.prepare('SELECT id, name, phone, address, credit_limit_cents FROM customers').get();
     assert.deepEqual(
-      { name: customer.name, phone: customer.phone },
-      { name: 'Thandi', phone: '0821234567' }
+      {
+        name: customer.name,
+        phone: customer.phone,
+        address: customer.address,
+        credit_limit_cents: customer.credit_limit_cents,
+      },
+      { name: 'Thandi', phone: '0821234567', address: '12 Main Road', credit_limit_cents: 100000 }
     );
     assert.equal(created.headers.get('location'), `/credit/${customer.id}`, 'straight to their page');
   } finally {
@@ -91,9 +103,11 @@ test('a customer can be added with no phone number', async () => {
     const cookie = await signIn(base);
     await post(base, '/credit', { name: 'Sipho' }, cookie);
 
-    assert.deepEqual(db.prepare('SELECT name, phone FROM customers').get(), {
+    assert.deepEqual(db.prepare('SELECT name, phone, address, credit_limit_cents FROM customers').get(), {
       name: 'Sipho',
       phone: null,
+      address: null,
+      credit_limit_cents: null,
     });
   } finally {
     await stopApp(server, db);
@@ -114,6 +128,21 @@ test('a name already in the book opens that page rather than adding a second', a
     // missing.
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 1);
     assert.equal(again.headers.get('location'), `/credit/${existing}`);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('adding the same name with a blank limit does not wipe one already set', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/credit', { name: 'Thandi', credit_limit: '1000.00' }, cookie);
+    await post(base, '/credit', { name: 'Thandi' }, cookie);
+
+    assert.equal(db.prepare('SELECT credit_limit_cents FROM customers').get().credit_limit_cents, 100000);
   } finally {
     await stopApp(server, db);
   }
