@@ -3,6 +3,7 @@ import express from 'express';
 import { openDatabase } from './lib/db.js';
 import { migrate } from './lib/migrate.js';
 import { verifyPin } from './lib/pin.js';
+import { findUserByName } from './lib/users.js';
 import { createSession } from './lib/session.js';
 import {
   isLocked,
@@ -67,9 +68,7 @@ export function createApp(db) {
       return response.redirect('/login?locked=1');
     }
 
-    const user = db
-      .prepare('SELECT id, pin_hash, pin_salt FROM users WHERE name = ? AND active = 1')
-      .get(request.body.name);
+    const user = findUserByName(db, request.body.name);
 
     if (!user || !verifyPin(request.body.pin, user.pin_hash, user.pin_salt)) {
       // Which of the two was wrong is deliberately not said: it would confirm

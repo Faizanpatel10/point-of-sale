@@ -144,6 +144,39 @@ test('POST /login with the correct PIN returns a session cookie', async () => {
   }
 });
 
+// Same rule as the manager box. A cashier who types their name in lowercase is
+// not an intruder, and refusing them burns one of their five attempts.
+// Deliberately before the throttle test: that one locks this address.
+test('a name typed in any case, or with a stray space, still signs in', async () => {
+  const db = databaseWithUser('Ayesha', '1234');
+  const { server, base } = await startApp(db);
+
+  try {
+    for (const typed of ['ayesha', 'AYESHA', ' Ayesha ', 'AyEsHa']) {
+      const response = await fetch(`${base}/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ name: typed, pin: '1234' }),
+        redirect: 'manual',
+      });
+
+      assert.equal(response.headers.get('location'), '/till', `${JSON.stringify(typed)} signs in`);
+      assert.match(response.headers.get('set-cookie') ?? '', /sid=/);
+    }
+
+    // And none of that loosens the PIN.
+    const wrong = await fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name: 'ayesha', pin: '9999' }),
+      redirect: 'manual',
+    });
+    assert.equal(wrong.headers.get('location'), '/login?failed=1');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('five wrong PINs lock sign-in for a minute', async () => {
   const db = databaseWithUser();
   const { server, base } = await startApp(db);

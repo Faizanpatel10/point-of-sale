@@ -343,6 +343,25 @@ test('the page calls it a void, not a payment they never made', async () => {
   }
 });
 
+// The whole point, at the till: a capital letter must not stand between a
+// manager and a correction.
+test('the manager name is taken however it is typed at the till', async () => {
+  const fixture = shop();
+  const saleId = sellOnAccount(fixture);
+  const customer = onlyCustomer(fixture.db);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    const response = await post(base, `/sales/${saleId}/void`, { ...GOOD, manager_name: ' mo ' }, cookie);
+
+    assert.equal(response.status, 302, 'the void goes through');
+    assert.equal(customerBalance(fixture.db, customer), 0);
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
 test('a credit sale cannot be reversed twice', async () => {
   const fixture = shop();
   const saleId = sellOnAccount(fixture);
