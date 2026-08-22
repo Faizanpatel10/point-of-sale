@@ -10,6 +10,10 @@ import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
+// The till turns anyone without a session away to /login, so every request
+// below carries the cashier signed in when the app started.
+let signedIn = '';
+
 function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
@@ -30,7 +34,9 @@ function shop() {
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  signedIn = await loginAs(base, 'Suraya', '1111');
+  return { server, base };
 }
 
 async function stopApp(server, db) {
@@ -39,7 +45,7 @@ async function stopApp(server, db) {
   db.close();
 }
 
-const post = (base, path, fields = {}, cookie = '') =>
+const post = (base, path, fields = {}, cookie = signedIn) =>
   fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
@@ -48,12 +54,15 @@ const post = (base, path, fields = {}, cookie = '') =>
   });
 
 async function loginAs(base, name, pin) {
-  const response = await post(base, '/login', { name, pin });
+  // Signing in carries no cookie of its own: whatever the last app handed out
+  // has nothing to do with this one.
+  const response = await post(base, '/login', { name, pin }, '');
   return (response.headers.get('set-cookie') ?? '').split(';')[0];
 }
 
-const page = async (base) => (await fetch(`${base}/till`)).text();
-const morePage = async (base) => (await fetch(`${base}/till/more`)).text();
+const page = async (base) => (await fetch(`${base}/till`, { headers: { cookie: signedIn } })).text();
+const morePage = async (base) =>
+  (await fetch(`${base}/till/more`, { headers: { cookie: signedIn } })).text();
 const rows = (db, sql) => db.prepare(sql).all();
 
 async function confirmCard(base, cookie, fields = {}) {
@@ -229,9 +238,13 @@ test('paying needs a signed-in cashier', async () => {
 
   try {
     await post(base, '/till/enter', { entry: '6001111111111' });
-    const paid = await post(base, '/till/pay', { method: 'CASH' });
+    // Deliberately no cookie: this is the request that must be refused.
+    const paid = await post(base, '/till/pay', { method: 'CASH' }, '');
 
-    assert.equal(paid.status, 401);
+    // The guard on the whole till turns the request away before /pay reaches
+    // its own refusal, so signing in is now demanded at the door.
+    assert.equal(paid.status, 302);
+    assert.equal(paid.headers.get('location'), '/login');
     assert.equal(rows(db, 'SELECT * FROM sales').length, 0);
   } finally {
     await stopApp(server, db);

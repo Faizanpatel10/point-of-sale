@@ -206,7 +206,7 @@ test('a charge made at the till shows on the page with its sale', async () => {
 
   try {
     const cookie = await signIn(base);
-    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
     await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
 
     const customer = db.prepare('SELECT id FROM customers').get().id;
@@ -225,7 +225,8 @@ test('the credit book is reachable from the till', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    assert.match(await get(base, '/till'), /href="\/credit"/);
+    const cookie = await signIn(base);
+    assert.match(await get(base, '/till', cookie), /href="\/credit"/);
   } finally {
     await stopApp(server, db);
   }

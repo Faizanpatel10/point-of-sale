@@ -28,10 +28,26 @@ function shop() {
   return { db, bread, milk, airtime };
 }
 
+// The till turns away anyone without a session, so every request below carries
+// this one unless it says otherwise.
+let signedIn = '';
+
+async function signIn(base) {
+  const response = await fetch(`${base}/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ name: 'Suraya', pin: '1111' }),
+    redirect: 'manual',
+  });
+  return (response.headers.get('set-cookie') ?? '').split(';')[0];
+}
+
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  signedIn = await signIn(base);
+  return { server, base, cookie: signedIn };
 }
 
 async function stopApp(server, db) {
@@ -40,15 +56,16 @@ async function stopApp(server, db) {
   db.close();
 }
 
-const enter = (base, value) =>
+const enter = (base, value, cookie = signedIn) =>
   fetch(`${base}/till/enter`, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
     body: new URLSearchParams({ entry: value }),
     redirect: 'manual',
   });
 
-const page = async (base, path = '/till') => (await fetch(`${base}${path}`)).text();
+const page = async (base, path = '/till', cookie = signedIn) =>
+  (await fetch(`${base}${path}`, { headers: { cookie } })).text();
 
 // Just the cart rows. The column header is literally the word "Item", so a
 // whole-page search for it matches whether or not a line was added.
@@ -290,7 +307,7 @@ test('setting the quantity field to three retotals the line', async () => {
 
     await fetch(`${base}/till/line/0`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: signedIn },
       body: new URLSearchParams({ qty: '3' }),
       redirect: 'manual',
     });
@@ -317,7 +334,7 @@ test('a weighed line has no times buttons', async () => {
   try {
     await fetch(`${base}/till/add`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: signedIn },
       body: new URLSearchParams({ product_id: String(tomatoes), weight: '1.35' }),
       redirect: 'manual',
     });
@@ -339,7 +356,7 @@ test('an open-price line can be multiplied too', async () => {
 
     await fetch(`${base}/till/line/0`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: signedIn },
       body: new URLSearchParams({ qty: '2' }),
       redirect: 'manual',
     });

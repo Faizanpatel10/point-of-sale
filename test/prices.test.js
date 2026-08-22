@@ -158,8 +158,11 @@ test('the owner changes a price and the till sells at the new one', async () => 
     assert.deepEqual(row, { old_price_cents: 1750, new_price_cents: 1950, user_id: owner });
 
     // The point of the whole screen: the next scan rings up the new price.
-    await post(base, '/till/enter', { entry: '6001111111111' });
-    assert.match(await (await fetch(`${base}/till`)).text(), /id="total"[\s\S]{0,80}?R19\.50/);
+    await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
+    assert.match(
+      await (await fetch(`${base}/till`, { headers: { cookie } })).text(),
+      /id="total"[\s\S]{0,80}?R19\.50/
+    );
   } finally {
     await stopApp(server, db);
   }

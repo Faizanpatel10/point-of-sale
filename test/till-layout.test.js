@@ -5,19 +5,33 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
+import { createUser } from '../src/lib/users.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 const CSS = () => readFileSync(join(import.meta.dirname, '..', 'public', 'style.css'), 'utf8');
+
+// The till turns anyone without a session away to /login, so a fixture that
+// wants the page rendered needs a cashier to be on shift first.
+async function signIn(db, base) {
+  createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  const response = await fetch(`${base}/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ name: 'Suraya', pin: '1111' }),
+    redirect: 'manual',
+  });
+  return (response.headers.get('set-cookie') ?? '').split(';')[0];
+}
 
 async function tillPage() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  const html = await (
-    await fetch(`http://127.0.0.1:${server.address().port}/till`)
-  ).text();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const cookie = await signIn(db, base);
+  const html = await (await fetch(`${base}/till`, { headers: { cookie } })).text();
   server.close();
   await once(server, 'close');
   db.close();
@@ -121,14 +135,16 @@ test('a cart line has a bare quantity field and no Change button', async () => {
   const base = `http://127.0.0.1:${server.address().port}`;
 
   try {
+    const cookie = await signIn(db, base);
+
     await fetch(`${base}/till/enter`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
       body: new URLSearchParams({ entry: '6001111111111' }),
       redirect: 'manual',
     });
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await fetch(`${base}/till`, { headers: { cookie } })).text();
     const row = html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>'));
 
     assert.match(row, /name="qty"/, 'the quantity is still editable in place');

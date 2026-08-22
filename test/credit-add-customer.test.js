@@ -187,7 +187,7 @@ test('a customer added here can then be charged at the till', async () => {
     const cookie = await signIn(base);
     await post(base, '/credit', { name: 'Thandi', phone: '0821234567' }, cookie);
 
-    await post(base, '/till/enter', { entry: '45' });
+    await post(base, '/till/enter', { entry: '45' }, cookie);
     await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
 
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 1, 'still one page');

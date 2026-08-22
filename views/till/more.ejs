@@ -141,5 +141,15 @@
         </form>
       </section>
     <% } %>
+
+    <%# End of shift. Kept here rather than on the till, where it would sit
+        beside Cash all day waiting to be caught by a thumb. %>
+    <section>
+      <h2><%= t('till.signOut') %></h2>
+      <p><%= t('till.signOutHelp') %></p>
+      <form method="post" action="/logout">
+        <button type="submit" class="quiet"><%= t('till.signOut') %></button>
+      </form>
+    </section>
   </body>
 </html>

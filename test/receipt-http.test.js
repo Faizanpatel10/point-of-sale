@@ -158,10 +158,10 @@ test('completing a sale at the till offers the receipt with the change on it', a
   try {
     const cookie = await signIn(base);
 
-    await post(base, '/till/enter', { entry: '6001111111111' });
+    await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
     await post(base, '/till/pay', { method: 'CASH', amount: '20.00' }, cookie);
 
-    const till = await (await fetch(`${base}/till`)).text();
+    const till = await (await fetch(`${base}/till`, { headers: { cookie } })).text();
     const link = till.match(/\/sales\/(\d+)\/receipt\?change=250/);
     assert.ok(link, 'the fresh sale links its receipt, change included');
     assert.match(till, /href="\/sales"/, 'and past sales are reachable for reprints');

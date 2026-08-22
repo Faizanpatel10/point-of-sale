@@ -43,10 +43,16 @@ function shop() {
   return { db, bread, tomatoes, cigarette };
 }
 
+// The till turns away anyone without a session, so every request below carries
+// this one unless it says otherwise.
+let signedIn = '';
+
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  signedIn = await signIn(base);
+  return { server, base, cookie: signedIn };
 }
 
 async function stopApp(server, db) {
@@ -55,7 +61,7 @@ async function stopApp(server, db) {
   db.close();
 }
 
-const post = (base, path, fields, cookie = '') =>
+const post = (base, path, fields, cookie = signedIn) =>
   fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
@@ -63,8 +69,11 @@ const post = (base, path, fields, cookie = '') =>
     redirect: 'manual',
   });
 
+const get = (base, path, cookie = signedIn) => fetch(`${base}${path}`, { headers: { cookie } });
+
 async function signIn(base) {
-  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+  // Empty on purpose: signing in is what produces the cookie.
+  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' }, '');
   return (response.headers.get('set-cookie') ?? '').split(';')[0];
 }
 
@@ -73,7 +82,7 @@ test('GET /till opens with an empty cart and a zero total', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    const response = await fetch(`${base}/till`);
+    const response = await get(base, '/till');
     const html = await response.text();
 
     assert.equal(response.status, 200);
@@ -91,7 +100,7 @@ test('scanning a known barcode puts the product in the cart', async () => {
     const scan = await post(base, '/till/enter', { entry: '6001111111111' });
     assert.equal(scan.status, 302);
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await get(base, '/till')).text();
     assert.match(html, /Brown bread/);
     assert.match(html, /R17\.50/, 'and the total is the price of one loaf');
   } finally {
@@ -107,7 +116,7 @@ test('scanning the same barcode twice makes one line of two', async () => {
     await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/enter', { entry: '6001111111111' });
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await get(base, '/till')).text();
     assert.match(html, /R35\.00/, 'two loaves');
     assert.equal(html.match(/Brown bread/g).length, 1, 'shown on a single line');
   } finally {
@@ -159,7 +168,7 @@ test('quick-adding from the till returns to the cart with the item in it', async
     assert.match(saved.headers.get('location'), /^\/till/, 'back to the till, not the catalogue');
 
     // Follow the redirect chain the browser would.
-    const back = await fetch(`${base}${saved.headers.get('location')}`, { redirect: 'follow' });
+    const back = await get(base, saved.headers.get('location'));
     const html = await back.text();
 
     assert.match(html, /id="entry-form"/, 'this is the till screen');
@@ -204,7 +213,7 @@ test('the tile grid keeps its set order on the grid screen', async () => {
 
   try {
     const cookie = await signIn(base);
-    const html = await (await fetch(`${base}/products/tiles`, { headers: { cookie } })).text();
+    const html = await (await get(base, '/products/tiles', cookie)).text();
 
     assert.match(html, /Single cigarette/);
     assert.match(html, /Tomatoes/);
@@ -222,7 +231,7 @@ test('the till itself no longer carries the grid', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    assert.doesNotMatch(await (await fetch(`${base}/till`)).text(), /Single cigarette/);
+    assert.doesNotMatch(await (await get(base, '/till')).text(), /Single cigarette/);
   } finally {
     await stopApp(server, db);
   }
@@ -236,7 +245,7 @@ test('adding a product straight by id still works', async () => {
     const added = await post(base, '/till/add', { product_id: String(cigarette) });
     assert.equal(added.status, 302);
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await get(base, '/till')).text();
     assert.match(html, /R3\.50/);
   } finally {
     await stopApp(server, db);
@@ -248,7 +257,7 @@ test('searching by name finds a product that has no barcode', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    const html = await (await fetch(`${base}/till?q=cigar`)).text();
+    const html = await (await get(base, '/till?q=cigar')).text();
 
     assert.match(html, /Single cigarette/);
     assert.doesNotMatch(html, /Brown bread/, 'only the matches');
@@ -267,14 +276,14 @@ test('a weighed product asks for the weight before it joins the cart', async () 
     assert.equal(added.status, 302);
     assert.match(added.headers.get('location'), /^\/till\/weigh\?/, 'to the scale prompt');
 
-    const prompt = await fetch(`${base}${added.headers.get('location')}`);
+    const prompt = await get(base, added.headers.get('location'));
     const html = await prompt.text();
     assert.equal(prompt.status, 200);
     assert.match(html, /Tomatoes/);
     assert.match(html, /name="weight"/);
 
     // Nothing was added on the way past.
-    assert.match(await (await fetch(`${base}/till`)).text(), /R0\.00/);
+    assert.match(await (await get(base, '/till')).text(), /R0\.00/);
   } finally {
     await stopApp(server, db);
   }
@@ -287,7 +296,7 @@ test('the weight is priced per kilogram and stored in grams', async () => {
   try {
     await post(base, '/till/add', { product_id: String(tomatoes), weight: '1.35' });
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await get(base, '/till')).text();
     assert.match(html, /value="1350"/, 'grams on screen, not a decimal');
     assert.match(html, /R52\.31/, '1.35kg at R38.75 per kg');
   } finally {
@@ -303,7 +312,7 @@ test('an unreadable weight is refused rather than guessed', async () => {
     const added = await post(base, '/till/add', { product_id: String(tomatoes), weight: 'heavy' });
 
     assert.equal(added.status, 400);
-    assert.match(await (await fetch(`${base}/till`)).text(), /R0\.00/, 'nothing was added');
+    assert.match(await (await get(base, '/till')).text(), /R0\.00/, 'nothing was added');
   } finally {
     await stopApp(server, db);
   }
@@ -319,7 +328,7 @@ test('changing a quantity retotals the line and the sale', async () => {
     const changed = await post(base, '/till/line/0', { qty: '4' });
     assert.equal(changed.status, 302);
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await get(base, '/till')).text();
     assert.match(html, /R70\.00/, 'four loaves at R17.50');
   } finally {
     await stopApp(server, db);
@@ -334,7 +343,7 @@ test('setting a quantity to zero takes the line off the sale', async () => {
     await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/line/0', { qty: '0' });
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await get(base, '/till')).text();
     assert.doesNotMatch(html, /Brown bread/);
     assert.match(html, /R0\.00/);
   } finally {
@@ -352,7 +361,7 @@ test('a quantity with a decimal point is refused, not truncated', async () => {
     // parseInt would read this as 1 and charge for one loaf without a word.
     await post(base, '/till/line/0', { qty: '2.9' });
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await get(base, '/till')).text();
     assert.match(html, /R17\.50/, 'the line is left exactly as it was');
     assert.match(html, /value="1"/);
   } finally {
@@ -370,7 +379,7 @@ test('removing a line takes the right one off', async () => {
 
     await post(base, '/till/line/0/remove', {});
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await get(base, '/till')).text();
     assert.doesNotMatch(html, /Brown bread/, 'the first line went');
     assert.match(html, /Single cigarette/, 'the second stayed');
     assert.match(html, /R3\.50/);
@@ -390,7 +399,7 @@ test('a weighed line can be re-weighed without being removed', async () => {
     // line holds.
     await post(base, '/till/line/0', { qty: '900' });
 
-    const html = await (await fetch(`${base}/till`)).text();
+    const html = await (await get(base, '/till')).text();
     assert.match(html, /value="900"/);
     assert.match(html, /R34\.88/, '0.9kg at R38.75 per kg');
   } finally {
@@ -407,9 +416,10 @@ test('two tills do not share a cart', async () => {
   const two = await startApp(second.db);
 
   try {
-    await post(one.base, '/till/enter', { entry: '6001111111111' });
+    // Each app is signed into separately, so each carries its own cookie.
+    await post(one.base, '/till/enter', { entry: '6001111111111' }, one.cookie);
 
-    const otherTill = await (await fetch(`${two.base}/till`)).text();
+    const otherTill = await (await get(two.base, '/till', two.cookie)).text();
     assert.doesNotMatch(otherTill, /Brown bread/);
     assert.match(otherTill, /R0\.00/);
   } finally {

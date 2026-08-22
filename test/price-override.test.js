@@ -28,10 +28,16 @@ function shop() {
   return { db, bread };
 }
 
+// The till turns away anyone without a session, so every request below needs
+// one. Held here so the helpers can default to it.
+let signedIn = '';
+
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  signedIn = await signIn(base);
+  return { server, base };
 }
 
 async function stopApp(server, db) {
@@ -40,7 +46,7 @@ async function stopApp(server, db) {
   db.close();
 }
 
-const post = (base, path, fields = {}, cookie = '') =>
+const post = (base, path, fields = {}, cookie = signedIn) =>
   fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
@@ -53,7 +59,7 @@ async function signIn(base) {
   return (response.headers.get('set-cookie') ?? '').split(';')[0];
 }
 
-const till = async (base) => (await fetch(`${base}/till`)).text();
+const till = async (base) => (await fetch(`${base}/till`, { headers: { cookie: signedIn } })).text();
 
 test('sale_items can record an override and what the price would have been', () => {
   const db = openDatabase(':memory:');

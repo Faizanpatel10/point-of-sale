@@ -25,10 +25,16 @@ function shop() {
   return { db, hamper, cashier, manager };
 }
 
+// The till turns away anyone without a session, so every request below needs
+// one. Held here so the helpers can default to it.
+let signedIn = '';
+
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  signedIn = await signIn(base);
+  return { server, base };
 }
 
 async function stopApp(server, db) {
@@ -37,7 +43,7 @@ async function stopApp(server, db) {
   db.close();
 }
 
-const post = (base, path, fields = {}, cookie = '') =>
+const post = (base, path, fields = {}, cookie = signedIn) =>
   fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
@@ -50,7 +56,7 @@ async function signIn(base) {
   return (response.headers.get('set-cookie') ?? '').split(';')[0];
 }
 
-const till = async (base) => (await fetch(`${base}/till`)).text();
+const till = async (base) => (await fetch(`${base}/till`, { headers: { cookie: signedIn } })).text();
 
 // The price form on the first cart line.
 const priceForm = (html) => {
@@ -205,9 +211,12 @@ test('repricing still needs somebody signed in at the till', async () => {
   try {
     await post(base, '/till/enter', { entry: '6003333333333' });
 
-    const response = await post(base, '/till/line/0/price', { price: '70.00' });
+    // The empty cookie is the point of this test: the till itself now turns
+    // away a request carrying no session, before any threshold is measured.
+    const response = await post(base, '/till/line/0/price', { price: '70.00' }, '');
 
-    assert.equal(response.status, 401, 'no session, no large reduction');
+    assert.equal(response.status, 302, 'no session, no large reduction');
+    assert.equal(response.headers.get('location'), '/login');
     assert.match(await till(base), /id="total"[\s\S]{0,80}?R100\.00/);
   } finally {
     await stopApp(server, db);

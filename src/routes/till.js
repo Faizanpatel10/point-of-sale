@@ -149,6 +149,13 @@ export function tillRoutes(db) {
       t,
     });
 
+  // The till was the one screen left open to anyone who could reach the PC.
+  // Ringing up is not harmless on its own: it builds the sale that the next
+  // person to sign in then has their name recorded against.
+  router.use((request, response, next) =>
+    userFromRequest(db, request) ? next() : response.redirect('/login')
+  );
+
   router.get('/', (request, response) =>
     showTill(request, response, { search: String(request.query.q ?? '') })
   );

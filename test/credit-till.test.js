@@ -25,10 +25,16 @@ function shop() {
   return { db, bread, cashier };
 }
 
+// The till turns away anyone without a session, so every request below carries
+// this one unless it says otherwise.
+let signedIn = '';
+
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
+  const base = `http://127.0.0.1:${server.address().port}`;
+  signedIn = await signIn(base);
+  return { server, base };
 }
 
 async function stopApp(server, db) {
@@ -37,7 +43,7 @@ async function stopApp(server, db) {
   db.close();
 }
 
-const post = (base, path, fields = {}, cookie = '') =>
+const post = (base, path, fields = {}, cookie = signedIn) =>
   fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
@@ -46,11 +52,13 @@ const post = (base, path, fields = {}, cookie = '') =>
   });
 
 async function signIn(base) {
-  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+  // Empty on purpose: whatever the last app handed out has nothing to do with
+  // this one, and signing in is what produces the cookie.
+  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' }, '');
   return (response.headers.get('set-cookie') ?? '').split(';')[0];
 }
 
-const till = async (base) => (await fetch(`${base}/till`)).text();
+const till = async (base) => (await fetch(`${base}/till`, { headers: { cookie: signedIn } })).text();
 
 test('Credit is offered as a way to pay', async () => {
   const { db } = shop();
@@ -220,9 +228,13 @@ test('credit needs a signed-in cashier like every other payment', async () => {
   try {
     await post(base, '/till/enter', { entry: '6001111111111' });
 
-    const refused = await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' });
+    // Deliberately no cookie: this is the request that must be refused.
+    const refused = await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, '');
 
-    assert.equal(refused.status, 401);
+    // The guard on the whole till turns the request away before /pay reaches
+    // its own refusal, so signing in is now demanded at the door.
+    assert.equal(refused.status, 302);
+    assert.equal(refused.headers.get('location'), '/login');
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
   } finally {
     await stopApp(server, db);

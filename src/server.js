@@ -5,7 +5,7 @@ import { migrate } from './lib/migrate.js';
 import { startBackupSchedule } from './lib/backup.js';
 import { verifyPin } from './lib/pin.js';
 import { findUserByName } from './lib/users.js';
-import { createSession } from './lib/session.js';
+import { createSession, destroySession, tokenFromRequest } from './lib/session.js';
 import {
   isLocked,
   recordFailure,
@@ -81,6 +81,15 @@ export function createApp(db) {
     clearFailures(key);
     response.cookie('sid', createSession(user.id), { httpOnly: true, sameSite: 'strict' });
     return response.redirect('/till');
+  });
+
+  // The end of a shift. Without this the only way to stop being the name on the
+  // next sale was to close the browser.
+  app.post('/logout', (request, response) => {
+    destroySession(tokenFromRequest(request));
+    response.clearCookie('sid');
+
+    return response.redirect('/login');
   });
 
   return app;
