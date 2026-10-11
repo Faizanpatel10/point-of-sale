@@ -17,6 +17,7 @@
     <p class="total"><%= t('stock.onHand') %> <%= formatStockQty(product.sell_by, level) %></p>
     <p><small><%= product.sell_by === 'WEIGHT' ? t('stock.qtyHelpWeight') : t('stock.qtyHelpEach') %></small></p>
 
+    <% if (canChange) { %>
     <section>
       <h2><%= t('stock.receive') %></h2>
       <form method="post" action="/stock/<%= product.id %>">
@@ -92,6 +93,7 @@
         <button type="submit" name="kind" value="personal"><%= t('stock.personal') %></button>
       </form>
     </section>
+    <% } %>
 
     <section>
       <h2><%= t('stock.history') %></h2>

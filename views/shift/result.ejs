@@ -10,8 +10,13 @@
     <h1><%= t('shift.resultTitle') %></h1>
     <p><a href="/till">← <%= t('till.back') %></a></p>
 
-    <p class="total"><%= t('shift.expected') %> <%= formatRands(shift.expected_cash_cents) %></p>
-    <p><%= t('shift.counted') %> <%= formatRands(shift.counted_cash_cents) %></p>
-    <p><%= t('shift.difference') %> <%= formatRands(shift.variance_cents) %></p>
+    <% if (canSeeExpected) { %>
+      <p class="total"><%= t('shift.expected') %> <%= formatRands(shift.expected_cash_cents) %></p>
+      <p><%= t('shift.counted') %> <%= formatRands(shift.counted_cash_cents) %></p>
+      <p><%= t('shift.difference') %> <%= formatRands(shift.variance_cents) %></p>
+    <% } else { %>
+      <p class="total"><%= t('shift.counted') %> <%= formatRands(shift.counted_cash_cents) %></p>
+      <p><%= t('shift.blindDone') %></p>
+    <% } %>
   </body>
 </html>

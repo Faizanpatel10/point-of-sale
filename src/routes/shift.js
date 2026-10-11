@@ -42,7 +42,11 @@ export function shiftRoutes(db) {
     return response.redirect('/till');
   });
 
-  const showClose = (response, { error = null, status = 200 }) => {
+  // A cashier who can see what the drawer should hold can make the count
+  // agree with it. They count blind; a manager sees the difference.
+  const canSeeExpected = (request) => ['manager', 'owner'].includes(userFromRequest(db, request).role);
+
+  const showClose = (request, response, { error = null, status = 200 }) => {
     const shift = currentOpenShift(db);
     if (!shift) return response.redirect('/shift/open');
 
@@ -55,13 +59,14 @@ export function shiftRoutes(db) {
     return response.status(status).render('shift/close', {
       shift,
       expectedCents,
+      canSeeExpected: canSeeExpected(request),
       error,
       formatRands,
       t,
     });
   };
 
-  router.get('/close', (request, response) => showClose(response, {}));
+  router.get('/close', (request, response) => showClose(request, response, {}));
 
   router.post('/close', (request, response) => {
     if (!currentOpenShift(db)) return response.redirect('/shift/open');
@@ -70,14 +75,14 @@ export function shiftRoutes(db) {
     try {
       countedCashCents = parseAmount(request.body);
     } catch {
-      return showClose(response, { error: t('shift.badAmount'), status: 400 });
+      return showClose(request, response, { error: t('shift.badAmount'), status: 400 });
     }
 
     let closed;
     try {
       closed = closeShift(db, { countedCashCents, userId: userFromRequest(db, request).id });
     } catch (error) {
-      return showClose(response, { error: error.message, status: 400 });
+      return showClose(request, response, { error: error.message, status: 400 });
     }
 
     return response.redirect(`/shift/${closed.id}`);
@@ -87,7 +92,7 @@ export function shiftRoutes(db) {
     const shift = db.prepare('SELECT * FROM shifts WHERE id = ?').get(request.params.id);
     if (!shift || shift.closed_at == null) return response.status(404).send('Not found');
 
-    return response.render('shift/result', { shift, formatRands, t });
+    return response.render('shift/result', { shift, canSeeExpected: canSeeExpected(request), formatRands, t });
   });
 
   return router;

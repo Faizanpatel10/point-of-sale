@@ -14,8 +14,12 @@
       <p role="alert"><%= error %></p>
     <% } %>
 
-    <p class="total"><%= t('shift.expected') %> <%= formatRands(expectedCents) %></p>
-    <p><%= t('shift.float') %> <%= formatRands(shift.opening_float_cents) %></p>
+    <% if (canSeeExpected) { %>
+      <p class="total"><%= t('shift.expected') %> <%= formatRands(expectedCents) %></p>
+      <p><%= t('shift.float') %> <%= formatRands(shift.opening_float_cents) %></p>
+    <% } else { %>
+      <p><%= t('shift.countBlind') %></p>
+    <% } %>
 
     <form method="post" action="/shift/close" class="drawer-form">
       <label for="amount" class="box-label money-label"><%= t('shift.counted') %></label>

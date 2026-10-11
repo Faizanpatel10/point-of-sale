@@ -16,6 +16,7 @@ function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
   createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  createUser(db, { name: 'Nomsa', pin: '2222', role: 'manager' });
   const bread = createProduct(db, {
     name: 'Brown bread',
     sell_by: 'EACH',
@@ -26,11 +27,11 @@ function shop() {
   return { db };
 }
 
-async function startApp(db) {
+async function startApp(db, name = 'Suraya', pin = '1111') {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
-  const login = await post(base, '/login', { name: 'Suraya', pin: '1111' }, '');
+  const login = await post(base, '/login', { name, pin }, '');
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
   return { server, base, cookie };
 }
@@ -82,9 +83,36 @@ test('an unreadable float is refused and nothing opens', async () => {
   }
 });
 
-test('cashing up shows expected, counted, and the difference', async () => {
+test('a cashier cashing up counts blind: no expected amount and no difference', async () => {
   const { db } = shop();
   const { server, base, cookie } = await startApp(db);
+
+  try {
+    await post(base, '/shift/open', { amount: '500.00' }, cookie);
+    await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
+    await post(base, '/till/pay', { method: 'CASH', amount: '17.50' }, cookie);
+
+    const page = await (await get(base, '/shift/close', cookie)).text();
+    assert.doesNotMatch(page, /Expected/);
+    assert.doesNotMatch(page, /R517\.50/, 'nothing to count towards');
+    assert.doesNotMatch(page, /R500\.00/, 'not even the float, which gives the answer away early in the day');
+
+    const closed = await post(base, '/shift/close', { amount: '510.00' }, cookie);
+    assert.equal(closed.status, 302);
+    const result = await (await fetch(`${base}${closed.headers.get('location')}`, { headers: { cookie } })).text();
+
+    assert.match(result, /R510\.00/, 'what they counted');
+    assert.doesNotMatch(result, /R517\.50/);
+    assert.doesNotMatch(result, /R-7\.50/);
+    assert.equal(db.prepare('SELECT variance_cents FROM shifts').get().variance_cents, -750, 'still worked out and kept');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a manager cashing up sees expected, counted, and the difference', async () => {
+  const { db } = shop();
+  const { server, base, cookie } = await startApp(db, 'Nomsa', '2222');
 
   try {
     await post(base, '/shift/open', { amount: '500.00' }, cookie);

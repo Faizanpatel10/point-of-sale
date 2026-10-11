@@ -345,5 +345,8 @@
   "account.title": "Change my PIN",
   "account.current": "Current PIN",
   "account.save": "Change PIN",
-  "account.changed": "Your PIN is changed. Use the new one next time."
+  "account.changed": "Your PIN is changed. Use the new one next time.",
+  "stock.denied": "Only a manager or the owner can receive, write off or count stock.",
+  "shift.countBlind": "Count every note and coin in the drawer and type the total. A manager will check it.",
+  "shift.blindDone": "Thank you. The count is saved and a manager will check it."
 }

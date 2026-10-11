@@ -15,6 +15,7 @@ function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
   createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  createUser(db, { name: 'Nomsa', pin: '2222', role: 'manager' });
   const bread = createProduct(db, {
     name: 'Brown bread',
     sell_by: 'EACH',
@@ -30,11 +31,11 @@ function shop() {
   return { db, bread, tomatoes };
 }
 
-async function startApp(db) {
+async function startApp(db, name = 'Nomsa', pin = '2222') {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
-  const login = await post(base, '/login', { name: 'Suraya', pin: '1111' }, '');
+  const login = await post(base, '/login', { name, pin }, '');
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
   return { server, base, cookie };
 }
@@ -164,6 +165,30 @@ test('damage without a reason is refused and stock does not move', async () => {
     const response = await post(base, `/stock/${bread}`, { kind: 'waste', qty: '2', reason: '' }, cookie);
     assert.equal(response.status, 400);
     assert.equal(stockLevel(db, bread), 10);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a cashier can see stock but cannot receive, write off or count it', async () => {
+  const { db, bread } = shop();
+  const { server, base, cookie } = await startApp(db, 'Suraya', '1111');
+
+  try {
+    const page = await get(base, `/stock/${bread}`, cookie);
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(await page.text(), /name="kind"/, 'no stock forms for a cashier');
+
+    for (const fields of [
+      { kind: 'receive', qty: '24' },
+      { kind: 'waste', qty: '2', reason: 'Dropped' },
+      { kind: 'personal', qty: '1', reason: 'Lunch' },
+      { kind: 'count', qty: '50', reason: 'Count' },
+    ]) {
+      const refused = await post(base, `/stock/${bread}`, fields, cookie);
+      assert.equal(refused.status, 403, fields.kind);
+    }
+    assert.equal(stockLevel(db, bread), 0);
   } finally {
     await stopApp(server, db);
   }

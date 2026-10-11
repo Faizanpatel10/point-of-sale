@@ -35,9 +35,15 @@ export function stockRoutes(db) {
 
   const productOf = (id) => db.prepare('SELECT * FROM products WHERE id = ? AND active = 1').get(id);
 
-  const showProduct = (response, { product, error = null, status = 200 }) =>
+  // Every stock change moves what the shop is worth on paper, and a write-off
+  // is the easiest place to hide goods that walked out. Counting what is on
+  // the shelf is open to all; changing it is a manager's.
+  const canChange = (user) => user.role === 'manager' || user.role === 'owner';
+
+  const showProduct = (response, { product, user, error = null, status = 200 }) =>
     response.status(status).render('stock/product', {
       product,
+      canChange: canChange(user),
       level: stockLevel(db, product.id),
       movements: listMovements(db, product.id),
       error,
@@ -59,7 +65,7 @@ export function stockRoutes(db) {
   router.get('/:id', (request, response) => {
     const product = productOf(request.params.id);
     if (!product) return response.status(404).send('Not found');
-    return showProduct(response, { product });
+    return showProduct(response, { product, user: userFromRequest(db, request) });
   });
 
   router.post('/:id', (request, response) => {
@@ -67,6 +73,9 @@ export function stockRoutes(db) {
     if (!product) return response.status(404).send('Not found');
 
     const user = userFromRequest(db, request);
+    if (!canChange(user)) {
+      return response.status(403).render('settings/denied', { t, message: t('stock.denied') });
+    }
     const kind = request.body.kind;
     const reason = request.body.reason;
 
@@ -87,7 +96,7 @@ export function stockRoutes(db) {
       const message = error.message === 'bad-qty' || /Invalid weight/.test(error.message)
         ? t('stock.badQty')
         : error.message;
-      return showProduct(response, { product, error: message, status: 400 });
+      return showProduct(response, { product, user, error: message, status: 400 });
     }
 
     return response.redirect(`/stock/${product.id}`);
