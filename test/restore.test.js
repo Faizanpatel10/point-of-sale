@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { backupDatabase } from '../src/lib/backup.js';
 import { restoreDatabase } from '../src/lib/restore.js';
+import { writeUsbBackup } from '../src/lib/usb-backup.js';
+import { createUser } from '../src/lib/users.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
@@ -82,6 +84,60 @@ test('what was there is copied out before it is replaced', () => {
     const names = nameLater(saved);
     saved.close();
     assert.deepEqual(names, ['Today', 'Yesterday'], 'holding the sales the restore undid');
+  } finally {
+    it.clean();
+  }
+});
+
+// The live database holds Yesterday and Today when the stick copy is taken,
+// then a sale goes through. Restoring the stick undoes only that sale.
+function sealedOnStick(it) {
+  const db = openDatabase(it.livePath);
+  const owner = createUser(db, { name: 'Ayesha', pin: '4917', role: 'owner' });
+  const stick = join(it.root, 'stick');
+  mkdirSync(stick);
+  const sealed = writeUsbBackup(db, { targetDir: stick, passphrase: 'brown bread at seven', userId: owner });
+  db.prepare('INSERT INTO categories (name) VALUES (?)').run('Mid-sale');
+  db.close();
+  return sealed;
+}
+
+test('a sealed USB backup restores with the passphrase', () => {
+  const it = shop();
+
+  try {
+    const sealed = sealedOnStick(it);
+    const { integrity, safetyCopy } = restoreDatabase({
+      backupPath: sealed,
+      passphrase: 'brown bread at seven',
+      livePath: it.livePath,
+      safetyDirectory: it.backups,
+    });
+
+    assert.deepEqual(it.live(), ['Today', 'Yesterday']);
+    assert.equal(integrity, 'ok');
+    assert.ok(existsSync(safetyCopy));
+    assert.equal(
+      readdirSync(it.backups).some((name) => name.endsWith('.db') && name.includes('restore-plain')),
+      false,
+      'the opened copy is not left lying around'
+    );
+  } finally {
+    it.clean();
+  }
+});
+
+test('a sealed backup with the wrong passphrase, or none, is refused and the shop keeps what it has', () => {
+  const it = shop();
+
+  try {
+    const sealed = sealedOnStick(it);
+    const restore = (passphrase) =>
+      restoreDatabase({ backupPath: sealed, passphrase, livePath: it.livePath, safetyDirectory: it.backups });
+
+    assert.throws(() => restore('brown bread at eight'), /passphrase is wrong/);
+    assert.throws(() => restore(undefined), /passphrase is wrong/);
+    assert.deepEqual(it.live(), ['Mid-sale', 'Today', 'Yesterday']);
   } finally {
     it.clean();
   }

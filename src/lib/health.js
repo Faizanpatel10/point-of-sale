@@ -2,6 +2,7 @@ import { readdirSync, statSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BACKUP_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+const USB_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const DISK_MIN_FREE_BYTES = 1024 * 1024 * 1024;
 // A clock nudged back by a few minutes is Windows correcting itself. A flat
 // motherboard battery puts it back by days or years.
@@ -45,6 +46,15 @@ export function healthChecks({ db, backupDir, dataDir, now = new Date(), statfs 
     lastAt: backupMs === null ? null : new Date(backupMs).toISOString(),
   };
 
+  // The hourly backups sit on this PC, so a stolen or burnt PC takes them
+  // too. The copy on the stick is the one that survives that.
+  const usbAt = db.prepare("SELECT MAX(datetime) AS at FROM audit_log WHERE action = 'USB_BACKUP'").get().at;
+  const usb = {
+    key: 'usb',
+    ok: usbAt !== null && now.getTime() - new Date(usbAt).getTime() <= USB_MAX_AGE_MS,
+    lastAt: usbAt,
+  };
+
   const disk = statfs(dataDir);
   const freeBytes = disk.bavail * disk.bsize;
   const space = { key: 'disk', ok: freeBytes >= DISK_MIN_FREE_BYTES, freeBytes };
@@ -56,6 +66,6 @@ export function healthChecks({ db, backupDir, dataDir, now = new Date(), statfs 
     latestAt,
   };
 
-  const checks = [backup, space, clock];
+  const checks = [backup, usb, space, clock];
   return { ok: checks.every((item) => item.ok), checks };
 }

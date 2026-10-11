@@ -24,6 +24,7 @@ import { reportRoutes } from './routes/report.js';
 import { auditRoutes } from './routes/audit.js';
 import { userRoutes, accountRoutes } from './routes/users.js';
 import { checksRoutes } from './routes/checks.js';
+import { backupRoutes } from './routes/backup.js';
 import { healthChecks } from './lib/health.js';
 import { t } from './lib/strings.js';
 import { formatRands } from './lib/money.js';
@@ -70,6 +71,7 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   app.use('/audit', auditRoutes(db));
   app.use('/users', userRoutes(db));
   app.use('/account', accountRoutes(db));
+  app.use('/backup', backupRoutes(db));
 
   app.get('/login', (request, response) =>
     response.render('login', {

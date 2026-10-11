@@ -21,6 +21,11 @@
             <%= check.lastAt === null ? t('health.backupNone') : t('health.backupLast') + ' ' + formatWhen(check.lastAt) %>
           </p>
           <% if (!check.ok) { %><p><%= t('health.backupFix') %></p><% } %>
+        <% } else if (check.key === 'usb') { %>
+          <p>
+            <%= check.lastAt === null ? t('health.usbNone') : t('health.usbLast') + ' ' + formatWhen(check.lastAt) %>
+          </p>
+          <% if (!check.ok) { %><p><%= t('health.usbFix') %></p><% } %>
         <% } else if (check.key === 'disk') { %>
           <p><%= t('health.diskFree') %> <%= (check.freeBytes / (1024 * 1024 * 1024)).toFixed(1) %> GB</p>
           <% if (!check.ok) { %><p><%= t('health.diskFix') %></p><% } %>

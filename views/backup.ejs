@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('usb.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('usb.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <% if (written) { %>
+      <p class="total"><%= t('usb.done') %></p>
+      <p><%= written %></p>
+      <p><%= t('usb.doneHelp') %></p>
+    <% } else { %>
+      <p><%= t('usb.help') %></p>
+      <p><strong><%= t('usb.warning') %></strong></p>
+
+      <form method="post" action="/backup">
+        <p>
+          <label>
+            <%= t('usb.folder') %>
+            <input name="folder" value="<%= folder %>" autocomplete="off" placeholder="E:\" />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('usb.passphrase') %>
+            <input type="password" name="passphrase" autocomplete="off" minlength="<%= minLength %>" />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('usb.passphraseAgain') %>
+            <input type="password" name="passphrase_again" autocomplete="off" />
+          </label>
+        </p>
+        <button type="submit"><%= t('usb.button') %></button>
+      </form>
+    <% } %>
+  </body>
+</html>

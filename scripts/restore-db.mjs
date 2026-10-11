@@ -2,8 +2,24 @@
 //
 // Close the till first. A file being used by the running app cannot be replaced,
 // and Windows will refuse rather than half-replace it.
+//
+// A sealed USB copy (.db.enc) asks for the owner's passphrase:
+//   npm run restore-db E:\spaza-backups\pos-2026-08-22-1805.db.enc
 import 'dotenv/config';
+import { createInterface } from 'node:readline';
 import { restoreDatabase } from '../src/lib/restore.js';
+
+// Typing is not echoed: the passphrase opens every USB copy the shop has.
+// readline has no option for this, so its output is silenced while reading.
+async function askPassphrase() {
+  process.stdout.write('Passphrase for the USB backup: ');
+  const reader = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
+  reader._writeToOutput = () => {};
+  const answer = await new Promise((resolve) => reader.question('', resolve));
+  reader.close();
+  process.stdout.write('\n');
+  return answer;
+}
 
 const [backupPath] = process.argv.slice(2);
 const livePath = process.env.DB_PATH ?? 'data/pos.db';
@@ -15,9 +31,12 @@ if (!backupPath) {
   process.exit(1);
 }
 
+const passphrase = backupPath.endsWith('.enc') ? await askPassphrase() : undefined;
+
 try {
   const { restoredFrom, safetyCopy, integrity } = restoreDatabase({
     backupPath,
+    passphrase,
     livePath,
     safetyDirectory: 'backups',
   });

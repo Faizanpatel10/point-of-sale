@@ -1,8 +1,10 @@
 import Database from 'better-sqlite3';
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from './db.js';
 import { vacuumInto } from './backup.js';
+import { decryptBackup } from './usb-backup.js';
 
 const pad = (value) => String(value).padStart(2, '0');
 
@@ -33,11 +35,25 @@ function integrityOf(path) {
 // cannot cost the shop what it still has. Then what is about to be replaced is
 // copied out, because the file chosen under pressure at closing time is not
 // always the right one. Only then is anything overwritten.
-export function restoreDatabase({ backupPath, livePath, safetyDirectory, now = new Date() }) {
+export function restoreDatabase({ backupPath, passphrase, livePath, safetyDirectory, now = new Date() }) {
   if (!existsSync(backupPath)) {
     throw new Error(`There is no backup at ${backupPath}`);
   }
+  if (!backupPath.endsWith('.enc')) return restorePlain({ backupPath, livePath, safetyDirectory, now });
 
+  // A sealed USB copy is opened into a temporary file on this PC, restored
+  // from exactly as a plain backup is, and the opened copy removed after.
+  const work = mkdtempSync(join(tmpdir(), 'pos-restore-'));
+  try {
+    const plainPath = join(work, 'restore-plain.db');
+    writeFileSync(plainPath, decryptBackup(readFileSync(backupPath), passphrase));
+    return { ...restorePlain({ backupPath: plainPath, livePath, safetyDirectory, now }), restoredFrom: backupPath };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function restorePlain({ backupPath, livePath, safetyDirectory, now }) {
   const backupIntegrity = integrityOf(backupPath);
   if (backupIntegrity !== 'ok') {
     throw new Error(`That backup is damaged and was not used: ${backupIntegrity}`);

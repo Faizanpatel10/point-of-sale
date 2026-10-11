@@ -8,6 +8,7 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createUser } from '../src/lib/users.js';
 import { backupFileName } from '../src/lib/backup.js';
+import { recordAudit } from '../src/lib/audit.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -33,7 +34,7 @@ async function startApp() {
     db.close();
     rmSync(backupDir, { recursive: true, force: true });
   };
-  return { base, cookie, backupDir, stop };
+  return { db, base, cookie, backupDir, stop };
 }
 
 const page = async (base, path, cookie) =>
@@ -57,11 +58,16 @@ test('with no backup the till shows a red light that leads to what is wrong', as
   }
 });
 
-test('a fresh backup turns the light green', async () => {
-  const { base, cookie, backupDir, stop } = await startApp();
+test('a fresh backup and a USB copy this week turn the light green', async () => {
+  const { db, base, cookie, backupDir, stop } = await startApp();
 
   try {
     writeFileSync(join(backupDir, backupFileName(new Date())), '');
+    const before = await page(base, '/till', cookie);
+    assert.ok(before.includes('health-light--bad'), 'still red: no USB copy yet');
+    assert.match(await page(base, '/checks', cookie), /USB copy/);
+
+    recordAudit(db, { userId: 1, action: 'USB_BACKUP', entity: 'backup' });
     const till = await page(base, '/till', cookie);
     assert.ok(till.includes('health-light--ok'));
     assert.equal(till.includes('health-light--bad'), false);

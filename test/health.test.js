@@ -38,12 +38,14 @@ test('all green: a fresh backup, room on the disk, and a clock that has not gone
   const { db, user, backupDir, plentyOfDisk, done } = setUp();
   backupAt(backupDir, 'pos-2026-08-22-1330.db', new Date('2026-08-22T11:30:00.000Z'));
   recordAudit(db, { userId: user, action: 'PRICE', entity: 'product', now: '2026-08-22T11:59:00.000Z' });
+  recordAudit(db, { userId: user, action: 'USB_BACKUP', entity: 'backup', now: '2026-08-20T18:00:00.000Z' });
 
   const result = healthChecks({ db, backupDir, dataDir: backupDir, now: NOW, statfs: plentyOfDisk });
 
   assert.equal(result.ok, true);
   assert.deepEqual(result.checks.map((item) => [item.key, item.ok]), [
     ['backup', true],
+    ['usb', true],
     ['disk', true],
     ['clock', true],
   ]);
@@ -65,6 +67,22 @@ test('the backup goes red when the newest one is over two hours old, or there ar
 
   backupAt(backupDir, 'pos-2026-08-22-1200.db', new Date('2026-08-22T10:00:00.000Z'));
   assert.equal(check(run(), 'backup').ok, true, 'exactly two hours is still fine');
+  done();
+});
+
+test('the USB copy goes red when there has been none in the last 7 days', () => {
+  const { db, user, backupDir, plentyOfDisk, done } = setUp();
+  const run = () => healthChecks({ db, backupDir, dataDir: backupDir, now: NOW, statfs: plentyOfDisk });
+
+  assert.equal(check(run(), 'usb').ok, false, 'never copied');
+  assert.equal(check(run(), 'usb').lastAt, null);
+
+  recordAudit(db, { userId: user, action: 'USB_BACKUP', entity: 'backup', now: '2026-08-15T11:59:00.000Z' });
+  assert.equal(check(run(), 'usb').ok, false, 'a minute over a week');
+  assert.equal(check(run(), 'usb').lastAt, '2026-08-15T11:59:00.000Z');
+
+  recordAudit(db, { userId: user, action: 'USB_BACKUP', entity: 'backup', now: '2026-08-15T12:00:00.000Z' });
+  assert.equal(check(run(), 'usb').ok, true, 'exactly a week is still fine');
   done();
 });
 

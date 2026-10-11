@@ -57,6 +57,8 @@
                   <%= entry.after.description %> × <%= entry.after.qty %> — <%= formatRands(entry.after.line_total_cents) %>
                 <% } else if (entry.action === 'SALE_CLEARED') { %>
                   <%= entry.after.lines %> <%= entry.after.lines === 1 ? t('till.item') : t('till.items') %> — <%= formatRands(entry.after.total_cents) %>
+                <% } else if (entry.action === 'USB_BACKUP') { %>
+                  <%= entry.after.file %>
                 <% } else if (entry.action === 'CREDIT_BACKDATED') { %>
                   <%= entry.after.name %>
                   <%= entry.after.type === 'CHARGE' ? t('credit.goods') : t('credit.paid') %>
