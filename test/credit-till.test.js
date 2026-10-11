@@ -307,6 +307,82 @@ test('on-account is refused when it would pass the credit limit', async () => {
   }
 });
 
+test('over the limit, the till asks for a manager and keeps the name typed', async () => {
+  const { db } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 1000 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    const html = await (await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie)).text();
+
+    assert.match(html, /name="manager_name"/);
+    assert.match(html, /name="manager_pin"/);
+    assert.match(html, /name="customer_name"[^>]*value="Thandi"/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a wrong manager PIN, or a cashier vouching for themselves, still refuses', async () => {
+  const { db } = shop();
+  createUser(db, { name: 'Nomsa', pin: '2222', role: 'manager' });
+  findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 1000 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    for (const [name, pin] of [['Nomsa', '0000'], ['Suraya', '1111']]) {
+      const refused = await post(
+        base,
+        '/till/pay',
+        { method: 'CREDIT', customer_name: 'Thandi', manager_name: name, manager_pin: pin },
+        cookie
+      );
+      assert.equal(refused.status, 401, name);
+    }
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a manager can let a sale go over the limit, and it is in the audit log', async () => {
+  const { db } = shop();
+  const manager = createUser(db, { name: 'Nomsa', pin: '2222', role: 'manager' });
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 1000 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '6001111111111' });
+    const allowed = await post(
+      base,
+      '/till/pay',
+      { method: 'CREDIT', customer_name: 'Thandi', manager_name: 'Nomsa', manager_pin: '2222' },
+      cookie
+    );
+
+    assert.equal(allowed.status, 302);
+    assert.equal(customerBalance(db, thandi), 1750);
+    const audit = db.prepare("SELECT user_id, after FROM audit_log WHERE action = 'CREDIT_OVER_LIMIT'").all();
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0].user_id, manager);
+    const sale = db.prepare('SELECT sale_number FROM sales').get();
+    assert.deepEqual(JSON.parse(audit[0].after), {
+      sale_number: sale.sale_number,
+      name: 'Thandi',
+      amount_cents: 1750,
+      balance_before_cents: 0,
+      limit_cents: 1000,
+    });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('on-account within the limit still completes', async () => {
   const { db } = shop();
   findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 2000 });

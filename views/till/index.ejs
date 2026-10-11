@@ -219,9 +219,16 @@
               <div class="credit-customer">
                 <input type="hidden" name="credit_amount" value="<%= creditAmount %>" />
                 <label for="customer-name"><%= t('till.customerName') %></label>
-                <input id="customer-name" name="customer_name" autocomplete="off" autofocus data-focus required />
+                <input id="customer-name" name="customer_name" value="<%= customerName %>" autocomplete="off" <%= overLimit ? '' : 'autofocus data-focus' %> required />
                 <label for="customer-phone"><%= t('till.customerPhone') %></label>
                 <input id="customer-phone" name="customer_phone" inputmode="tel" autocomplete="off" />
+                <% if (overLimit) { %>
+                  <p><%= t('till.overLimitAsk') %></p>
+                  <label for="limit-manager"><%= t('till.managerName') %></label>
+                  <input id="limit-manager" name="manager_name" autocomplete="off" autofocus data-focus />
+                  <label for="limit-pin"><%= t('till.managerPin') %></label>
+                  <input id="limit-pin" type="password" name="manager_pin" autocomplete="off" />
+                <% } %>
                 <p><%= t('till.customerHelp') %></p>
                 <button type="submit" class="pay" name="method" value="CREDIT" id="record-credit"><%= t('till.recordCredit') %></button>
                 <p><a href="/till" id="credit-back"><%= t('till.goBack') %></a></p>

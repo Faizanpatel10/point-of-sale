@@ -1,6 +1,6 @@
 import { cartTotal } from './cart.js';
 import { isBalanced } from './payment.js';
-import { findOrCreateCustomer, recordCharge, recordReversal } from './credit.js';
+import { findOrCreateCustomer, recordCharge, recordReversal, customerBalance } from './credit.js';
 import { recordAudit } from './audit.js';
 
 // The next sale number, zero padded so the receipts sort and read the way a
@@ -97,6 +97,23 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
       // belongs to. A charge with no sale behind it is money the customer can
       // rightly refuse to pay.
       if (customerId !== null) {
+        if (payment.over_limit_by != null) {
+          const customer = db.prepare('SELECT name, credit_limit_cents FROM customers WHERE id = ?').get(customerId);
+          recordAudit(db, {
+            userId: payment.over_limit_by,
+            action: 'CREDIT_OVER_LIMIT',
+            entity: 'sale',
+            entityId: saleId,
+            after: {
+              sale_number: saleNumber,
+              name: customer.name,
+              amount_cents: payment.amount_cents,
+              balance_before_cents: customerBalance(db, customerId),
+              limit_cents: customer.credit_limit_cents,
+            },
+            now,
+          });
+        }
         recordCharge(db, {
           customerId,
           amountCents: payment.amount_cents,

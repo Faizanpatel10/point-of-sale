@@ -142,7 +142,7 @@ export function tillRoutes(db) {
   const showTill = (
     request,
     response,
-    { search = '', status = 200, error = null, needManager = null, needCustomer = false, needCardConfirm = false, cardAmount = '', creditAmount = '' } = {}
+    { search = '', status = 200, error = null, needManager = null, needCustomer = false, needCardConfirm = false, cardAmount = '', creditAmount = '', overLimit = false, customerName = '' } = {}
   ) =>
     response.status(status).render('till/index', {
       cart,
@@ -158,6 +158,8 @@ export function tillRoutes(db) {
       needCardConfirm,
       cardAmount,
       creditAmount,
+      overLimit,
+      customerName,
       // The price screen is offered only to the owner. A link that always
       // refuses teaches the cashier to distrust the screen.
       isOwner: userFromRequest(db, request)?.role === 'owner',
@@ -414,14 +416,23 @@ export function tillRoutes(db) {
         });
       }
 
+      // Over the limit is the owner's call, not the cashier's: a manager has
+      // to stand at the till and enter their own PIN, and the sale records it.
+      let overLimitBy = null;
       const existing = findCustomerByName(db, customerName);
       if (existing && wouldExceedLimit(db, existing.id, amountCents)) {
-        return showTill(request, response, {
-          status: 400,
-          error: t('till.overLimit'),
-          needCustomer: true,
-          creditAmount: typedAmount,
-        });
+        const managerTyped = String(request.body.manager_name ?? '').trim() !== '';
+        overLimitBy = managerTyped ? verifyManager(db, request.body.manager_name, request.body.manager_pin) : null;
+        if (overLimitBy === null) {
+          return showTill(request, response, {
+            status: managerTyped ? 401 : 400,
+            error: managerTyped ? t('till.overLimitManagerWrong') : t('till.overLimit'),
+            needCustomer: true,
+            creditAmount: typedAmount,
+            overLimit: true,
+            customerName,
+          });
+        }
       }
 
       // The name travels with the payment and is resolved to a customer when
@@ -431,6 +442,7 @@ export function tillRoutes(db) {
         amount_cents: amountCents,
         customer_name: customerName,
         customer_phone: String(request.body.customer_phone ?? '').trim() || null,
+        over_limit_by: overLimitBy,
       });
       settleIfPaid(userId, 0);
       return response.redirect('/till');
