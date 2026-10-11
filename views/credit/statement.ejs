@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('credit.statement') %> — <%= customer.name %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <p class="no-print">
+      <a href="/credit/<%= customer.id %>">← <%= customer.name %></a>
+      <button type="button" onclick="window.print()"><%= t('receipt.print') %></button>
+    </p>
+
+    <h1><%= t('credit.statement') %></h1>
+    <p>
+      <strong><%= shop.shop_name %></strong><br />
+      <%= shop.shop_address %>
+    </p>
+    <p>
+      <%= customer.name %><% if (customer.phone) { %>, <%= customer.phone %><% } %><br />
+      <% if (customer.address) { %><%= customer.address %><br /><% } %>
+      <%= t('credit.printedOn') %> <%= printedOn %>
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th><%= t('credit.date') %></th>
+          <th><%= t('credit.what') %></th>
+          <th class="amount"><%= t('credit.amount') %></th>
+          <th class="amount"><%= t('credit.balanceAfter') %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% lines.forEach(function (line) { %>
+          <tr>
+            <td><%= shopDate(line.datetime) %></td>
+            <td>
+              <%= line.type === 'PAYMENT' ? t('credit.paid') : line.type === 'REVERSAL' ? t('credit.reversed') : t('credit.goods') %>
+              <%= line.sale_number || '' %>
+            </td>
+            <td class="amount"><%= formatRands(Math.abs(line.amount_cents)) %></td>
+            <td class="amount"><%= formatRands(line.balance_cents) %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+
+    <p class="total"><%= t('credit.owes') %> <%= formatRands(balanceCents) %></p>
+    <table>
+      <tr>
+        <th><%= t('credit.days0to7') %></th>
+        <th><%= t('credit.days8to30') %></th>
+        <th><%= t('credit.days31to60') %></th>
+        <th><%= t('credit.over60') %></th>
+      </tr>
+      <tr>
+        <td class="amount"><%= formatRands(ageing.days0to7) %></td>
+        <td class="amount"><%= formatRands(ageing.days8to30) %></td>
+        <td class="amount"><%= formatRands(ageing.days31to60) %></td>
+        <td class="amount"><%= formatRands(ageing.over60) %></td>
+      </tr>
+    </table>
+  </body>
+</html>

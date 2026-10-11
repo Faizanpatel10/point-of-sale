@@ -155,6 +155,27 @@ export function customerLedger(db, customerId, limit = 100) {
     .all(customerId, limit);
 }
 
+// Oldest first by the date on the line, so old paper entries typed in later
+// sit where they happened. The running balance is added up in that order
+// rather than read from balance_after_cents, which follows the typing order.
+export function statementLines(db, customerId) {
+  const rows = db
+    .prepare(
+      `SELECT customer_ledger.type, customer_ledger.amount_cents, customer_ledger.datetime,
+              customer_ledger.sale_id, sales.sale_number
+         FROM customer_ledger
+         LEFT JOIN sales ON sales.id = customer_ledger.sale_id
+        WHERE customer_id = ?
+        ORDER BY customer_ledger.datetime, customer_ledger.id`
+    )
+    .all(customerId);
+  let balance = 0;
+  return rows.map((row) => {
+    balance += row.amount_cents;
+    return { ...row, balance_cents: balance };
+  });
+}
+
 export function findCustomer(db, customerId) {
   return (
     db

@@ -10,6 +10,7 @@ import {
   recordPayment,
   customerBalance,
   creditAgeing,
+  statementLines,
 } from '../src/lib/credit.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -65,6 +66,21 @@ test('the edges: 7 days is this week, 8 is not; 30, 60 and 61 days', () => {
     days31to60: 800 + 1600,
     over60: 3200,
   });
+  db.close();
+});
+
+test('a statement puts an old paper line where it happened, with the balance counted in that order', () => {
+  const { db, user, thandi } = book();
+  recordCharge(db, { customerId: thandi, amountCents: 3000, userId: user, now: on('2026-10-10') });
+  recordCharge(db, { customerId: thandi, amountCents: 10000, userId: user, now: on('2026-08-01') });
+
+  assert.deepEqual(
+    statementLines(db, thandi).map((line) => [line.amount_cents, line.balance_cents]),
+    [
+      [10000, 10000],
+      [3000, 13000],
+    ]
+  );
   db.close();
 });
 

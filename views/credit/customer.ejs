@@ -12,6 +12,7 @@
       <a href="/credit">← <%= t('credit.title') %></a>
       <% if (customer.phone) { %> — <%= customer.phone %><% } %>
     </p>
+    <p><a href="/credit/<%= customer.id %>/statement"><%= t('credit.statement') %></a></p>
     <% if (customer.address) { %>
       <p><%= customer.address %></p>
     <% } %>

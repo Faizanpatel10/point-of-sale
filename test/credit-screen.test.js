@@ -453,6 +453,34 @@ test('a cashier takes payments today only, and cannot backdate one', async () =>
   }
 });
 
+test('a statement lists every line oldest first, with the balance and how old it is', async () => {
+  const { db, cashier } = shop();
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('shop_name', 'Ayesha Spaza')").run();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', phone: '0821234567' });
+  const daysAgo = (days) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  recordCharge(db, { customerId: thandi, amountCents: 10000, userId: cashier, now: daysAgo(70) });
+  recordCharge(db, { customerId: thandi, amountCents: 2500, userId: cashier, now: daysAgo(3) });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const page = await get(base, `/credit/${thandi}`, cookie);
+    assert.ok(page.includes(`href="/credit/${thandi}/statement"`), 'reachable from the customer page');
+
+    const html = await get(base, `/credit/${thandi}/statement`, cookie);
+    assert.match(html, /Statement/);
+    assert.match(html, /Ayesha Spaza/);
+    assert.match(html, /Thandi/);
+    assert.match(html, /0821234567/);
+    assert.ok(html.indexOf(shopDate(daysAgo(70).toISOString())) < html.indexOf(shopDate(daysAgo(3).toISOString())), 'oldest first');
+    assert.match(html, /R125\.00/, 'what is owed');
+    assert.match(html, /Over 60 days[\s\S]*R100\.00/);
+    assert.match(html, /window\.print\(\)/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('a cashier cannot add to what somebody owes by hand', async () => {
   const { db } = shop();
   const thandi = findOrCreateCustomer(db, { name: 'Thandi' });

@@ -257,6 +257,8 @@
   "credit.days31to60": "31–60 days",
   "credit.over60": "Over 60 days",
   "credit.ageingTotal": "Whole book",
+  "credit.statement": "Statement",
+  "credit.printedOn": "Printed on",
   "credit.paperDate": "Date on the paper (leave empty for today)",
   "credit.badDate": "That date could not be read.",
   "credit.futureDate": "That date has not happened yet.",

@@ -11,7 +11,9 @@ import {
   recordCharge,
   wouldExceedLimit,
   creditAgeing,
+  statementLines,
 } from '../lib/credit.js';
+import { getSettings } from '../lib/settings.js';
 import { formatRands, parseRands, sumCents } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
@@ -212,6 +214,25 @@ export function creditRoutes(db) {
     const chargedCents = /^\d+$/.test(chargedRaw) ? Number.parseInt(chargedRaw, 10) : null;
 
     return showCustomer(response, { customer, user, receivedCents, chargedCents });
+  });
+
+  router.get('/:id/statement', (request, response) => {
+    if (!signedInOr(request, response)) return undefined;
+
+    const customer = findCustomer(db, request.params.id);
+    if (!customer) return response.status(404).send('Not found');
+
+    return response.render('credit/statement', {
+      customer,
+      shop: getSettings(db),
+      lines: statementLines(db, customer.id),
+      balanceCents: customerBalance(db, customer.id),
+      ageing: creditAgeing(db, customer.id),
+      printedOn: shopToday(),
+      formatRands,
+      shopDate,
+      t,
+    });
   });
 
   router.post('/:id/payment', (request, response) => {
