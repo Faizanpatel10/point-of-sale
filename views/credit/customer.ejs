@@ -28,6 +28,12 @@
         <%= t('credit.stillOwes') %> <%= formatRands(balanceCents) %>.
       </p>
     <% } %>
+    <% if (chargedCents != null) { %>
+      <p class="sale-ok" id="charge-ok">
+        <%= t('credit.added') %> <%= formatRands(chargedCents) %>.
+        <%= t('credit.stillOwes') %> <%= formatRands(balanceCents) %>.
+      </p>
+    <% } %>
 
     <section class="credit-action">
       <form method="post" action="/credit/<%= customer.id %>/payment">
@@ -39,6 +45,19 @@
         <button type="submit" class="pay"><%= t('credit.takePayment') %></button>
       </form>
     </section>
+
+    <% if (canManage) { %>
+    <section class="credit-action">
+      <form method="post" action="/credit/<%= customer.id %>/charge">
+        <label for="charge-amount" class="box-label money-label"><%= t('credit.theyTook') %></label>
+        <div class="money-field">
+          <span class="money-prefix" aria-hidden="true">R</span>
+          <input id="charge-amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" />
+        </div>
+        <button type="submit" class="pay"><%= t('credit.addCredit') %></button>
+      </form>
+    </section>
+    <% } %>
 
     <section class="credit-action">
       <form method="post" action="/credit/<%= customer.id %>/limit">
@@ -57,6 +76,47 @@
         <button type="submit" class="quiet"><%= t('credit.saveLimit') %></button>
       </form>
     </section>
+
+    <section class="credit-action">
+      <h2><%= t('credit.edit') %></h2>
+      <form method="post" action="/credit/<%= customer.id %>/details">
+        <p>
+          <label>
+            <%= t('credit.customer') %>
+            <input name="name" value="<%= customer.name %>" autocomplete="off" required />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('credit.phone') %>
+            <input name="phone" value="<%= customer.phone || '' %>" inputmode="tel" autocomplete="off" />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('credit.address') %>
+            <input name="address" value="<%= customer.address || '' %>" autocomplete="off" />
+          </label>
+        </p>
+        <button type="submit" class="quiet"><%= t('credit.saveDetails') %></button>
+      </form>
+    </section>
+
+    <% if (canManage) { %>
+    <section class="credit-action">
+      <h2><%= t('credit.delete') %></h2>
+      <form method="post" action="/credit/<%= customer.id %>/delete">
+        <p><%= t('credit.deleteWarning') %></p>
+        <p>
+          <label>
+            <input type="checkbox" name="confirm" value="1" />
+            <%= t('credit.deleteConfirm') %>
+          </label>
+        </p>
+        <button type="submit" class="void"><%= t('credit.delete') %></button>
+      </form>
+    </section>
+    <% } %>
 
     <h2><%= t('credit.history') %></h2>
 

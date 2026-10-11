@@ -276,6 +276,8 @@ test('the change still shouts on the till after a sale', async () => {
     assert.doesNotMatch(html, /till\.wrongCash/);
     assert.match(html, /id="wrong-cash"/, 'Wrong amount is a way off this screen');
     assert.match(html, /id="sale-ok"/);
+    assert.match(html, /id="sale-number"/);
+    assert.match(html, /id="sale-number"[\s\S]{0,80}?0001/);
     assert.match(html, /class="sale-when">\d{4}-\d{2}-\d{2} /);
     assert.match(html, /Brown bread/, 'the done screen still names what was sold');
     assert.doesNotMatch(html, /Nothing in the cart yet/);
@@ -315,6 +317,24 @@ test('They gave has a Clear, so a mistyped amount goes back to empty', async () 
   }
 });
 
+test('the cart numbers each line and says how many items they bought', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    await post(base, '/till/enter', { entry: '14' });
+    await post(base, '/till/enter', { entry: '12' });
+    const html = await till(base);
+
+    assert.match(html, /class="item-no">1</);
+    assert.match(html, /class="item-no">2</);
+    assert.match(html, /id="item-count"/);
+    assert.match(html, /id="item-count"[^>]*>2 items/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('Credit asks for the name and a button that records it', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
@@ -326,7 +346,6 @@ test('Credit asks for the name and a button that records it', async () => {
     const html = await asked.text();
 
     assert.doesNotMatch(html, /On account/);
-    assert.match(html, />Credit</, 'the pay button is Credit, not On account');
     assert.match(html, /name="customer_name"/);
     assert.match(html, /id="record-credit"/);
     assert.match(html, />Record credit</);
@@ -334,6 +353,8 @@ test('Credit asks for the name and a button that records it', async () => {
     assert.match(html, /id="credit-back"/, 'Back leaves Credit without recording');
     assert.match(html, />Back</);
     assert.doesNotMatch(html, /till\.goBack/);
+    assert.doesNotMatch(html, /value="CASH"/, 'Cash hides so the page does not look like it refreshed');
+    assert.doesNotMatch(html, /id="amount"/, 'They gave hides while the name is being typed');
   } finally {
     await stopApp(server, db);
   }
@@ -350,6 +371,7 @@ test('after Credit the till names who was charged, not an empty home screen', as
 
     const html = await till(base);
     assert.match(html, /id="sale-ok"/);
+    assert.match(html, /id="sale-number"/);
     assert.match(html, /Thandi/);
     assert.match(html, /R14\.00/);
     assert.doesNotMatch(html, /Nothing in the cart yet/);
@@ -373,6 +395,9 @@ test('Card asks whether the machine took it before the sale is recorded', async 
     assert.match(html, /id="card-ask"/);
     assert.match(html, /Did the card go through/);
     assert.match(html, /name="card_ok"/);
+    assert.match(html, /class="pay"[^>]*id="card-yes"/);
+    assert.match(html, /class="pay"[^>]*id="card-no"/);
+    assert.doesNotMatch(html, /pay-cash[^>]*id="card-yes"/, 'Yes is the same size as No, not the huge Cash button');
   } finally {
     await stopApp(server, db);
   }

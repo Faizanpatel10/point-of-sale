@@ -217,7 +217,9 @@ test('the owner and a manager can read the day, a cashier cannot', async () => {
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.match(html, /R17\.50/);
-    assert.match(html, /Cash/);
+    assert.match(html, /Cash today/);
+    assert.match(html, /Card today/);
+    assert.match(html, /Credit today/);
 
     const till = await (await fetch(`${base}/till`, { headers: { cookie: ownerCookie } })).text();
     assert.match(till, /href="\/report"/);

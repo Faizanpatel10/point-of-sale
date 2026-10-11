@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, mkdirSync, readdirSync, copyFileSync, rmSync } from 'node:fs';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
@@ -207,6 +209,129 @@ test('cash back comes out of the drawer; credit comes off the account', () => {
   fixture.db.close();
 });
 
+const DAY = { from: '2026-08-22T00:00:00.000Z', to: '2026-08-22T23:00:00.000Z', openingFloatCents: 50000 };
+
+const sellOnCard = ({ db, cashier, bread }) =>
+  completeSale(db, {
+    cart: addLine([], bread, 1),
+    payments: [{ method: 'CARD', amount_cents: 1750 }],
+    userId: cashier,
+    now: new Date('2026-08-22T10:00:00.000Z'),
+  });
+
+test('a card sale coming back must say whether the money goes back as cash or on the card', () => {
+  const fixture = shop();
+  const saleId = sellOnCard(fixture);
+  const [line] = linesOf(fixture.db, saleId);
+  const back = {
+    saleId,
+    items: [{ saleItemId: line.id, qty: 1 }],
+    reason: 'Stale',
+    userId: fixture.manager,
+    now: new Date('2026-08-22T12:00:00.000Z'),
+  };
+
+  assert.throws(() => returnSale(fixture.db, back), /cash or on the card/i);
+  assert.equal(stockLevel(fixture.db, fixture.bread.id), -1, 'nothing came back');
+
+  const refund = returnSale(fixture.db, { ...back, refundMethod: 'CARD' });
+
+  assert.equal(refund.method, 'CARD');
+  assert.equal(
+    fixture.db.prepare('SELECT method FROM refunds WHERE id = ?').get(refund.id).method,
+    'CARD'
+  );
+  assert.equal(expectedCash(fixture.db, DAY), 50000, 'a card refund takes nothing from the drawer');
+  fixture.db.close();
+});
+
+test('a card sale can be refunded in cash, and then the drawer pays it', () => {
+  const fixture = shop();
+  const saleId = sellOnCard(fixture);
+  const [line] = linesOf(fixture.db, saleId);
+
+  const refund = returnSale(fixture.db, {
+    saleId,
+    items: [{ saleItemId: line.id, qty: 1 }],
+    reason: 'Stale',
+    userId: fixture.manager,
+    refundMethod: 'CASH',
+    now: new Date('2026-08-22T12:00:00.000Z'),
+  });
+
+  assert.equal(refund.method, 'CASH');
+  assert.equal(expectedCash(fixture.db, DAY), 50000 - 1750);
+  fixture.db.close();
+});
+
+test('a sale nobody paid by card cannot be refunded to a card', () => {
+  const fixture = shop();
+  const saleId = sell(fixture, 1);
+  const [line] = linesOf(fixture.db, saleId);
+
+  assert.throws(
+    () =>
+      returnSale(fixture.db, {
+        saleId,
+        items: [{ saleItemId: line.id, qty: 1 }],
+        reason: 'Stale',
+        userId: fixture.manager,
+        refundMethod: 'CARD',
+      }),
+    /card/i
+  );
+  assert.equal(fixture.db.prepare('SELECT COUNT(*) AS n FROM refunds').get().n, 0);
+  fixture.db.close();
+});
+
+test('returns already in the shop database survive the change that allows card refunds', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pos-refunds-'));
+  const before = join(root, 'before');
+  mkdirSync(before);
+  for (const name of readdirSync(MIGRATIONS)) {
+    if (name.endsWith('.sql') && name < '023') copyFileSync(join(MIGRATIONS, name), join(before, name));
+  }
+
+  const db = openDatabase(':memory:');
+  try {
+    migrate(db, before);
+    const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+    const manager = createUser(db, { name: 'Mo', pin: '9999', role: 'manager' });
+    const bread = { name: 'Brown bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 };
+    bread.id = createProduct(db, bread);
+    const saleId = sell({ db, cashier, bread }, 2);
+    const [line] = linesOf(db, saleId);
+    returnSale(db, { saleId, items: [{ saleItemId: line.id, qty: 1 }], reason: 'Stale', userId: manager });
+    const refundsBefore = db.prepare('SELECT * FROM refunds').all();
+    const itemsBefore = db.prepare('SELECT * FROM refund_items').all();
+
+    migrate(db, MIGRATIONS);
+
+    assert.deepEqual(db.prepare('SELECT * FROM refunds').all(), refundsBefore);
+    assert.deepEqual(db.prepare('SELECT * FROM refund_items').all(), itemsBefore);
+    assert.deepEqual(db.pragma('foreign_key_check'), []);
+    assert.throws(
+      () => db.prepare('INSERT INTO refund_items (refund_id, sale_item_id, qty, line_total_cents) VALUES (999, ?, 1, 1750)').run(line.id),
+      /FOREIGN KEY/,
+      'a return line still has to belong to a return'
+    );
+
+    const cardSale = sellOnCard({ db, cashier, bread });
+    const [cardLine] = linesOf(db, cardSale);
+    const refund = returnSale(db, {
+      saleId: cardSale,
+      items: [{ saleItemId: cardLine.id, qty: 1 }],
+      reason: 'Stale',
+      userId: manager,
+      refundMethod: 'CARD',
+    });
+    assert.equal(refund.method, 'CARD');
+  } finally {
+    db.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a reason is required', () => {
   const fixture = shop();
   const saleId = sell(fixture, 1);
@@ -292,6 +417,42 @@ test('a manager can take a return at the counter, and a wrong PIN moves nothing'
     );
     assert.equal(accepted.status, 302);
     assert.equal(stockLevel(fixture.db, fixture.bread.id), 0);
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+test('the return screen asks cash or card only when the sale was paid by card', async () => {
+  const fixture = shop();
+  const cashSale = sell(fixture, 1);
+  const cardSale = sellOnCard(fixture);
+  const [line] = linesOf(fixture.db, cardSale);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    const cashForm = await (await fetch(`${base}/sales/${cashSale}/return`, { headers: { cookie } })).text();
+    assert.doesNotMatch(cashForm, /name="refund_method"/);
+
+    const cardForm = await (await fetch(`${base}/sales/${cardSale}/return`, { headers: { cookie } })).text();
+    assert.ok(cardForm.includes('name="refund_method" value="CASH"'));
+    assert.ok(cardForm.includes('name="refund_method" value="CARD"'));
+    assert.doesNotMatch(cardForm, /checked/, 'nobody is steered to one or the other');
+
+    const fields = {
+      [`qty_${line.id}`]: '1',
+      reason: 'Stale',
+      manager_name: 'Mo',
+      manager_pin: '9999',
+    };
+    const refused = await post(base, `/sales/${cardSale}/return`, fields, cookie);
+    assert.equal(refused.status, 400);
+    assert.match(await refused.text(), /cash or on the card/);
+    assert.equal(fixture.db.prepare('SELECT COUNT(*) AS n FROM refunds').get().n, 0);
+
+    const accepted = await post(base, `/sales/${cardSale}/return`, { ...fields, refund_method: 'CARD' }, cookie);
+    assert.equal(accepted.status, 302);
+    assert.equal(fixture.db.prepare('SELECT method FROM refunds').get().method, 'CARD');
   } finally {
     await stopApp(server, fixture.db);
   }

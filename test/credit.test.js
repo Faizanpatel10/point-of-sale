@@ -12,6 +12,8 @@ import {
   listCustomers,
   customerLedger,
   wouldExceedLimit,
+  deactivateCustomer,
+  setCustomerDetails,
 } from '../src/lib/credit.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -243,4 +245,54 @@ test('no limit means the till does not cap the account', () => {
   const customer = findOrCreateCustomer(db, { name: 'Thandi' });
 
   assert.equal(wouldExceedLimit(db, customer, 999999), false);
+});
+
+test('a customer who owes nothing can be taken off the book', () => {
+  const { db } = shop();
+  const customer = findOrCreateCustomer(db, { name: 'Thandi' });
+
+  deactivateCustomer(db, customer);
+
+  assert.equal(listCustomers(db).length, 0);
+  assert.equal(db.prepare('SELECT active FROM customers WHERE id = ?').get(customer).active, 0);
+});
+
+test('a customer who still owes cannot be taken off the book', () => {
+  const { db, userId } = shop();
+  const customer = findOrCreateCustomer(db, { name: 'Thandi' });
+  recordCharge(db, { customerId: customer, amountCents: 500, userId });
+
+  assert.throws(() => deactivateCustomer(db, customer), /owe/i);
+  assert.equal(listCustomers(db)[0].name, 'Thandi');
+});
+
+test('charging a removed customer puts them back on the book', () => {
+  const { db } = shop();
+  const first = findOrCreateCustomer(db, { name: 'Thandi' });
+  deactivateCustomer(db, first);
+
+  const again = findOrCreateCustomer(db, { name: 'Thandi' });
+
+  assert.equal(again, first);
+  assert.equal(db.prepare('SELECT active FROM customers WHERE id = ?').get(first).active, 1);
+  assert.equal(listCustomers(db)[0].name, 'Thandi');
+});
+
+test('a customer name, phone and address can be rewritten', () => {
+  const { db, userId } = shop();
+  const customer = findOrCreateCustomer(db, { name: 'Thandi', phone: '0821111111' });
+
+  setCustomerDetails(db, customer, {
+    name: 'Thandi Nkosi',
+    phone: '0822222222',
+    address: '12 Main Road',
+    creditLimitCents: null,
+    userId,
+  });
+
+  assert.deepEqual(db.prepare('SELECT name, phone, address FROM customers WHERE id = ?').get(customer), {
+    name: 'Thandi Nkosi',
+    phone: '0822222222',
+    address: '12 Main Road',
+  });
 });

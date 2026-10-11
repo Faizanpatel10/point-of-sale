@@ -16,7 +16,7 @@
 
     <%# A name is enough. Everything else about the account builds itself as
         they buy and pay. %>
-    <form method="post" action="/credit">
+    <form method="post" action="/credit" class="credit-action">
       <p>
         <label>
           <%= t('credit.customer') %>
@@ -37,13 +37,18 @@
         </label>
       </p>
       <p>
-        <label>
-          <%= t('credit.limit') %>
-          <span class="money-field money-field--inline">
-            <span class="money-prefix" aria-hidden="true">R</span>
-            <input class="money-box" name="credit_limit" value="<%= creditLimit %>" inputmode="decimal" autocomplete="off" />
-          </span>
-        </label>
+        <label for="credit-limit" class="box-label money-label"><%= t('credit.limit') %></label>
+        <div class="money-field">
+          <span class="money-prefix" aria-hidden="true">R</span>
+          <input
+            id="credit-limit"
+            class="money-box money-box--large"
+            name="credit_limit"
+            value="<%= creditLimit %>"
+            inputmode="decimal"
+            autocomplete="off"
+          />
+        </div>
         <small><%= t('credit.limitHelp') %></small>
       </p>
       <button type="submit"><%= t('credit.addSubmit') %></button>

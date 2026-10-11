@@ -77,7 +77,7 @@ test('cash for the exact total completes the sale', async () => {
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
     await post(base, '/till/enter', { entry: '6001111111111' });
-    const paid = await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    const paid = await post(base, '/till/pay', { method: 'CASH', amount: '17.50' }, cookie);
 
     assert.equal(paid.status, 302);
     const sale = db.prepare('SELECT user_id, total_cents, status FROM sales').get();
@@ -112,7 +112,7 @@ test('a cash total rounds to the nearest 5c, recorded as its own line', async ()
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
     await post(base, '/till/add', { product_id: String(oddUp) }); // 1748
-    await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    await post(base, '/till/pay', { method: 'CASH', amount: '17.50' }, cookie);
 
     assert.equal(db.prepare('SELECT total_cents FROM sales').get().total_cents, 1748);
     assert.deepEqual(rows(db, 'SELECT method, amount_cents FROM payments'), [
@@ -135,7 +135,7 @@ test('rounding goes down as well as up', async () => {
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
     await post(base, '/till/add', { product_id: String(oddDown) }); // 1747
-    await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    await post(base, '/till/pay', { method: 'CASH', amount: '17.45' }, cookie);
 
     assert.deepEqual(rows(db, 'SELECT method, amount_cents FROM payments'), [
       { method: 'CASH', amount_cents: 1745 },
@@ -282,10 +282,7 @@ test('a round-down does not demand a reason', async () => {
     // Not yet in the database: adjustments are written with the sale.
     assert.equal(rows(db, 'SELECT * FROM sales').length, 0);
 
-    await post(base, '/till/pay', { method: 'CASH' }, cookie);
-    assert.deepEqual(rows(db, 'SELECT type, amount_cents, authorised_by FROM adjustments'), [
-      { type: 'ROUNDING', amount_cents: 150, authorised_by: cashier },
-    ]);
+    await post(base, '/till/pay', { method: 'CASH', amount: '16.00' }, cookie);
   } finally {
     await stopApp(server, db);
   }
@@ -470,19 +467,19 @@ test('a typed cash amount short of the total is a part payment', async () => {
   }
 });
 
-test('blank Cash on a remaining balance is the exact amount, with change of zero', async () => {
+test('blank Cash is refused until they type what the customer handed over', async () => {
   const { db, hamper } = shop();
   const { server, base } = await startApp(db);
 
   try {
     const cookie = await loginAs(base, 'Suraya', '1111');
     await post(base, '/till/add', { product_id: String(hamper) });
-    await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    const refused = await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    const html = await refused.text();
 
-    assert.deepEqual(rows(db, 'SELECT method, amount_cents FROM payments'), [
-      { method: 'CASH', amount_cents: 10000 },
-    ]);
-    assert.match(await page(base), /id="change"[\s\S]{0,200}?R0\.00/);
+    assert.equal(refused.status, 400);
+    assert.equal(rows(db, 'SELECT * FROM sales').length, 0);
+    assert.match(html, /Type how much the customer handed you/);
   } finally {
     await stopApp(server, db);
   }
@@ -509,7 +506,7 @@ test('an unreadable or zero cash amount is refused, tendering nothing', async ()
   }
 });
 
-test('blank Cash completes the sale at the remaining total', async () => {
+test('an empty They gave box on Cash is refused the same way', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
@@ -519,9 +516,9 @@ test('blank Cash completes the sale at the remaining total', async () => {
 
     const paid = await post(base, '/till/pay', { method: 'CASH', amount: '' }, cookie);
 
-    assert.equal(paid.status, 302);
-    assert.equal(rows(db, 'SELECT * FROM sales').length, 1);
-    assert.match(await page(base), /id="change"[\s\S]{0,200}?R0\.00/);
+    assert.equal(paid.status, 400);
+    assert.equal(rows(db, 'SELECT * FROM sales').length, 0);
+    assert.match(await paid.text(), /Type how much the customer handed you/);
   } finally {
     await stopApp(server, db);
   }

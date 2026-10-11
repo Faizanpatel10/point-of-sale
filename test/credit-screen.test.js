@@ -22,6 +22,7 @@ function shop() {
   });
   addBarcode(db, bread, '6001111111111');
   const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  createUser(db, { name: 'Nomsa', pin: '2222', role: 'manager' });
   return { db, bread, cashier };
 }
 
@@ -45,8 +46,8 @@ const post = (base, path, fields = {}, cookie = '') =>
     redirect: 'manual',
   });
 
-async function signIn(base) {
-  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+async function signIn(base, name = 'Suraya', pin = '1111') {
+  const response = await post(base, '/login', { name, pin });
   return (response.headers.get('set-cookie') ?? '').split(';')[0];
 }
 
@@ -278,6 +279,11 @@ test('the customer page is take-payment and a limit, with room to type', async (
     assert.equal((html.match(/Credit limit/g) ?? []).length, 1, 'the limit is named once');
     assert.doesNotMatch(html, /How much they may owe/);
     assert.doesNotMatch(html, /money-field--inline/, 'the boxes are full-size so digits are not hidden');
+    assert.doesNotMatch(html, /They took/, 'a cashier does not add to what people owe by hand');
+
+    const managerHtml = await get(base, `/credit/${thandi}`, await signIn(base, 'Nomsa', '2222'));
+    assert.match(managerHtml, /They took/);
+    assert.match(managerHtml, /Add to what they owe/);
   } finally {
     await stopApp(server, db);
   }
@@ -295,6 +301,42 @@ test('a payment bigger than what they owe is refused', async () => {
 
     assert.equal(refused.status, 400);
     assert.equal(customerBalance(db, thandi), 5000);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('goods taken on paper can be added to the account from the page', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base, 'Nomsa', '2222');
+    const added = await post(base, `/credit/${thandi}/charge`, { amount: '100.00' }, cookie);
+
+    assert.equal(added.status, 302);
+    assert.equal(customerBalance(db, thandi), 10000);
+    assert.deepEqual(db.prepare('SELECT type, amount_cents FROM customer_ledger').get(), {
+      type: 'CHARGE',
+      amount_cents: 10000,
+    });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a cashier cannot add to what somebody owes by hand', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const refused = await post(base, `/credit/${thandi}/charge`, { amount: '100.00' }, cookie);
+
+    assert.equal(refused.status, 403);
+    assert.equal(customerBalance(db, thandi), 0);
   } finally {
     await stopApp(server, db);
   }

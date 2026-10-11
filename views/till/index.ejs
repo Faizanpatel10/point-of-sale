@@ -63,35 +63,38 @@
 
         <% if (settled) { %>
           <p class="sale-ok" id="sale-ok">
+            <%= t('till.saleOk') %>
             <% if (lastSale.customerName) { %>
-              <%= t('till.chargedTo') %> <%= lastSale.customerName %>
+              — <%= t('till.chargedTo') %> <%= lastSale.customerName %>
               — <%= formatRands(lastSale.totalCents) %>
-            <% } else { %>
-              <%= t('till.saleOk') %>
             <% } %>
           </p>
+          <p class="sale-number" id="sale-number"><%= t('till.saleComplete') %> <%= lastSale.number %></p>
           <p class="sale-when"><%= lastSale.when || '' %></p>
 
           <p class="change-label"><%= t('till.changeDue') %></p>
           <p class="change" id="change"><%= formatRands(lastSale.changeCents) %></p>
           <p class="change-sale">
-            <%= t('till.saleComplete') %> <%= lastSale.number %> —
             <a href="/sales/<%= lastSale.saleId %>/receipt?change=<%= lastSale.changeCents %>">
               <%= t('till.printReceipt') %>
             </a>
           </p>
 
+          <p id="item-count"><%= itemCount %> <%= itemCount === 1 ? t('till.item') : t('till.items') %></p>
+
           <table class="cart">
             <thead>
               <tr>
+                <th>#</th>
                 <th><%= t('till.itemHeading') %></th>
                 <th><%= t('till.qty') %></th>
                 <th class="amount"><%= t('till.lineTotal') %></th>
               </tr>
             </thead>
             <tbody>
-              <% (lastSale.lines || []).forEach(function (line) { %>
+              <% (lastSale.lines || []).forEach(function (line, index) { %>
                 <tr>
+                  <td class="item-no"><%= index + 1 %></td>
                   <td><%= line.description %></td>
                   <td><%= line.qty %></td>
                   <td class="amount"><%= formatRands(line.line_total_cents) %></td>
@@ -111,9 +114,11 @@
         <% if (cart.length === 0 && !settled) { %>
           <p><%= t('till.empty') %></p>
         <% } else if (cart.length > 0) { %>
+          <p id="item-count"><%= itemCount %> <%= itemCount === 1 ? t('till.item') : t('till.items') %></p>
           <table class="cart">
             <thead>
               <tr>
+                <th>#</th>
                 <th><%= t('till.itemHeading') %></th>
                 <th><%= t('till.qty') %></th>
                 <th class="amount"><%= t('till.lineTotal') %></th>
@@ -123,6 +128,7 @@
             <tbody>
               <% cart.forEach(function (line, index) { %>
                 <tr>
+                  <td class="item-no"><%= index + 1 %></td>
                   <td><%= line.description %></td>
                   <td>
                     <form method="post" action="/till/line/<%= index %>" class="qty-form">
@@ -200,10 +206,23 @@
                 <p class="box-label"><%= t('till.cardAsk') %></p>
                 <input type="hidden" name="method" value="CARD" />
                 <input type="hidden" name="card_amount" value="<%= cardAmount %>" />
-                <button type="submit" class="pay pay-cash" name="card_ok" value="1" id="card-yes" autofocus data-focus>
-                  <%= t('till.cardYes') %>
-                </button>
-                <p><a href="/till" id="card-no"><%= t('till.cardNo') %></a></p>
+                <div class="pay-methods">
+                  <button type="submit" class="pay" name="card_ok" value="1" id="card-yes" autofocus data-focus>
+                    <%= t('till.cardYes') %>
+                  </button>
+                  <a class="pay" href="/till" id="card-no"><%= t('till.cardNo') %></a>
+                </div>
+              </div>
+            <% } else if (needCustomer) { %>
+              <div class="credit-customer">
+                <input type="hidden" name="credit_amount" value="<%= creditAmount %>" />
+                <label for="customer-name"><%= t('till.customerName') %></label>
+                <input id="customer-name" name="customer_name" autocomplete="off" autofocus data-focus required />
+                <label for="customer-phone"><%= t('till.customerPhone') %></label>
+                <input id="customer-phone" name="customer_phone" inputmode="tel" autocomplete="off" />
+                <p><%= t('till.customerHelp') %></p>
+                <button type="submit" class="pay" name="method" value="CREDIT" id="record-credit"><%= t('till.recordCredit') %></button>
+                <p><a href="/till" id="credit-back"><%= t('till.goBack') %></a></p>
               </div>
             <% } else { %>
             <div class="cash-take">
@@ -221,17 +240,6 @@
                 <button type="submit" class="pay credit" name="method" value="CREDIT"><%= t('till.payCredit') %></button>
               </div>
             </div>
-            <% } %>
-            <% if (needCustomer) { %>
-              <div class="credit-customer">
-                <label for="customer-name"><%= t('till.customerName') %></label>
-                <input id="customer-name" name="customer_name" autocomplete="off" autofocus data-focus required />
-                <label for="customer-phone"><%= t('till.customerPhone') %></label>
-                <input id="customer-phone" name="customer_phone" inputmode="tel" autocomplete="off" />
-                <p><%= t('till.customerHelp') %></p>
-                <button type="submit" class="pay" name="method" value="CREDIT" id="record-credit"><%= t('till.recordCredit') %></button>
-                <p><a href="/till" id="credit-back"><%= t('till.goBack') %></a></p>
-              </div>
             <% } %>
           </form>
         <% } %>

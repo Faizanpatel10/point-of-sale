@@ -116,3 +116,9 @@ export function removeLine(cart, lineIndex) {
 export function cartTotal(cart) {
   return sumCents(cart.map((line) => line.line_total_cents));
 }
+
+// How many things the customer is taking. EACH quantity counts as that many;
+// a WEIGHT line is one bag, not 400 grams of items.
+export function cartItemCount(cart) {
+  return cart.reduce((n, line) => n + (line.sell_by === 'WEIGHT' ? 1 : line.qty), 0);
+}

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
@@ -88,7 +89,7 @@ test('cashing up shows expected, counted, and the difference', async () => {
   try {
     await post(base, '/shift/open', { amount: '500.00' }, cookie);
     await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
-    await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    await post(base, '/till/pay', { method: 'CASH', amount: '17.50' }, cookie);
 
     const page = await (await get(base, '/shift/close', cookie)).text();
     assert.match(page, /Expected/);
@@ -168,4 +169,39 @@ test('once the till is open, More offers to cash up instead', async () => {
   } finally {
     await stopApp(server, db);
   }
+});
+
+test('open till asks for cash in the drawer, not a float', async () => {
+  const { db } = shop();
+  const { server, base, cookie } = await startApp(db);
+
+  try {
+    const page = await (await get(base, '/shift/open', cookie)).text();
+    assert.match(page, /Cash in the drawer/);
+    assert.equal(page.includes('Opening float'), false);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the money box and the button on open till and cash up do not sit on top of each other', () => {
+  const css = readFileSync(join(import.meta.dirname, '..', 'public', 'style.css'), 'utf8');
+  const start = css.indexOf('.drawer-form');
+  assert.notEqual(start, -1, 'open till and cash up share one form layout');
+  const block = css.slice(start, css.indexOf('}', start));
+  assert.match(block, /gap:/);
+});
+
+// The inner amount field is width: 0 and grows with flex. If this form
+// shrinks its children to their content, the box collapses to the R.
+test('the drawer money box has room for digits, not only the R', () => {
+  const css = readFileSync(join(import.meta.dirname, '..', 'public', 'style.css'), 'utf8');
+  const start = css.indexOf('.drawer-form {');
+  assert.notEqual(start, -1);
+  const block = css.slice(start, css.indexOf('}', start));
+  assert.equal(
+    block.includes('flex-start'),
+    false,
+    'flex-start shrinks the money box to the R'
+  );
 });

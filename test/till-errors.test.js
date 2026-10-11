@@ -59,7 +59,7 @@ test('a database error while taking payment keeps the sale on the till', async (
       END
     `);
 
-    const paid = await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    const paid = await post(base, '/till/pay', { method: 'CASH', amount: '17.50' }, cookie);
     const html = await paid.text();
 
     assert.notEqual(paid.status, 302, 'the sale must not look completed');
@@ -75,7 +75,7 @@ test('a database error while taking payment keeps the sale on the till', async (
     assert.deepEqual(await health.json(), { ok: true });
 
     db.exec('DROP TRIGGER refuse_sales');
-    const retry = await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    const retry = await post(base, '/till/pay', { method: 'CASH', amount: '17.50' }, cookie);
     assert.equal(retry.status, 302);
     assert.equal(db.prepare('SELECT total_cents FROM sales').get().total_cents, 1750);
   } finally {

@@ -257,7 +257,7 @@ test('More offers to void the sale just rung up', async () => {
   try {
     const cookie = await signIn(base, 'Suraya', '1111');
     await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
-    await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    await post(base, '/till/pay', { method: 'CASH', amount: '17.50' }, cookie);
 
     const till = await (await fetch(`${base}/till/more`, { headers: { cookie } })).text();
     const saleId = fixture.db.prepare('SELECT id FROM sales').get().id;

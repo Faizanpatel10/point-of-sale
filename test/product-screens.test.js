@@ -720,6 +720,7 @@ test('GET /products lists products with price, VAT code and category', async () 
     assert.match(html, /R17\.50/);
     assert.match(html, /ZER/);
     assert.match(html, /Bread/);
+    assert.match(html, /href="\/till"/, 'a way back to the till');
   } finally {
     await stopApp(server, db);
   }

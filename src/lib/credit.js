@@ -15,9 +15,13 @@ export function findOrCreateCustomer(db, { name, phone = null, address = null, c
   const cleanPhone = String(phone ?? '').trim() || null;
   const cleanAddress = String(address ?? '').trim() || null;
   // COLLATE NOCASE on the column, so this finds "thandi" for "Thandi".
-  const existing = db.prepare('SELECT id, phone, address FROM customers WHERE name = ?').get(trimmed);
+  const existing = db.prepare('SELECT id, phone, address, active FROM customers WHERE name = ?').get(trimmed);
 
   if (existing) {
+    // Taken off the book, then they buy on credit again: same person, same page.
+    if (existing.active === 0) {
+      db.prepare('UPDATE customers SET active = 1 WHERE id = ?').run(existing.id);
+    }
     // A number or address given later fills a blank, but a blank never wipes
     // one already written down.
     if (cleanPhone && !existing.phone) {
@@ -124,7 +128,9 @@ export function customerLedger(db, customerId, limit = 100) {
 export function findCustomer(db, customerId) {
   return (
     db
-      .prepare('SELECT id, name, phone, address, credit_limit_cents FROM customers WHERE id = ?')
+      .prepare(
+        'SELECT id, name, phone, address, credit_limit_cents FROM customers WHERE id = ? AND active = 1'
+      )
       .get(customerId) ?? null
   );
 }
@@ -139,13 +145,19 @@ export function findCustomerByName(db, name) {
   );
 }
 
-export function setCustomerDetails(db, customerId, { phone, address, creditLimitCents, userId }) {
+export function setCustomerDetails(db, customerId, { name, phone, address, creditLimitCents, userId }) {
   const before = db.prepare('SELECT name, credit_limit_cents FROM customers WHERE id = ?').get(customerId);
+  const nextName = name === undefined ? before.name : String(name).trim();
+  if (nextName === '') throw new Error('A customer needs a name');
+  if (name !== undefined) {
+    const taken = db.prepare('SELECT id FROM customers WHERE name = ? AND id != ?').get(nextName, customerId);
+    if (taken) throw new Error('That name is already in the book');
+  }
   db.prepare(
     `UPDATE customers
-        SET phone = ?, address = ?, credit_limit_cents = ?
+        SET name = ?, phone = ?, address = ?, credit_limit_cents = ?
       WHERE id = ?`
-  ).run(phone, address, creditLimitCents, customerId);
+  ).run(nextName, phone, address, creditLimitCents, customerId);
 
   if (userId != null && before.credit_limit_cents !== creditLimitCents) {
     recordAudit(db, {
@@ -157,6 +169,13 @@ export function setCustomerDetails(db, customerId, { phone, address, creditLimit
       after: { name: before.name, credit_limit_cents: creditLimitCents },
     });
   }
+}
+
+export function deactivateCustomer(db, customerId) {
+  if (customerBalance(db, customerId) !== 0) {
+    throw new Error('A customer who still owes cannot be removed');
+  }
+  db.prepare('UPDATE customers SET active = 0 WHERE id = ?').run(customerId);
 }
 
 // Null limit means no cap. A set limit is in cents, same as every other money

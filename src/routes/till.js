@@ -1,6 +1,6 @@
 import express from 'express';
 import { findByBarcode, searchByName } from '../lib/products.js';
-import { addLine, changeQty, changePrice, removeLine, cartTotal, lineTotalFor } from '../lib/cart.js';
+import { addLine, changeQty, changePrice, removeLine, cartTotal, cartItemCount, lineTotalFor } from '../lib/cart.js';
 import { verifyManager } from '../lib/users.js';
 import { paymentsTotal } from '../lib/payment.js';
 import { completeSale } from '../lib/sales.js';
@@ -14,6 +14,15 @@ import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
 
 const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
+
+// Express turns two fields of the same name into an array. A double tap, or
+// Enter plus the button, would then fail `includes` and bounce back to an
+// empty-looking till — the sale still on screen, nothing recorded.
+function postedPayMethod(body) {
+  const raw = body.method;
+  const value = Array.isArray(raw) ? raw[raw.length - 1] : raw;
+  return String(value ?? '');
+}
 
 // Where a typed number stops being a counter price and starts being a barcode
 // that missed. Shop prices are a few rands; the shortest barcode standard is
@@ -106,6 +115,7 @@ export function tillRoutes(db) {
       number: sale_number,
       changeCents,
       totalCents: cartTotal(cart),
+      itemCount: cartItemCount(cart),
       datetime,
       when: formatWhen(datetime),
       lines: cart.map((line) => ({
@@ -132,7 +142,7 @@ export function tillRoutes(db) {
   const showTill = (
     request,
     response,
-    { search = '', status = 200, error = null, needManager = null, needCustomer = false, needCardConfirm = false, cardAmount = '' } = {}
+    { search = '', status = 200, error = null, needManager = null, needCustomer = false, needCardConfirm = false, cardAmount = '', creditAmount = '' } = {}
   ) =>
     response.status(status).render('till/index', {
       cart,
@@ -147,12 +157,14 @@ export function tillRoutes(db) {
       // be written until the cashier has seen it go through.
       needCardConfirm,
       cardAmount,
+      creditAmount,
       // The price screen is offered only to the owner. A link that always
       // refuses teaches the cashier to distrust the screen.
       isOwner: userFromRequest(db, request)?.role === 'owner',
       canReport: ['owner', 'manager'].includes(userFromRequest(db, request)?.role),
       results: search === '' ? [] : searchByName(db, search),
       totalCents: cartTotal(cart),
+      itemCount: lastSale && cart.length === 0 ? lastSale.itemCount : cartItemCount(cart),
       remainingCents: remaining(),
       tenderedCents,
       parked: listHeld(db),
@@ -365,7 +377,7 @@ export function tillRoutes(db) {
     if (userId === null) return showTill(request, response, { status: 401, error: t('till.signInFirst') });
     if (cart.length === 0) return response.redirect('/till');
 
-    const method = request.body.method;
+    const method = postedPayMethod(request.body);
     if (!['CASH', 'CARD', 'EFT', 'CREDIT'].includes(method)) return response.redirect('/till');
 
     if (method === 'CREDIT') {
@@ -377,21 +389,28 @@ export function tillRoutes(db) {
           status: 400,
           error: t('till.customerNeeded'),
           needCustomer: true,
+          creditAmount: String(request.body.amount || request.body.credit_amount || '').trim(),
         });
       }
 
-      const typedAmount = String(request.body.amount ?? '').trim();
+      const typedAmount = String(request.body.amount || request.body.credit_amount || '').trim();
       let amountCents;
       try {
         amountCents = typedAmount === '' ? remaining() : parseRands(typedAmount);
       } catch {
-        return showTill(request, response, { status: 400, error: t('till.badAmount'), needCustomer: true });
+        return showTill(request, response, {
+          status: 400,
+          error: t('till.badAmount'),
+          needCustomer: true,
+          creditAmount: typedAmount,
+        });
       }
       if (amountCents <= 0 || amountCents > remaining()) {
         return showTill(request, response, {
           status: 400,
           error: t('till.overRemaining'),
           needCustomer: true,
+          creditAmount: typedAmount,
         });
       }
 
@@ -401,6 +420,7 @@ export function tillRoutes(db) {
           status: 400,
           error: t('till.overLimit'),
           needCustomer: true,
+          creditAmount: typedAmount,
         });
       }
 
@@ -417,32 +437,25 @@ export function tillRoutes(db) {
     }
 
     if (method === 'CASH') {
-      // Blank Cash means they handed over what is owed. A typed amount is
-      // what they actually gave — R100 on a R50 sale, or R25 toward a split.
+      // They have to type what was handed over. Blank used to mean "exact",
+      // which completed a sale when nobody had counted the notes.
       const typedTender = String(request.body.amount ?? '').trim();
-      let tendered;
-
       if (typedTender === '') {
-        tendered = roundToFiveCents(remaining());
-      } else {
-        let typedCents;
-        try {
-          typedCents = parseRands(typedTender);
-        } catch {
-          return showTill(request, response, { status: 400, error: t('till.badAmount') });
-        }
-        // A positive whole number of cents. parseRands already refuses a sign
-        // and a third decimal; zero would tender nothing while looking like a
-        // deliberate amount.
-        if (!Number.isInteger(typedCents) || typedCents <= 0) {
-          return showTill(request, response, { status: 400, error: t('till.badAmount') });
-        }
-        tendered = typedCents;
+        return showTill(request, response, { status: 400, error: t('till.amountNeeded') });
       }
-
-      if (tendered === 0) {
+      let typedCents;
+      try {
+        typedCents = parseRands(typedTender);
+      } catch {
         return showTill(request, response, { status: 400, error: t('till.badAmount') });
       }
+      // A positive whole number of cents. parseRands already refuses a sign
+      // and a third decimal; zero would tender nothing while looking like a
+      // deliberate amount.
+      if (!Number.isInteger(typedCents) || typedCents <= 0) {
+        return showTill(request, response, { status: 400, error: t('till.badAmount') });
+      }
+      const tendered = typedCents;
 
       const due = remaining();
       const roundedDue = roundToFiveCents(due);

@@ -14,6 +14,7 @@ function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
   const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  createUser(db, { name: 'Nomsa', pin: '2222', role: 'manager' });
   return { db, cashier };
 }
 
@@ -37,8 +38,8 @@ const post = (base, path, fields = {}, cookie = '') =>
     redirect: 'manual',
   });
 
-async function signIn(base) {
-  const response = await post(base, '/login', { name: 'Suraya', pin: '1111' });
+async function signIn(base, name = 'Suraya', pin = '1111') {
+  const response = await post(base, '/login', { name, pin });
   return (response.headers.get('set-cookie') ?? '').split(';')[0];
 }
 
@@ -174,6 +175,114 @@ test('adding a customer needs somebody signed in', async () => {
 
     assert.equal((await post(base, '/credit', { name: 'Thandi' })).status, 302);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the add-customer limit box is full-size, not a cramped R', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const form = await get(base, '/credit/new', cookie);
+
+    assert.match(form, /class="money-field"/);
+    assert.doesNotMatch(form, /money-field--inline/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a customer page can rewrite name, phone and address', async () => {
+  const { db } = shop();
+  const customer = findOrCreateCustomer(db, { name: 'Thandi', phone: '0821111111' });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const page = await get(base, `/credit/${customer}`, cookie);
+    assert.ok(page.includes(`action="/credit/${customer}/details"`));
+    assert.match(page, /name="name"/);
+    assert.match(page, /name="phone"/);
+    assert.match(page, /name="address"/);
+
+    const saved = await post(
+      base,
+      `/credit/${customer}/details`,
+      { name: 'Thandi Nkosi', phone: '0822222222', address: '12 Main Road' },
+      cookie
+    );
+
+    assert.equal(saved.status, 302);
+    assert.deepEqual(db.prepare('SELECT name, phone, address FROM customers WHERE id = ?').get(customer), {
+      name: 'Thandi Nkosi',
+      phone: '0822222222',
+      address: '12 Main Road',
+    });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a customer who owes nothing can be deleted after a warning', async () => {
+  const { db } = shop();
+  const customer = findOrCreateCustomer(db, { name: 'Thandi' });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base, 'Nomsa', '2222');
+    const page = await get(base, `/credit/${customer}`, cookie);
+    assert.ok(page.includes(`action="/credit/${customer}/delete"`));
+    assert.match(page, /name="confirm"/);
+
+    const refused = await post(base, `/credit/${customer}/delete`, {}, cookie);
+    assert.equal(refused.status, 400);
+    assert.equal(db.prepare('SELECT active FROM customers WHERE id = ?').get(customer).active, 1);
+
+    const deleted = await post(base, `/credit/${customer}/delete`, { confirm: '1' }, cookie);
+    assert.equal(deleted.status, 302);
+    assert.equal(deleted.headers.get('location'), '/credit');
+    assert.equal(db.prepare('SELECT active FROM customers WHERE id = ?').get(customer).active, 0);
+    assert.doesNotMatch(await get(base, '/credit', cookie), /Thandi/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a customer who still owes cannot be deleted', async () => {
+  const { db, cashier } = shop();
+  const customer = findOrCreateCustomer(db, { name: 'Thandi' });
+  recordCharge(db, { customerId: customer, amountCents: 500, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base, 'Nomsa', '2222');
+    const refused = await post(base, `/credit/${customer}/delete`, { confirm: '1' }, cookie);
+
+    assert.equal(refused.status, 400);
+    assert.equal(db.prepare('SELECT active FROM customers WHERE id = ?').get(customer).active, 1);
+    assert.match(await refused.text(), /still owe/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a cashier cannot delete a customer', async () => {
+  const { db } = shop();
+  const customer = findOrCreateCustomer(db, { name: 'Thandi' });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const page = await get(base, `/credit/${customer}`, cookie);
+    assert.ok(!page.includes(`action="/credit/${customer}/delete"`), 'no delete form for a cashier');
+
+    const refused = await post(base, `/credit/${customer}/delete`, { confirm: '1' }, cookie);
+
+    assert.equal(refused.status, 403);
+    assert.equal(db.prepare('SELECT active FROM customers WHERE id = ?').get(customer).active, 1);
   } finally {
     await stopApp(server, db);
   }

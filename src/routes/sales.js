@@ -8,6 +8,7 @@ import { returnSale, returnedQty } from '../lib/returns.js';
 import { formatStockQty } from '../lib/stock.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
+import { shopDate, shopTime } from '../lib/when.js';
 
 // Change is passed in the address only for the freshly completed sale, and
 // only digits are accepted: a reprint has no change to show, and a crafted
@@ -28,13 +29,45 @@ export function salesRoutes(db) {
   });
 
   router.get('/', (request, response) => {
-    const sales = db
-      .prepare(
-        `SELECT id, sale_number, datetime, total_cents, status
-           FROM sales ORDER BY id DESC LIMIT 50`
-      )
-      .all();
-    response.render('sales/list', { sales, formatRands, t });
+    const search = String(request.query.q ?? '').trim();
+    const list = () =>
+      db
+        .prepare(
+          `SELECT id, sale_number, datetime, total_cents, status
+             FROM sales ORDER BY id DESC LIMIT 50`
+        )
+        .all();
+
+    if (search !== '') {
+      const padded = /^\d+$/.test(search)
+        ? String(Number.parseInt(search, 10)).padStart(4, '0')
+        : search;
+      const sale = db
+        .prepare('SELECT id FROM sales WHERE sale_number = ? OR sale_number = ?')
+        .get(search, padded);
+      if (!sale) {
+        return response.status(400).render('sales/list', {
+          sales: list(),
+          search,
+          error: t('sales.notFound'),
+          formatRands,
+          shopDate,
+          shopTime,
+          t,
+        });
+      }
+      return response.redirect(`/sales/${sale.id}/receipt`);
+    }
+
+    return response.render('sales/list', {
+      sales: list(),
+      search: '',
+      error: null,
+      formatRands,
+      shopDate,
+      shopTime,
+      t,
+    });
   });
 
   const linesForReturn = (saleId) =>
@@ -46,9 +79,13 @@ export function salesRoutes(db) {
         remaining: line.qty - returnedQty(db, line.id),
       }));
 
+  const paidByCard = (saleId) =>
+    db.prepare("SELECT 1 FROM payments WHERE sale_id = ? AND method = 'CARD'").get(saleId) !== undefined;
+
   const showReturn = (response, { sale, error = null, status = 200 }) =>
     response.status(status).render('sales/return', {
       sale,
+      paidByCard: paidByCard(sale.id),
       lines: linesForReturn(sale.id),
       error,
       formatRands,
@@ -79,6 +116,11 @@ export function salesRoutes(db) {
       return showReturn(response, { sale, error: t('sales.returnReasonNeeded'), status: 400 });
     }
 
+    const refundMethod = String(request.body.refund_method ?? '');
+    if (paidByCard(sale.id) && refundMethod !== 'CASH' && refundMethod !== 'CARD') {
+      return showReturn(response, { sale, error: t('sales.refundMethodNeeded'), status: 400 });
+    }
+
     const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);
     if (managerId === null) {
       return showReturn(response, { sale, error: t('sales.returnManagerNeeded'), status: 401 });
@@ -95,7 +137,7 @@ export function salesRoutes(db) {
     }
 
     try {
-      returnSale(db, { saleId: sale.id, items, reason, userId: managerId });
+      returnSale(db, { saleId: sale.id, items, reason, userId: managerId, refundMethod: refundMethod || undefined });
     } catch (error) {
       return showReturn(response, { sale, error: error.message, status: 400 });
     }

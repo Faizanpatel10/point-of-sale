@@ -7,6 +7,9 @@ import {
   recordPayment,
   findOrCreateCustomer,
   setCustomerDetails,
+  deactivateCustomer,
+  recordCharge,
+  wouldExceedLimit,
 } from '../lib/credit.js';
 import { formatRands, parseRands, sumCents } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
@@ -29,12 +32,26 @@ export function creditRoutes(db) {
     return user;
   };
 
-  const showCustomer = (response, { customer, error = null, status = 200, receivedCents = null }) =>
+  // Adding to a debt by hand or removing a page from the book changes what
+  // someone owes without a sale behind it, so not a cashier.
+  const managerOr = (request, response) => {
+    const user = signedInOr(request, response);
+    if (!user) return null;
+    if (user.role !== 'owner' && user.role !== 'manager') {
+      response.status(403).render('settings/denied', { t, message: t('credit.denied') });
+      return null;
+    }
+    return user;
+  };
+
+  const showCustomer = (response, { customer, user, error = null, status = 200, receivedCents = null, chargedCents = null }) =>
     response.status(status).render('credit/customer', {
       customer,
+      canManage: user.role === 'owner' || user.role === 'manager',
       balanceCents: customerBalance(db, customer.id),
       entries: customerLedger(db, customer.id),
       receivedCents,
+      chargedCents,
       error,
       formatRands,
       shopDate,
@@ -129,15 +146,18 @@ export function creditRoutes(db) {
   });
 
   router.get('/:id', (request, response) => {
-    if (!signedInOr(request, response)) return undefined;
+    const user = signedInOr(request, response);
+    if (!user) return undefined;
 
     const customer = findCustomer(db, request.params.id);
     if (!customer) return response.status(404).send('Not found');
 
     const receivedRaw = String(request.query.received ?? '');
     const receivedCents = /^\d+$/.test(receivedRaw) ? Number.parseInt(receivedRaw, 10) : null;
+    const chargedRaw = String(request.query.charged ?? '');
+    const chargedCents = /^\d+$/.test(chargedRaw) ? Number.parseInt(chargedRaw, 10) : null;
 
-    return showCustomer(response, { customer, receivedCents });
+    return showCustomer(response, { customer, user, receivedCents, chargedCents });
   });
 
   router.post('/:id/payment', (request, response) => {
@@ -151,22 +171,48 @@ export function creditRoutes(db) {
     try {
       amountCents = parseRands(String(request.body.amount ?? '').trim());
     } catch {
-      return showCustomer(response, { customer, error: t('credit.badAmount'), status: 400 });
+      return showCustomer(response, { customer, user, error: t('credit.badAmount'), status: 400 });
     }
     // A payment of nothing would be a line in the book that means nothing, and
     // a negative one is a charge wearing the wrong name.
     if (amountCents <= 0) {
-      return showCustomer(response, { customer, error: t('credit.badAmount'), status: 400 });
+      return showCustomer(response, { customer, user, error: t('credit.badAmount'), status: 400 });
     }
 
     const owedCents = customerBalance(db, customer.id);
     if (amountCents > owedCents) {
-      return showCustomer(response, { customer, error: t('credit.overPaid'), status: 400 });
+      return showCustomer(response, { customer, user, error: t('credit.overPaid'), status: 400 });
     }
 
     recordPayment(db, { customerId: customer.id, amountCents, userId: user.id });
 
     return response.redirect(`/credit/${customer.id}?received=${amountCents}`);
+  });
+
+  router.post('/:id/charge', (request, response) => {
+    const user = managerOr(request, response);
+    if (!user) return undefined;
+
+    const customer = findCustomer(db, request.params.id);
+    if (!customer) return response.status(404).send('Not found');
+
+    let amountCents;
+    try {
+      amountCents = parseRands(String(request.body.amount ?? '').trim());
+    } catch {
+      return showCustomer(response, { customer, user, error: t('credit.badAmount'), status: 400 });
+    }
+    if (amountCents <= 0) {
+      return showCustomer(response, { customer, user, error: t('credit.badAmount'), status: 400 });
+    }
+
+    if (wouldExceedLimit(db, customer.id, amountCents)) {
+      return showCustomer(response, { customer, user, error: t('till.overLimit'), status: 400 });
+    }
+
+    recordCharge(db, { customerId: customer.id, amountCents, userId: user.id });
+
+    return response.redirect(`/credit/${customer.id}?charged=${amountCents}`);
   });
 
   router.post('/:id/limit', (request, response) => {
@@ -182,10 +228,10 @@ export function creditRoutes(db) {
       try {
         creditLimitCents = parseRands(limitRaw);
       } catch {
-        return showCustomer(response, { customer, error: t('credit.badAmount'), status: 400 });
+        return showCustomer(response, { customer, user, error: t('credit.badAmount'), status: 400 });
       }
       if (creditLimitCents <= 0) {
-        return showCustomer(response, { customer, error: t('credit.badAmount'), status: 400 });
+        return showCustomer(response, { customer, user, error: t('credit.badAmount'), status: 400 });
       }
     }
 
@@ -197,6 +243,53 @@ export function creditRoutes(db) {
     });
 
     return response.redirect(`/credit/${customer.id}`);
+  });
+
+  router.post('/:id/details', (request, response) => {
+    const user = signedInOr(request, response);
+    if (!user) return undefined;
+
+    const customer = findCustomer(db, request.params.id);
+    if (!customer) return response.status(404).send('Not found');
+
+    const name = String(request.body.name ?? '').trim();
+    const phone = String(request.body.phone ?? '').trim() || null;
+    const address = String(request.body.address ?? '').trim() || null;
+
+    try {
+      setCustomerDetails(db, customer.id, {
+        name,
+        phone,
+        address,
+        creditLimitCents: customer.credit_limit_cents,
+        userId: user.id,
+      });
+    } catch (err) {
+      const error = /already/.test(err.message) ? t('credit.nameTaken') : t('credit.nameNeeded');
+      return showCustomer(response, { customer, user, error, status: 400 });
+    }
+
+    return response.redirect(`/credit/${customer.id}`);
+  });
+
+  router.post('/:id/delete', (request, response) => {
+    const user = managerOr(request, response);
+    if (!user) return undefined;
+
+    const customer = findCustomer(db, request.params.id);
+    if (!customer) return response.status(404).send('Not found');
+
+    if (String(request.body.confirm ?? '') !== '1') {
+      return showCustomer(response, { customer, user, error: t('credit.deleteConfirmNeeded'), status: 400 });
+    }
+
+    try {
+      deactivateCustomer(db, customer.id);
+    } catch {
+      return showCustomer(response, { customer, user, error: t('credit.cannotDeleteOwes'), status: 400 });
+    }
+
+    return response.redirect('/credit');
   });
 
   return router;

@@ -43,6 +43,20 @@
         </tbody>
       </table>
 
+      <% if (paidByCard) { %>
+        <fieldset>
+          <legend><%= t('sales.refundHow') %></legend>
+          <label>
+            <input type="radio" name="refund_method" value="CASH" required />
+            <%= t('sales.refundCash') %>
+          </label>
+          <label>
+            <input type="radio" name="refund_method" value="CARD" />
+            <%= t('sales.refundCard') %>
+          </label>
+        </fieldset>
+      <% } %>
+
       <p>
         <label>
           <%= t('till.reason') %>

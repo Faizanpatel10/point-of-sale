@@ -82,7 +82,7 @@ test('the till can hand the printer the ESC/POS bytes for a completed sale', asy
 
   try {
     await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
-    await post(base, '/till/pay', { method: 'CASH' }, cookie);
+    await post(base, '/till/pay', { method: 'CASH', amount: '17.50' }, cookie);
     const till = await (await fetch(`${base}/till`, { headers: { cookie } })).text();
     const saleId = till.match(/\/sales\/(\d+)\/receipt/)?.[1];
     assert.ok(saleId, 'the finished sale offers its receipt');
@@ -141,7 +141,7 @@ test('killing the till keeps finished and held sales, and drops the live cart', 
   const first = await startApp(db);
   try {
     await post(first.base, '/till/enter', { entry: '6001111111111' }, first.cookie);
-    await post(first.base, '/till/pay', { method: 'CASH' }, first.cookie);
+    await post(first.base, '/till/pay', { method: 'CASH', amount: '17.50' }, first.cookie);
 
     await post(first.base, '/till/enter', { entry: '6002222222222' }, first.cookie);
     await post(first.base, '/till/hold', {}, first.cookie);

@@ -323,3 +323,63 @@ test('on-account within the limit still completes', async () => {
     await stopApp(server, db);
   }
 });
+
+test('typing in They gave then Credit still asks for the name, it does not reload the till', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '14' });
+    const asked = await post(base, '/till/pay', { method: 'CREDIT', amount: '14.00' }, cookie);
+    const html = await asked.text();
+
+    assert.equal(asked.status, 400);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
+    assert.match(html, /name="customer_name"/);
+    assert.match(html, /id="record-credit"/);
+    assert.doesNotMatch(html, /value="CASH"/);
+    assert.match(html, /name="credit_amount"[^>]*value="14.00"/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('Credit keeps working sale after sale, including when method is posted twice', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+
+    for (let n = 1; n <= 12; n += 1) {
+      await post(base, '/till/enter', { entry: '10' }, cookie);
+      const asked = await post(base, '/till/pay', { method: 'CREDIT' }, cookie);
+      const html = await asked.text();
+      assert.equal(asked.status, 400, `sale ${n} must ask for the name`);
+      assert.match(html, /name="customer_name"/);
+      assert.doesNotMatch(html, /value="CASH"/);
+
+      const recorded = await post(
+        base,
+        '/till/pay',
+        { method: 'CREDIT', customer_name: 'Thandi' },
+        cookie
+      );
+      assert.equal(recorded.status, 302, `sale ${n} must complete`);
+    }
+
+    await post(base, '/till/enter', { entry: '10' }, cookie);
+    const after = await fetch(`${base}/till/pay`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+      body: 'method=CREDIT&method=CREDIT&customer_name=Thandi',
+      redirect: 'manual',
+    });
+
+    assert.equal(after.status, 302, 'a duplicate method field must still record credit');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 13);
+  } finally {
+    await stopApp(server, db);
+  }
+});

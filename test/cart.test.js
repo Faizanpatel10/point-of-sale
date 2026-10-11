@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addLine, changeQty, removeLine, cartTotal } from '../src/lib/cart.js';
+import { addLine, changeQty, removeLine, cartTotal, cartItemCount } from '../src/lib/cart.js';
 import { weightLineTotal } from '../src/lib/weight.js';
 
 // Plain objects, not database rows: the cart never touches SQLite.
@@ -132,6 +132,14 @@ test('cartTotal of an empty cart is 0', () => {
   // The opening state of every sale. Null or undefined here would spread into
   // the payment screen the moment the till is switched on.
   assert.equal(cartTotal([]), 0);
+});
+
+test('cartItemCount counts EACH quantity and each WEIGHT line as one', () => {
+  // Two loaves are two items. 400g of tomatoes is one bag, not 400 items.
+  const cart = addLine(addLine([], BREAD, 2), TOMATOES, 400);
+
+  assert.equal(cartItemCount(cart), 3);
+  assert.equal(cartItemCount([]), 0);
 });
 
 test('cartTotal follows a removed line', () => {

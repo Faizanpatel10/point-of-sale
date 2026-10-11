@@ -35,7 +35,7 @@ export function returnedQty(db, saleItemId) {
   );
 }
 
-export function returnSale(db, { saleId, items, reason, userId, now = new Date() }) {
+export function returnSale(db, { saleId, items, reason, userId, refundMethod, now = new Date() }) {
   const why = requiredReason(reason);
   const sale = db.prepare('SELECT * FROM sales WHERE id = ?').get(saleId);
   if (!sale) throw new Error('Not found');
@@ -97,7 +97,16 @@ export function returnSale(db, { saleId, items, reason, userId, now = new Date()
       .prepare('SELECT method, customer_id FROM payments WHERE sale_id = ?')
       .all(saleId);
     const creditOnly = payments.length === 1 && payments[0].method === 'CREDIT';
-    const method = creditOnly ? 'CREDIT' : 'CASH';
+    const paidByCard = payments.some((payment) => payment.method === 'CARD');
+    // Card money can go back on the machine or out of the drawer, and only the
+    // person at the counter knows which. Guessing puts the cash-up out.
+    if (!creditOnly && paidByCard && refundMethod !== 'CASH' && refundMethod !== 'CARD') {
+      throw new Error('Choose whether the money goes back as cash or on the card.');
+    }
+    if (refundMethod === 'CARD' && !paidByCard) {
+      throw new Error('Nothing on this sale was paid by card.');
+    }
+    const method = creditOnly ? 'CREDIT' : paidByCard ? refundMethod : 'CASH';
     const when = now.toISOString();
 
     const refundId = db

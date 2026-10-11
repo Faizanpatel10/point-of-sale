@@ -146,6 +146,36 @@ test('GET /sales lists past sales newest first, each with its receipt', async ()
     assert.match(html, /0002/);
     assert.ok(html.indexOf('0002') < html.indexOf('0001'), 'newest first');
     assert.match(html, /\/sales\/\d+\/receipt/, 'reprint is one tap away');
+    assert.match(html, /<th>[^<]*Time/);
+    assert.match(html, /Complete/);
+    assert.match(html, /Receipt \/ Return/);
+    assert.ok(html.indexOf('href="/till"') < html.indexOf('<table'), 'back to the till sits above the list');
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
+test('a sale number from the printout opens that sale', async () => {
+  const fixture = shop();
+  sellBread(fixture, 1);
+  const second = sellBread(fixture, 2);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base);
+    const found = await fetch(`${base}/sales?q=0002`, { headers: { cookie }, redirect: 'manual' });
+
+    assert.equal(found.status, 302);
+    assert.equal(found.headers.get('location'), `/sales/${second}/receipt`);
+
+    const receipt = await (await get(base, `/sales/${second}/receipt`, cookie)).text();
+    assert.match(receipt, /Sale 0002/);
+    assert.match(receipt, /Brown bread/);
+    assert.match(receipt, /R35\.00/);
+
+    const missing = await fetch(`${base}/sales?q=9999`, { headers: { cookie } });
+    assert.equal(missing.status, 400);
+    assert.match(await missing.text(), /No sale with that number/);
   } finally {
     await stopApp(server, fixture.db);
   }
