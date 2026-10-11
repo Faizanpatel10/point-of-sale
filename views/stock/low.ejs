@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('stock.lowTitle') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('stock.lowTitle') %></h1>
+    <p class="no-print">
+      <a href="/stock">← <%= t('stock.title') %></a>
+      <button type="button" onclick="window.print()"><%= t('receipt.print') %></button>
+    </p>
+
+    <% if (products.length === 0) { %>
+      <p><%= t('stock.lowNone') %></p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('products.name') %></th>
+            <th class="amount"><%= t('stock.onHand') %></th>
+            <th class="amount"><%= t('stock.reorder') %></th>
+            <th class="amount"><%= t('stock.soldRecently') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% products.forEach(function (product) { %>
+            <tr>
+              <td><a href="/stock/<%= product.id %>"><%= product.name %></a></td>
+              <td class="amount"><%= formatStockQty(product.sell_by, product.level) %></td>
+              <td class="amount"><%= formatStockQty(product.sell_by, product.reorder_level) %></td>
+              <td class="amount"><%= formatStockQty(product.sell_by, product.sold_recently) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </body>
+</html>

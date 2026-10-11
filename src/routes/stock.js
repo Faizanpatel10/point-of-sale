@@ -9,6 +9,8 @@ import {
   listStock,
   listMovements,
   formatStockQty,
+  setReorderLevel,
+  lowStock,
 } from '../lib/stock.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
@@ -62,6 +64,10 @@ export function stockRoutes(db) {
     });
   });
 
+  router.get('/low', (request, response) =>
+    response.render('stock/low', { products: lowStock(db), formatStockQty, t })
+  );
+
   router.get('/:id', (request, response) => {
     const product = productOf(request.params.id);
     if (!product) return response.status(404).send('Not found');
@@ -80,6 +86,11 @@ export function stockRoutes(db) {
     const reason = request.body.reason;
 
     try {
+      if (kind === 'reorder') {
+        const typed = String(request.body.qty ?? '').trim();
+        setReorderLevel(db, { productId: product.id, level: typed === '' ? null : parseQty(product, typed) });
+        return response.redirect(`/stock/${product.id}`);
+      }
       const qty = parseQty(product, request.body.qty);
       if (kind === 'receive') {
         receiveStock(db, { productId: product.id, qty, reason, userId: user.id });

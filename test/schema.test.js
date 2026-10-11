@@ -45,6 +45,7 @@ test('products table has the expected columns', () => {
     'units_per_parent',
     'tile_order',
     'active',
+    'reorder_level',
   ]);
   db.close();
 });

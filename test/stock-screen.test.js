@@ -194,6 +194,73 @@ test('a cashier can see stock but cannot receive, write off or count it', async 
   }
 });
 
+test('a manager sets a reorder level, in kilograms for weighed goods, and can clear it', async () => {
+  const { db, bread, tomatoes } = shop();
+  const { server, base, cookie } = await startApp(db);
+  const levelOf = (id) => db.prepare('SELECT reorder_level FROM products WHERE id = ?').get(id).reorder_level;
+
+  try {
+    const set = await post(base, `/stock/${bread}`, { kind: 'reorder', qty: '6' }, cookie);
+    assert.equal(set.status, 302);
+    assert.equal(levelOf(bread), 6);
+    const page = await (await get(base, `/stock/${bread}`, cookie)).text();
+    assert.match(page, /Order more at/);
+    assert.match(page, /value="6"/);
+
+    await post(base, `/stock/${tomatoes}`, { kind: 'reorder', qty: '2.5' }, cookie);
+    assert.equal(levelOf(tomatoes), 2500);
+
+    await post(base, `/stock/${bread}`, { kind: 'reorder', qty: '' }, cookie);
+    assert.equal(levelOf(bread), null, 'blank means no reorder level');
+
+    const bad = await post(base, `/stock/${bread}`, { kind: 'reorder', qty: 'six' }, cookie);
+    assert.equal(bad.status, 400);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a cashier cannot change a reorder level', async () => {
+  const { db, bread } = shop();
+  const { server, base, cookie } = await startApp(db, 'Suraya', '1111');
+
+  try {
+    const refused = await post(base, `/stock/${bread}`, { kind: 'reorder', qty: '6' }, cookie);
+    assert.equal(refused.status, 403);
+    assert.equal(db.prepare('SELECT reorder_level FROM products WHERE id = ?').get(bread).reorder_level, null);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the low-stock list is reachable from stock, shows what to order, and anyone signed in can read it', async () => {
+  const { db, bread, tomatoes } = shop();
+  const { server, base, cookie } = await startApp(db);
+
+  try {
+    await post(base, `/stock/${bread}`, { kind: 'receive', qty: '3' }, cookie);
+    await post(base, `/stock/${bread}`, { kind: 'reorder', qty: '5' }, cookie);
+    await post(base, `/stock/${tomatoes}`, { kind: 'receive', qty: '10' }, cookie);
+    await post(base, `/stock/${tomatoes}`, { kind: 'reorder', qty: '2' }, cookie);
+
+    const list = await (await get(base, '/stock', cookie)).text();
+    assert.match(list, /href="\/stock\/low"/);
+
+    const cashier = (await post(base, '/login', { name: 'Suraya', pin: '1111' }, '')).headers
+      .get('set-cookie')
+      .split(';')[0];
+    const response = await get(base, '/stock/low', cashier);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /Brown bread/);
+    assert.doesNotMatch(html, /Tomatoes/, '10 kg is well above 2 kg');
+    assert.match(html, new RegExp(`href="/stock/${bread}"`));
+    assert.match(html, /window\.print\(\)/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('stock is not open to someone who has not signed in', async () => {
   const { db, bread } = shop();
   const { server, base } = await startApp(db);

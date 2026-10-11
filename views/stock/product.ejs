@@ -19,6 +19,25 @@
 
     <% if (canChange) { %>
     <section>
+      <h2><%= t('stock.reorder') %></h2>
+      <form method="post" action="/stock/<%= product.id %>">
+        <p>
+          <label>
+            <%= t('stock.reorder') %>
+            <input
+              name="qty"
+              inputmode="decimal"
+              autocomplete="off"
+              value="<%= product.reorder_level == null ? '' : product.sell_by === 'WEIGHT' ? formatStockQty('WEIGHT', product.reorder_level).replace(' kg', '') : product.reorder_level %>"
+            />
+          </label>
+          <small><%= t('stock.reorderHelp') %></small>
+        </p>
+        <button type="submit" name="kind" value="reorder"><%= t('stock.reorderSave') %></button>
+      </form>
+    </section>
+
+    <section>
       <h2><%= t('stock.receive') %></h2>
       <form method="post" action="/stock/<%= product.id %>">
         <p>

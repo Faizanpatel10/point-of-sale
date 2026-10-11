@@ -105,6 +105,36 @@ export function listStock(db, search = '') {
     .all(`%${search}%`);
 }
 
+export function setReorderLevel(db, { productId, level }) {
+  if (level !== null && (!Number.isInteger(level) || level < 0)) {
+    throw new Error('A reorder level must be a whole number.');
+  }
+  db.prepare('UPDATE products SET reorder_level = ? WHERE id = ?').run(level, productId);
+}
+
+const RECENT_DAYS = 28;
+
+// What to order, fastest seller first: running out of bread costs more than
+// running out of candles. "Recently" is four weeks, so a month-end rush and a
+// quiet week both count.
+export function lowStock(db, now = new Date()) {
+  const since = new Date(now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  return db
+    .prepare(
+      `SELECT products.id, products.name, products.sell_by, products.reorder_level,
+              COALESCE(SUM(stock_movements.qty_change), 0) AS level,
+              -COALESCE(SUM(CASE WHEN stock_movements.type = 'SALE' AND stock_movements.datetime >= ?
+                                 THEN stock_movements.qty_change END), 0) AS sold_recently
+         FROM products
+         LEFT JOIN stock_movements ON stock_movements.product_id = products.id
+        WHERE products.active = 1 AND products.reorder_level IS NOT NULL
+        GROUP BY products.id
+       HAVING level <= products.reorder_level
+        ORDER BY sold_recently DESC, products.name`
+    )
+    .all(since);
+}
+
 export function listMovements(db, productId) {
   return db
     .prepare(

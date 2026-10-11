@@ -9,6 +9,8 @@ import {
   writeOffWaste,
   takeForPersonal,
   countStock,
+  setReorderLevel,
+  lowStock,
 } from '../src/lib/stock.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -227,3 +229,49 @@ test('stockLevel can go negative, and says so rather than clamping', () => {
   assert.equal(stockLevel(db, product), -2);
   db.close();
 });
+
+test('low stock lists what is at or under its reorder level, fastest seller first', () => {
+  const db = migrated();
+  const user = insertUser(db);
+  const bread = insertProduct(db, 'Brown bread');
+  const milk = insertProduct(db, 'Milk');
+  const salt = insertProduct(db, 'Salt');
+  const plenty = insertProduct(db, 'Sugar');
+  const never = insertProduct(db, 'Candles');
+  const now = new Date('2026-08-30T12:00:00.000Z');
+
+  for (const [product, stock] of [[bread, 20], [milk, 20], [salt, 3], [plenty, 50], [never, 0]]) {
+    if (stock > 0) move(db, product, user, { qty_change: stock, datetime: '2026-07-01T08:00:00.000Z' });
+  }
+  move(db, bread, user, { type: 'SALE', qty_change: -18, datetime: '2026-08-25T08:00:00.000Z' });
+  move(db, milk, user, { type: 'SALE', qty_change: -6, datetime: '2026-08-20T08:00:00.000Z' });
+  move(db, milk, user, { type: 'SALE', qty_change: -10, datetime: '2026-07-15T08:00:00.000Z' });
+  setReorderLevel(db, { productId: bread, level: 5 });
+  setReorderLevel(db, { productId: milk, level: 4 });
+  setReorderLevel(db, { productId: salt, level: 3 });
+  setReorderLevel(db, { productId: plenty, level: 10 });
+
+  assert.deepEqual(
+    lowStock(db, now).map((row) => [row.name, row.level, row.reorder_level, row.sold_recently]),
+    [
+      ['Brown bread', 2, 5, 18],
+      ['Milk', 4, 4, 6],
+      ['Salt', 3, 3, 0],
+    ],
+    'milk sold 10 more, but over 28 days ago; candles have no reorder level, so are never on the list'
+  );
+  db.close();
+});
+
+test('a reorder level is a whole number, and can be cleared', () => {
+  const db = migrated();
+  const bread = insertProduct(db);
+
+  assert.throws(() => setReorderLevel(db, { productId: bread, level: 2.5 }), /whole number/);
+  assert.throws(() => setReorderLevel(db, { productId: bread, level: -1 }), /whole number/);
+  setReorderLevel(db, { productId: bread, level: 6 });
+  setReorderLevel(db, { productId: bread, level: null });
+  assert.equal(db.prepare('SELECT reorder_level FROM products WHERE id = ?').get(bread).reorder_level, null);
+  db.close();
+});
+
