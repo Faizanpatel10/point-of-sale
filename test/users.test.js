@@ -4,7 +4,16 @@ import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { verifyPin } from '../src/lib/pin.js';
-import { createUser, verifyManager } from '../src/lib/users.js';
+import {
+  createUser,
+  verifyManager,
+  findUserByName,
+  listUsers,
+  setUserRole,
+  setUserPin,
+  setUserActive,
+} from '../src/lib/users.js';
+import { listAudit } from '../src/lib/audit.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
@@ -71,6 +80,61 @@ test('the manager name is taken however it is typed', () => {
   for (const typed of ['Mo', 'mo', 'MO', ' Mo ', 'mO ']) {
     assert.equal(verifyManager(db, typed, '9999'), id, `${JSON.stringify(typed)} is the same person`);
   }
+  db.close();
+});
+
+test('two people cannot share a name, because the name is how they sign in', () => {
+  const db = migrated();
+  createUser(db, { name: 'Sipho', pin: '4917', role: 'cashier' });
+
+  assert.throws(() => createUser(db, { name: ' sipho ', pin: '8302', role: 'cashier' }), /already/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+  db.close();
+});
+
+test('the owner can change a role and a PIN, and both are in the audit log without the PIN', () => {
+  const db = migrated();
+  const owner = createUser(db, { name: 'Ayesha', pin: '4917', role: 'owner' });
+  const sipho = createUser(db, { name: 'Sipho', pin: '8302', role: 'cashier' });
+
+  setUserRole(db, { userId: sipho, role: 'manager', byUserId: owner });
+  setUserPin(db, { userId: sipho, pin: '5729', byUserId: owner });
+
+  assert.equal(verifyManager(db, 'Sipho', '5729'), sipho);
+  assert.equal(verifyManager(db, 'Sipho', '8302'), null, 'the old PIN stops working');
+  const log = listAudit(db).map((row) => row.action);
+  assert.ok(log.includes('USER_ROLE'));
+  assert.ok(log.includes('USER_PIN'));
+  assert.doesNotMatch(JSON.stringify(listAudit(db)), /5729|8302/, 'no PIN in the log');
+  db.close();
+});
+
+test('a retired user cannot sign in but stays on every sale they made', () => {
+  const db = migrated();
+  const owner = createUser(db, { name: 'Ayesha', pin: '4917', role: 'owner' });
+  const sipho = createUser(db, { name: 'Sipho', pin: '8302', role: 'cashier' });
+
+  setUserActive(db, { userId: sipho, active: false, byUserId: owner });
+
+  assert.equal(findUserByName(db, 'Sipho'), null);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE id = ?').get(sipho).n, 1, 'never deleted');
+  assert.equal(listUsers(db).find((user) => user.id === sipho).active, 0);
+
+  setUserActive(db, { userId: sipho, active: true, byUserId: owner });
+  assert.equal(findUserByName(db, 'Sipho').id, sipho);
+  db.close();
+});
+
+test('the shop is never left without an owner who can sign in', () => {
+  const db = migrated();
+  const owner = createUser(db, { name: 'Ayesha', pin: '4917', role: 'owner' });
+
+  assert.throws(() => setUserActive(db, { userId: owner, active: false, byUserId: owner }), /owner/);
+  assert.throws(() => setUserRole(db, { userId: owner, role: 'manager', byUserId: owner }), /owner/);
+
+  const second = createUser(db, { name: 'Faizan', pin: '8302', role: 'owner' });
+  setUserRole(db, { userId: owner, role: 'manager', byUserId: second });
+  assert.equal(db.prepare('SELECT role FROM users WHERE id = ?').get(owner).role, 'manager');
   db.close();
 });
 

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('users.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('users.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <table>
+      <thead>
+        <tr>
+          <th><%= t('users.name') %></th>
+          <th><%= t('users.role') %></th>
+          <th><%= t('users.status') %></th>
+          <th><%= t('users.resetPin') %></th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% users.forEach(function (user) { %>
+          <tr>
+            <td><%= user.name %></td>
+            <td>
+              <form method="post" action="/users/<%= user.id %>/role">
+                <select name="role">
+                  <% roles.forEach(function (role) { %>
+                    <option value="<%= role %>" <%= role === user.role ? 'selected' : '' %>><%= t('users.role_' + role) %></option>
+                  <% }); %>
+                </select>
+                <button type="submit" class="quiet"><%= t('users.save') %></button>
+              </form>
+            </td>
+            <td><%= user.active ? t('users.active') : t('users.retired') %></td>
+            <td>
+              <form method="post" action="/users/<%= user.id %>/pin">
+                <input type="password" name="pin" inputmode="numeric" autocomplete="new-password" aria-label="<%= t('users.newPin') %>" />
+                <input type="password" name="pin_again" inputmode="numeric" autocomplete="new-password" aria-label="<%= t('users.pinAgain') %>" />
+                <button type="submit" class="quiet"><%= t('users.resetPin') %></button>
+              </form>
+            </td>
+            <td>
+              <% if (user.active) { %>
+                <form method="post" action="/users/<%= user.id %>/retire">
+                  <button type="submit" class="void"><%= t('users.retire') %></button>
+                </form>
+              <% } else { %>
+                <form method="post" action="/users/<%= user.id %>/restore">
+                  <button type="submit" class="quiet"><%= t('users.restore') %></button>
+                </form>
+              <% } %>
+            </td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+
+    <h2><%= t('users.add') %></h2>
+    <form method="post" action="/users" class="credit-action">
+      <p>
+        <label>
+          <%= t('users.name') %>
+          <input name="name" value="<%= name %>" autocomplete="off" required />
+        </label>
+      </p>
+      <p>
+        <label>
+          <%= t('users.role') %>
+          <select name="role">
+            <% roles.forEach(function (option) { %>
+              <option value="<%= option %>" <%= option === role ? 'selected' : '' %>><%= t('users.role_' + option) %></option>
+            <% }); %>
+          </select>
+        </label>
+      </p>
+      <p>
+        <label>
+          <%= t('users.newPin') %>
+          <input type="password" name="pin" inputmode="numeric" autocomplete="new-password" required />
+        </label>
+        <label>
+          <%= t('users.pinAgain') %>
+          <input type="password" name="pin_again" inputmode="numeric" autocomplete="new-password" required />
+        </label>
+      </p>
+      <p><small><%= t('pin.rules') %></small></p>
+      <button type="submit"><%= t('users.add') %></button>
+    </form>
+  </body>
+</html>

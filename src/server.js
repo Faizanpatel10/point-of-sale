@@ -22,6 +22,7 @@ import { shiftRoutes } from './routes/shift.js';
 import { stockRoutes } from './routes/stock.js';
 import { reportRoutes } from './routes/report.js';
 import { auditRoutes } from './routes/audit.js';
+import { userRoutes, accountRoutes } from './routes/users.js';
 import { t } from './lib/strings.js';
 import { formatRands } from './lib/money.js';
 import { formatWhen, shopDate, shopTime } from './lib/when.js';
@@ -63,6 +64,8 @@ export function createApp(db) {
   app.use('/stock', stockRoutes(db));
   app.use('/report', reportRoutes(db));
   app.use('/audit', auditRoutes(db));
+  app.use('/users', userRoutes(db));
+  app.use('/account', accountRoutes(db));
 
   app.get('/login', (request, response) =>
     response.render('login', {

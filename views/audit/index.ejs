@@ -45,6 +45,11 @@
                   <%= t('shift.counted') %> <%= formatRands(entry.after.counted_cash_cents) %>,
                   <%= t('shift.expected') %> <%= formatRands(entry.after.expected_cash_cents) %>,
                   <%= t('shift.difference') %> <%= formatRands(entry.after.variance_cents) %>
+                <% } else if (entry.action === 'USER_ROLE') { %>
+                  <%= entry.after.name %>
+                  <%= t('users.role_' + entry.before.role) %> → <%= t('users.role_' + entry.after.role) %>
+                <% } else if (entry.action.startsWith('USER_')) { %>
+                  <%= entry.after.name %>
                 <% } %>
               </td>
             </tr>

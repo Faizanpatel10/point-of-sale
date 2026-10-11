@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('account.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('account.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+    <% if (changed) { %>
+      <p class="sale-ok" id="pin-changed"><%= t('account.changed') %></p>
+    <% } %>
+
+    <form method="post" action="/account/pin" class="credit-action">
+      <p>
+        <label>
+          <%= t('account.current') %>
+          <input type="password" name="current_pin" inputmode="numeric" autocomplete="current-password" required autofocus />
+        </label>
+      </p>
+      <p>
+        <label>
+          <%= t('users.newPin') %>
+          <input type="password" name="pin" inputmode="numeric" autocomplete="new-password" required />
+        </label>
+        <label>
+          <%= t('users.pinAgain') %>
+          <input type="password" name="pin_again" inputmode="numeric" autocomplete="new-password" required />
+        </label>
+      </p>
+      <p><small><%= t('pin.rules') %></small></p>
+      <button type="submit"><%= t('account.save') %></button>
+    </form>
+  </body>
+</html>

@@ -1,4 +1,5 @@
 import { hashPin, verifyPin } from './pin.js';
+import { recordAudit } from './audit.js';
 
 // A name typed at a till is not a secret — the PIN is. So the name is matched
 // the way customer names already are: trimmed, and capitals ignored. Being
@@ -40,9 +41,81 @@ export function verifyManager(db, name, pin) {
 // salt per user, so two people who happen to choose the same PIN do not have
 // matching rows — otherwise the database itself would leak who shares a PIN.
 export function createUser(db, { name, pin, role }) {
+  // Sign-in finds a person by name, so two Siphos would be one login.
+  const taken = db.prepare('SELECT 1 FROM users WHERE name = ? COLLATE NOCASE').get(typedName(name));
+  if (taken) throw new Error('That name is already in use.');
+
   const { hash, salt } = hashPin(pin);
 
   return db
     .prepare('INSERT INTO users (name, pin_hash, pin_salt, role) VALUES (?, ?, ?, ?)')
-    .run(name, hash, salt, role).lastInsertRowid;
+    .run(typedName(name), hash, salt, role).lastInsertRowid;
+}
+
+export function listUsers(db) {
+  return db.prepare('SELECT id, name, role, active FROM users ORDER BY active DESC, name').all();
+}
+
+const userRow = (db, userId) => {
+  const row = db.prepare('SELECT id, name, role, active FROM users WHERE id = ?').get(userId);
+  if (!row) throw new Error('Not found');
+  return row;
+};
+
+// Nobody else can add users or reset PINs, so losing the last owner would lock
+// the shop out of its own system.
+const otherActiveOwners = (db, userId) =>
+  db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'owner' AND active = 1 AND id != ?").get(userId).n;
+
+export function setUserRole(db, { userId, role, byUserId }) {
+  const before = userRow(db, userId);
+  if (before.role === 'owner' && role !== 'owner' && otherActiveOwners(db, userId) === 0) {
+    throw new Error('The shop needs at least one owner.');
+  }
+
+  db.transaction(() => {
+    db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, userId);
+    recordAudit(db, {
+      userId: byUserId,
+      action: 'USER_ROLE',
+      entity: 'user',
+      entityId: userId,
+      before: { name: before.name, role: before.role },
+      after: { name: before.name, role },
+    });
+  })();
+}
+
+export function setUserPin(db, { userId, pin, byUserId }) {
+  const before = userRow(db, userId);
+  const { hash, salt } = hashPin(pin);
+
+  db.transaction(() => {
+    db.prepare('UPDATE users SET pin_hash = ?, pin_salt = ? WHERE id = ?').run(hash, salt, userId);
+    recordAudit(db, {
+      userId: byUserId,
+      action: 'USER_PIN',
+      entity: 'user',
+      entityId: userId,
+      after: { name: before.name },
+    });
+  })();
+}
+
+export function setUserActive(db, { userId, active, byUserId }) {
+  const before = userRow(db, userId);
+  if (!active && before.role === 'owner' && otherActiveOwners(db, userId) === 0) {
+    throw new Error('The shop needs at least one owner.');
+  }
+
+  db.transaction(() => {
+    db.prepare('UPDATE users SET active = ? WHERE id = ?').run(active ? 1 : 0, userId);
+    recordAudit(db, {
+      userId: byUserId,
+      action: active ? 'USER_RESTORE' : 'USER_RETIRE',
+      entity: 'user',
+      entityId: userId,
+      after: { name: before.name, role: before.role },
+    });
+  })();
 }

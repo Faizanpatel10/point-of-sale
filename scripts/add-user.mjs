@@ -7,6 +7,7 @@ import 'dotenv/config';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createUser } from '../src/lib/users.js';
+import { pinProblem } from '../src/lib/pin.js';
 
 const [name, pin, role] = process.argv.slice(2);
 const ROLES = ['cashier', 'manager', 'owner'];
@@ -16,8 +17,13 @@ if (!name || !pin || !ROLES.includes(role)) {
   process.exit(1);
 }
 
-if (!/^\d{4,}$/.test(pin)) {
+const problem = pinProblem(pin);
+if (problem === 'short') {
   console.error('The PIN must be at least four digits.');
+  process.exit(1);
+}
+if (problem === 'obvious') {
+  console.error('That PIN is too easy to guess. Not 1111, 1234, 4321 or 1212.');
   process.exit(1);
 }
 
