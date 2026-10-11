@@ -167,7 +167,7 @@ test('cash-up variance is the shift that opened that shop day', () => {
     userId: owner,
     now: onDay('2026-08-22T10:00:00'),
   });
-  closeShift(db, { countedCashCents: 51000, now: onDay('2026-08-22T18:00:00') });
+  closeShift(db, { countedCashCents: 51000, countedCardCents: 0, now: onDay('2026-08-22T18:00:00') });
 
   const report = dailyReport(db, '2026-08-22');
   assert.equal(report.shifts.length, 1);

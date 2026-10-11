@@ -7,7 +7,7 @@ import { createProduct } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
 import { addLine } from '../src/lib/cart.js';
 import { completeSale } from '../src/lib/sales.js';
-import { openShift, closeShift, currentOpenShift, expectedCash } from '../src/lib/shifts.js';
+import { openShift, closeShift, currentOpenShift, expectedCash, recordCashDrop } from '../src/lib/shifts.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
@@ -208,6 +208,7 @@ test('closing stores counted, expected, and the difference', () => {
 
   const closed = closeShift(fixture.db, {
     countedCashCents: 51000,
+    countedCardCents: 0,
     now: new Date('2026-08-22T18:00:00.000Z'),
   });
 
@@ -218,8 +219,105 @@ test('closing stores counted, expected, and the difference', () => {
   fixture.db.close();
 });
 
+test('cash taken to the safe is no longer expected in the drawer', () => {
+  const fixture = shop();
+  const manager = createUser(fixture.db, { name: 'Nomsa', pin: '2222', role: 'manager' });
+  const opened = new Date('2026-08-22T07:00:00.000Z');
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 50000, now: opened });
+  sellCash(fixture, 1750, new Date('2026-08-22T08:00:00.000Z'));
+
+  recordCashDrop(fixture.db, {
+    userId: fixture.cashier,
+    witnessId: manager,
+    amountCents: 20000,
+    now: new Date('2026-08-22T09:00:00.000Z'),
+  });
+
+  const drop = fixture.db.prepare('SELECT * FROM cash_drops').get();
+  assert.equal(drop.amount_cents, 20000);
+  assert.equal(drop.user_id, fixture.cashier);
+  assert.equal(drop.witness_id, manager);
+  assert.equal(drop.shift_id, currentOpenShift(fixture.db).id);
+  assert.equal(
+    expectedCash(fixture.db, { from: opened.toISOString(), to: '2026-08-22T18:00:00.000Z', openingFloatCents: 50000 }),
+    31750
+  );
+  const audit = fixture.db.prepare("SELECT * FROM audit_log WHERE action = 'CASH_DROP'").get();
+  assert.equal(audit.user_id, fixture.cashier);
+  assert.equal(JSON.parse(audit.after).amount_cents, 20000);
+  assert.equal(JSON.parse(audit.after).witness_name, 'Nomsa');
+  fixture.db.close();
+});
+
+test('a cash drop needs an open till, a real amount, and somebody else as witness', () => {
+  const fixture = shop();
+  const manager = createUser(fixture.db, { name: 'Nomsa', pin: '2222', role: 'manager' });
+  const drop = (fields) =>
+    recordCashDrop(fixture.db, { userId: fixture.cashier, witnessId: manager, amountCents: 1000, now: new Date(), ...fields });
+
+  assert.throws(() => drop({}), /not open/);
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 0, now: new Date('2026-08-22T07:00:00.000Z') });
+  assert.throws(() => drop({ amountCents: 0 }), /cents/);
+  assert.throws(() => drop({ amountCents: 10.5 }), /cents/);
+  assert.throws(() => drop({ userId: manager }), /somebody else/);
+  assert.equal(fixture.db.prepare('SELECT COUNT(*) AS n FROM cash_drops').get().n, 0);
+  fixture.db.close();
+});
+
+test('closing compares the card machine total with the card sales, less cards refunded', () => {
+  const fixture = shop();
+  const opened = new Date('2026-08-22T07:00:00.000Z');
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 0, now: opened });
+  for (const hour of ['08', '09']) {
+    completeSale(fixture.db, {
+      cart: addLine([], fixture.bread, 1),
+      payments: [{ method: 'CARD', amount_cents: 1750 }],
+      adjustments: [],
+      userId: fixture.cashier,
+      now: new Date(`2026-08-22T${hour}:00:00.000Z`),
+    });
+  }
+  const voided = completeSale(fixture.db, {
+    cart: addLine([], fixture.bread, 1),
+    payments: [{ method: 'CARD', amount_cents: 1750 }],
+    adjustments: [],
+    userId: fixture.cashier,
+    now: new Date('2026-08-22T10:00:00.000Z'),
+  });
+  fixture.db.prepare("UPDATE sales SET status = 'VOID' WHERE id = ?").run(voided);
+  fixture.db
+    .prepare(
+      `INSERT INTO refunds (sale_id, datetime, user_id, reason, amount_cents, method)
+       VALUES (?, '2026-08-22T11:00:00.000Z', ?, 'stale', 500, 'CARD')`
+    )
+    .run(voided, fixture.cashier);
+
+  const closed = closeShift(fixture.db, {
+    countedCashCents: 0,
+    countedCardCents: 2900,
+    now: new Date('2026-08-22T18:00:00.000Z'),
+  });
+
+  assert.equal(closed.counted_card_cents, 2900);
+  assert.equal(closed.expected_card_cents, 3000, 'two card sales, less R5 back on the machine; the void is not counted');
+  assert.equal(closed.card_variance_cents, -100);
+  const audit = JSON.parse(fixture.db.prepare("SELECT after FROM audit_log WHERE action = 'CASH_UP'").get().after);
+  assert.equal(audit.counted_card_cents, 2900);
+  assert.equal(audit.expected_card_cents, 3000);
+  assert.equal(audit.card_variance_cents, -100);
+  fixture.db.close();
+});
+
+test('closing without the card machine total is refused', () => {
+  const fixture = shop();
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 0, now: new Date() });
+  assert.throws(() => closeShift(fixture.db, { countedCashCents: 0, now: new Date() }), /cents/);
+  assert.ok(currentOpenShift(fixture.db));
+  fixture.db.close();
+});
+
 test('closing when nothing is open is refused', () => {
   const fixture = shop();
-  assert.throws(() => closeShift(fixture.db, { countedCashCents: 0, now: new Date() }), /not open/);
+  assert.throws(() => closeShift(fixture.db, { countedCashCents: 0, countedCardCents: 0, now: new Date() }), /not open/);
   fixture.db.close();
 });

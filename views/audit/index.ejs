@@ -45,6 +45,18 @@
                   <%= t('shift.counted') %> <%= formatRands(entry.after.counted_cash_cents) %>,
                   <%= t('shift.expected') %> <%= formatRands(entry.after.expected_cash_cents) %>,
                   <%= t('shift.difference') %> <%= formatRands(entry.after.variance_cents) %>
+                  <% if (entry.after.counted_card_cents != null) { %>;
+                    <%= t('shift.cardTitle') %>:
+                    <%= t('shift.counted') %> <%= formatRands(entry.after.counted_card_cents) %>,
+                    <%= t('shift.expected') %> <%= formatRands(entry.after.expected_card_cents) %>,
+                    <%= t('shift.difference') %> <%= formatRands(entry.after.card_variance_cents) %>
+                  <% } %>
+                <% } else if (entry.action === 'CASH_DROP') { %>
+                  <%= formatRands(entry.after.amount_cents) %>, <%= t('shift.dropWitness') %>: <%= entry.after.witness_name %>
+                <% } else if (entry.action === 'LINE_REMOVED') { %>
+                  <%= entry.after.description %> × <%= entry.after.qty %> — <%= formatRands(entry.after.line_total_cents) %>
+                <% } else if (entry.action === 'SALE_CLEARED') { %>
+                  <%= entry.after.lines %> <%= entry.after.lines === 1 ? t('till.item') : t('till.items') %> — <%= formatRands(entry.after.total_cents) %>
                 <% } else if (entry.action === 'CREDIT_BACKDATED') { %>
                   <%= entry.after.name %>
                   <%= entry.after.type === 'CHARGE' ? t('credit.goods') : t('credit.paid') %>

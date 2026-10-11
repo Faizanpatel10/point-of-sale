@@ -14,6 +14,42 @@
       <p class="total"><%= t('shift.expected') %> <%= formatRands(shift.expected_cash_cents) %></p>
       <p><%= t('shift.counted') %> <%= formatRands(shift.counted_cash_cents) %></p>
       <p><%= t('shift.difference') %> <%= formatRands(shift.variance_cents) %></p>
+      <% if (shift.counted_card_cents != null) { %>
+        <h2><%= t('shift.cardTitle') %></h2>
+        <p><%= t('shift.expected') %> <%= formatRands(shift.expected_card_cents) %></p>
+        <p><%= t('shift.counted') %> <%= formatRands(shift.counted_card_cents) %></p>
+        <p><%= t('shift.difference') %> <%= formatRands(shift.card_variance_cents) %></p>
+      <% } %>
+
+      <h2><%= t('who.title') %></h2>
+      <table>
+        <thead>
+          <tr>
+            <th><%= t('who.name') %></th>
+            <th><%= t('who.sales') %></th>
+            <th><%= t('who.voids') %></th>
+            <th><%= t('who.returns') %></th>
+            <th><%= t('who.discounts') %></th>
+            <th><%= t('who.priceChanges') %></th>
+            <th><%= t('who.linesRemoved') %></th>
+            <th><%= t('who.salesCleared') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% people.forEach(function (person) { %>
+            <tr>
+              <td><%= person.name %></td>
+              <td><%= person.sales %></td>
+              <td><%= person.voids %></td>
+              <td><%= person.returns %><% if (person.returns > 0) { %> (<%= formatRands(person.return_cents) %>)<% } %></td>
+              <td><%= person.discounts %><% if (person.discounts > 0) { %> (<%= formatRands(person.discount_cents) %>)<% } %></td>
+              <td><%= person.price_changes %></td>
+              <td><%= person.lines_removed %></td>
+              <td><%= person.sales_cleared %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
     <% } else { %>
       <p class="total"><%= t('shift.counted') %> <%= formatRands(shift.counted_cash_cents) %></p>
       <p><%= t('shift.blindDone') %></p>

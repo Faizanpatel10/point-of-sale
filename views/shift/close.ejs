@@ -17,6 +17,7 @@
     <% if (canSeeExpected) { %>
       <p class="total"><%= t('shift.expected') %> <%= formatRands(expectedCents) %></p>
       <p><%= t('shift.float') %> <%= formatRands(shift.opening_float_cents) %></p>
+      <p><%= t('shift.cardExpected') %> <%= formatRands(expectedCardCents) %></p>
     <% } else { %>
       <p><%= t('shift.countBlind') %></p>
     <% } %>
@@ -27,6 +28,12 @@
         <span class="money-prefix" aria-hidden="true">R</span>
         <input id="amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" autofocus />
       </div>
+      <label for="card" class="box-label money-label"><%= t('shift.cardCounted') %></label>
+      <div class="money-field">
+        <span class="money-prefix" aria-hidden="true">R</span>
+        <input id="card" class="money-box money-box--large" name="card" inputmode="decimal" autocomplete="off" />
+      </div>
+      <small><%= t('shift.cardHelp') %></small>
       <button type="submit" class="pay"><%= t('shift.close') %></button>
     </form>
   </body>

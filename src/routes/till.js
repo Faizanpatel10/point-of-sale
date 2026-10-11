@@ -10,6 +10,7 @@ import { getSession, userFromRequest } from '../lib/session.js';
 import { findCustomerByName, wouldExceedLimit } from '../lib/credit.js';
 import { currentOpenShift } from '../lib/shifts.js';
 import { holdSale, listHeld, takeHeld } from '../lib/held.js';
+import { recordAudit } from '../lib/audit.js';
 import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
 
@@ -347,8 +348,21 @@ export function tillRoutes(db) {
     return response.redirect('/till');
   });
 
+  // Taking goods off a sale after scanning is how a till is skimmed: scan,
+  // take the cash, remove the line. The money never existed, so only the
+  // audit log and the cash-up's who-did-what can show it happened.
   router.post('/line/:index/remove', (request, response) => {
     const index = Number.parseInt(request.params.index, 10);
+    const line = Number.isInteger(index) ? cart[index] : undefined;
+    const userId = userIdFrom(request);
+    if (line && userId !== null) {
+      recordAudit(db, {
+        userId,
+        action: 'LINE_REMOVED',
+        entity: 'cart',
+        after: { description: line.description, qty: line.qty, line_total_cents: line.line_total_cents },
+      });
+    }
     if (Number.isInteger(index)) cart = removeLine(cart, index);
 
     return response.redirect('/till');
@@ -581,8 +595,18 @@ export function tillRoutes(db) {
     return response.redirect('/till');
   }));
 
-  // Nothing was ever written, so voiding is simply forgetting.
+  // No sale was ever written, so voiding is forgetting the cart, with a note
+  // in the audit log for the same reason as taking a line off.
   router.post('/void', (request, response) => {
+    const userId = userIdFrom(request);
+    if (cart.length > 0 && userId !== null) {
+      recordAudit(db, {
+        userId,
+        action: 'SALE_CLEARED',
+        entity: 'cart',
+        after: { lines: cart.length, total_cents: cartTotal(cart) },
+      });
+    }
     resetSale();
     lastSale = null;
     return response.redirect('/till');

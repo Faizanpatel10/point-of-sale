@@ -1,5 +1,6 @@
 import express from 'express';
-import { openShift, closeShift, currentOpenShift, expectedCash } from '../lib/shifts.js';
+import { openShift, closeShift, currentOpenShift, expectedCash, expectedCard, recordCashDrop, whoDidWhat } from '../lib/shifts.js';
+import { verifyManager } from '../lib/users.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
@@ -59,6 +60,7 @@ export function shiftRoutes(db) {
     return response.status(status).render('shift/close', {
       shift,
       expectedCents,
+      expectedCardCents: expectedCard(db, { from: shift.opened_at, to: new Date().toISOString() }),
       canSeeExpected: canSeeExpected(request),
       error,
       formatRands,
@@ -72,15 +74,17 @@ export function shiftRoutes(db) {
     if (!currentOpenShift(db)) return response.redirect('/shift/open');
 
     let countedCashCents;
+    let countedCardCents;
     try {
       countedCashCents = parseAmount(request.body);
+      countedCardCents = parseRands(String(request.body.card ?? '').trim());
     } catch {
       return showClose(request, response, { error: t('shift.badAmount'), status: 400 });
     }
 
     let closed;
     try {
-      closed = closeShift(db, { countedCashCents, userId: userFromRequest(db, request).id });
+      closed = closeShift(db, { countedCashCents, countedCardCents, userId: userFromRequest(db, request).id });
     } catch (error) {
       return showClose(request, response, { error: error.message, status: 400 });
     }
@@ -88,11 +92,46 @@ export function shiftRoutes(db) {
     return response.redirect(`/shift/${closed.id}`);
   });
 
+  const showDrop = (response, { error = null, status = 200 } = {}) => {
+    if (!currentOpenShift(db)) return response.redirect('/shift/open');
+    return response.status(status).render('shift/drop', { error, t });
+  };
+
+  router.get('/drop', (request, response) => showDrop(response));
+
+  router.post('/drop', (request, response) => {
+    if (!currentOpenShift(db)) return response.redirect('/shift/open');
+
+    let amountCents;
+    try {
+      amountCents = parseAmount(request.body);
+    } catch {
+      return showDrop(response, { error: t('shift.badAmount'), status: 400 });
+    }
+    if (amountCents <= 0) return showDrop(response, { error: t('shift.badAmount'), status: 400 });
+
+    const witnessId = verifyManager(db, request.body.witness_name, request.body.witness_pin);
+    if (witnessId === null) return showDrop(response, { error: t('shift.dropWitnessWrong'), status: 401 });
+
+    const user = userFromRequest(db, request);
+    if (witnessId === user.id) return showDrop(response, { error: t('shift.dropWitnessSelf'), status: 400 });
+
+    recordCashDrop(db, { userId: user.id, witnessId, amountCents });
+    return response.redirect('/till');
+  });
+
   router.get('/:id', (request, response) => {
     const shift = db.prepare('SELECT * FROM shifts WHERE id = ?').get(request.params.id);
     if (!shift || shift.closed_at == null) return response.status(404).send('Not found');
 
-    return response.render('shift/result', { shift, canSeeExpected: canSeeExpected(request), formatRands, t });
+    const seesAll = canSeeExpected(request);
+    return response.render('shift/result', {
+      shift,
+      canSeeExpected: seesAll,
+      people: seesAll ? whoDidWhat(db, { from: shift.opened_at, to: shift.closed_at }) : [],
+      formatRands,
+      t,
+    });
   });
 
   return router;

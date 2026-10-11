@@ -27,7 +27,118 @@ export function expectedCash(db, { from, to, openingFloatCents }) {
     )
     .get(from, to).total;
 
-  return openingFloatCents + cashTaken - cashRefunded;
+  const cashDropped = db
+    .prepare(
+      `SELECT COALESCE(SUM(amount_cents), 0) AS total
+         FROM cash_drops
+        WHERE datetime >= ?
+          AND datetime <= ?`
+    )
+    .get(from, to).total;
+
+  return openingFloatCents + cashTaken - cashRefunded - cashDropped;
+}
+
+export function expectedCard(db, { from, to }) {
+  const cardTaken = db
+    .prepare(
+      `SELECT COALESCE(SUM(payments.amount_cents), 0) AS total
+         FROM payments
+         JOIN sales ON sales.id = payments.sale_id
+        WHERE payments.method = 'CARD'
+          AND sales.status = 'COMPLETE'
+          AND sales.datetime >= ?
+          AND sales.datetime <= ?`
+    )
+    .get(from, to).total;
+
+  const cardRefunded = db
+    .prepare(
+      `SELECT COALESCE(SUM(amount_cents), 0) AS total
+         FROM refunds
+        WHERE method = 'CARD'
+          AND datetime >= ?
+          AND datetime <= ?`
+    )
+    .get(from, to).total;
+
+  return cardTaken - cardRefunded;
+}
+
+// One row per person who did anything between from and to. A discount and a
+// price change belong to the cashier who rang the sale; a void belongs to the
+// manager who allowed it; a return to whoever took it back.
+export function whoDidWhat(db, { from, to }) {
+  return db
+    .prepare(
+      `SELECT name, sales, voids, returns, return_cents, discounts, discount_cents,
+              price_changes, lines_removed, sales_cleared
+         FROM (
+           SELECT users.name,
+             (SELECT COUNT(*) FROM sales
+               WHERE sales.user_id = users.id AND status = 'COMPLETE'
+                 AND datetime >= $from AND datetime <= $to) AS sales,
+             (SELECT COUNT(*) FROM sales
+               WHERE voided_by = users.id AND voided_at >= $from AND voided_at <= $to) AS voids,
+             (SELECT COUNT(*) FROM refunds
+               WHERE refunds.user_id = users.id AND datetime >= $from AND datetime <= $to) AS returns,
+             (SELECT COALESCE(SUM(amount_cents), 0) FROM refunds
+               WHERE refunds.user_id = users.id AND datetime >= $from AND datetime <= $to) AS return_cents,
+             (SELECT COUNT(*) FROM adjustments JOIN sales ON sales.id = adjustments.sale_id
+               WHERE sales.user_id = users.id AND adjustments.type IN ('DISCOUNT', 'GIVEAWAY')
+                 AND sales.datetime >= $from AND sales.datetime <= $to) AS discounts,
+             (SELECT COALESCE(SUM(adjustments.amount_cents), 0) FROM adjustments JOIN sales ON sales.id = adjustments.sale_id
+               WHERE sales.user_id = users.id AND adjustments.type IN ('DISCOUNT', 'GIVEAWAY')
+                 AND sales.datetime >= $from AND sales.datetime <= $to) AS discount_cents,
+             (SELECT COUNT(*) FROM sale_items JOIN sales ON sales.id = sale_items.sale_id
+               WHERE sales.user_id = users.id AND sale_items.price_overridden = 1
+                 AND sales.datetime >= $from AND sales.datetime <= $to) AS price_changes,
+             (SELECT COUNT(*) FROM audit_log
+               WHERE audit_log.user_id = users.id AND action = 'LINE_REMOVED'
+                 AND datetime >= $from AND datetime <= $to) AS lines_removed,
+             (SELECT COUNT(*) FROM audit_log
+               WHERE audit_log.user_id = users.id AND action = 'SALE_CLEARED'
+                 AND datetime >= $from AND datetime <= $to) AS sales_cleared
+           FROM users
+         )
+        WHERE sales + voids + returns + discounts + price_changes + lines_removed + sales_cleared > 0
+        ORDER BY name`
+    )
+    .all({ from, to });
+}
+
+export function recordCashDrop(db, { userId, witnessId, amountCents, now = new Date() }) {
+  const open = currentOpenShift(db);
+  if (!open) throw new Error('A shift is not open');
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    throw new Error('A cash amount must be a whole number of cents');
+  }
+  if (witnessId === userId) throw new Error('The witness must be somebody else');
+
+  const datetime = now.toISOString();
+  db.transaction(() => {
+    const id = db
+      .prepare(
+        `INSERT INTO cash_drops (shift_id, datetime, user_id, witness_id, amount_cents)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(open.id, datetime, userId, witnessId, amountCents).lastInsertRowid;
+
+    recordAudit(db, {
+      userId,
+      action: 'CASH_DROP',
+      entity: 'shift',
+      entityId: open.id,
+      before: null,
+      after: {
+        drop_id: Number(id),
+        amount_cents: amountCents,
+        witness_id: witnessId,
+        witness_name: db.prepare('SELECT name FROM users WHERE id = ?').get(witnessId).name,
+      },
+      now: datetime,
+    });
+  })();
 }
 
 function requireCents(value) {
@@ -51,8 +162,9 @@ export function openShift(db, { userId, openingFloatCents, now = new Date() }) {
     .run(userId, now.toISOString(), openingFloatCents).lastInsertRowid;
 }
 
-export function closeShift(db, { countedCashCents, userId, now = new Date() }) {
+export function closeShift(db, { countedCashCents, countedCardCents, userId, now = new Date() }) {
   requireCents(countedCashCents);
+  requireCents(countedCardCents);
 
   const open = currentOpenShift(db);
   if (!open) {
@@ -66,13 +178,16 @@ export function closeShift(db, { countedCashCents, userId, now = new Date() }) {
     openingFloatCents: open.opening_float_cents,
   });
   const variance = countedCashCents - expected;
+  const expectedCardCents = expectedCard(db, { from: open.opened_at, to: closedAt });
+  const cardVariance = countedCardCents - expectedCardCents;
 
   db.transaction(() => {
     db.prepare(
       `UPDATE shifts
-          SET closed_at = ?, counted_cash_cents = ?, expected_cash_cents = ?, variance_cents = ?
+          SET closed_at = ?, counted_cash_cents = ?, expected_cash_cents = ?, variance_cents = ?,
+              counted_card_cents = ?, expected_card_cents = ?, card_variance_cents = ?
         WHERE id = ? AND closed_at IS NULL`
-    ).run(closedAt, countedCashCents, expected, variance, open.id);
+    ).run(closedAt, countedCashCents, expected, variance, countedCardCents, expectedCardCents, cardVariance, open.id);
 
     recordAudit(db, {
       userId: userId ?? open.user_id,
@@ -84,6 +199,9 @@ export function closeShift(db, { countedCashCents, userId, now = new Date() }) {
         counted_cash_cents: countedCashCents,
         expected_cash_cents: expected,
         variance_cents: variance,
+        counted_card_cents: countedCardCents,
+        expected_card_cents: expectedCardCents,
+        card_variance_cents: cardVariance,
       },
       now: closedAt,
     });

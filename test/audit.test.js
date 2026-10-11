@@ -129,7 +129,7 @@ test('changing a credit limit is on the log, in cents', () => {
 test('cashing up records counted, expected, and the difference', () => {
   const { db, cashier } = shop();
   openShift(db, { userId: cashier, openingFloatCents: 20000 });
-  closeShift(db, { countedCashCents: 19250, userId: cashier });
+  closeShift(db, { countedCashCents: 19250, countedCardCents: 0, userId: cashier });
 
   const log = listAudit(db);
   assert.equal(log.length, 1);
