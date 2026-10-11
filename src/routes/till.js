@@ -50,7 +50,7 @@ const OPEN_PRICE_ITEM = (priceCents) => ({
 //
 // A held sale is different: someone is waiting. That one is written down, so
 // restarting the till does not dump them.
-export function tillRoutes(db) {
+export function tillRoutes(db, health) {
   const router = express.Router();
   let cart = [];
   let payments = [];
@@ -172,6 +172,7 @@ export function tillRoutes(db) {
       tenderedCents,
       parked: listHeld(db),
       lastSale,
+      healthOk: health().ok,
       error,
       formatRands,
       formatWhen,

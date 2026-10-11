@@ -23,13 +23,15 @@ import { stockRoutes } from './routes/stock.js';
 import { reportRoutes } from './routes/report.js';
 import { auditRoutes } from './routes/audit.js';
 import { userRoutes, accountRoutes } from './routes/users.js';
+import { checksRoutes } from './routes/checks.js';
+import { healthChecks } from './lib/health.js';
 import { t } from './lib/strings.js';
 import { formatRands } from './lib/money.js';
 import { formatWhen, shopDate, shopTime } from './lib/when.js';
 import { listenLoopback } from './lib/listen.js';
 import { afterTillBind } from './lib/open-browser.js';
 
-export function createApp(db) {
+export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // Each test boots a fresh app; the attempt count must not leak between them.
   // In the shop there is one createApp call for the life of the process.
   resetLoginThrottle();
@@ -55,7 +57,9 @@ export function createApp(db) {
   app.get('/', (request, response) => response.redirect('/login'));
 
   app.use('/products', productRoutes(db));
-  app.use('/till', tillRoutes(db));
+  const health = () => healthChecks({ db, backupDir, dataDir });
+  app.use('/till', tillRoutes(db, health));
+  app.use('/checks', checksRoutes(db, health));
   app.use('/sales', salesRoutes(db));
   app.use('/settings', settingsRoutes(db));
   app.use('/prices', pricesRoutes(db));

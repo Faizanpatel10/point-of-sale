@@ -22,6 +22,10 @@
         <a href="/prices"><%= t('prices.title') %></a>
         <a href="/users"><%= t('users.title') %></a>
       <% } %>
+      <a href="/checks" class="health-link">
+        <span class="health-light health-light--<%= healthOk ? 'ok' : 'bad' %>" aria-hidden="true"></span>
+        <%= healthOk ? t('health.allFine') : t('health.lookAtMe') %>
+      </a>
       <span id="shop-clock" class="shop-clock" aria-label="<%= t('till.clock') %>"></span>
     </nav>
 

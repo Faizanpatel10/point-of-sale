@@ -474,6 +474,23 @@ a.pay {
   color: var(--muted);
 }
 
+/* Green is quiet; red is the one thing on the bar that should catch the eye. */
+.health-light {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.health-light--ok {
+  background: #2e7d32;
+}
+
+.health-light--bad {
+  background: #c62828;
+}
+
 .void-sale,
 .adjust {
   margin-top: calc(var(--gap) * 1.5);

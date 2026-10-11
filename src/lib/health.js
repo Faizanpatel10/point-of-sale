@@ -1,0 +1,61 @@
+import { readdirSync, statSync, statfsSync } from 'node:fs';
+import { join } from 'node:path';
+
+const BACKUP_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+const DISK_MIN_FREE_BYTES = 1024 * 1024 * 1024;
+// A clock nudged back by a few minutes is Windows correcting itself. A flat
+// motherboard battery puts it back by days or years.
+const CLOCK_GRACE_MS = 10 * 60 * 1000;
+
+function newestBackup(backupDir) {
+  let names;
+  try {
+    names = readdirSync(backupDir);
+  } catch {
+    return null;
+  }
+  // The names sort by time (pos-YYYY-MM-DD-HHmm.db), so only the newest is
+  // looked at. A year of hourly backups is thousands of files, and this runs
+  // every time the till screen is drawn.
+  const newest = names.filter((name) => name.startsWith('pos-') && name.endsWith('.db')).sort().at(-1);
+  return newest === undefined ? null : statSync(join(backupDir, newest)).mtimeMs;
+}
+
+function latestRecorded(db) {
+  return db
+    .prepare(
+      `SELECT MAX(at) AS latest FROM (
+         SELECT MAX(datetime) AS at FROM sales
+         UNION ALL SELECT MAX(datetime) FROM audit_log
+         UNION ALL SELECT MAX(datetime) FROM stock_movements
+         UNION ALL SELECT MAX(datetime) FROM refunds
+         UNION ALL SELECT MAX(opened_at) FROM shifts
+       )`
+    )
+    .get().latest;
+}
+
+// Everything here is read off this PC: no network, so it works with the
+// internet down and costs the till nothing to render.
+export function healthChecks({ db, backupDir, dataDir, now = new Date(), statfs = statfsSync }) {
+  const backupMs = newestBackup(backupDir);
+  const backup = {
+    key: 'backup',
+    ok: backupMs !== null && now.getTime() - backupMs <= BACKUP_MAX_AGE_MS,
+    lastAt: backupMs === null ? null : new Date(backupMs).toISOString(),
+  };
+
+  const disk = statfs(dataDir);
+  const freeBytes = disk.bavail * disk.bsize;
+  const space = { key: 'disk', ok: freeBytes >= DISK_MIN_FREE_BYTES, freeBytes };
+
+  const latestAt = latestRecorded(db);
+  const clock = {
+    key: 'clock',
+    ok: latestAt === null || new Date(latestAt).getTime() - now.getTime() <= CLOCK_GRACE_MS,
+    latestAt,
+  };
+
+  const checks = [backup, space, clock];
+  return { ok: checks.every((item) => item.ok), checks };
+}

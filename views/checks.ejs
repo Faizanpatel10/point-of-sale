@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('health.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('health.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <% health.checks.forEach(function (check) { %>
+      <section>
+        <h2>
+          <span class="health-light health-light--<%= check.ok ? 'ok' : 'bad' %>" aria-hidden="true"></span>
+          <%= t('health.' + check.key) %> — <%= check.ok ? t('health.fine') : t('health.problem') %>
+        </h2>
+        <% if (check.key === 'backup') { %>
+          <p>
+            <%= check.lastAt === null ? t('health.backupNone') : t('health.backupLast') + ' ' + formatWhen(check.lastAt) %>
+          </p>
+          <% if (!check.ok) { %><p><%= t('health.backupFix') %></p><% } %>
+        <% } else if (check.key === 'disk') { %>
+          <p><%= t('health.diskFree') %> <%= (check.freeBytes / (1024 * 1024 * 1024)).toFixed(1) %> GB</p>
+          <% if (!check.ok) { %><p><%= t('health.diskFix') %></p><% } %>
+        <% } else if (check.key === 'clock') { %>
+          <% if (!check.ok) { %>
+            <p><%= t('health.clockBehind') %> <%= formatWhen(check.latestAt) %></p>
+            <p><%= t('health.clockFix') %></p>
+          <% } %>
+        <% } %>
+      </section>
+    <% }); %>
+  </body>
+</html>
