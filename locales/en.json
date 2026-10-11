@@ -252,7 +252,7 @@
   "credit.deleteConfirm": "Yes, delete this customer",
   "credit.deleteConfirmNeeded": "Tick the box to confirm you want to delete this customer.",
   "credit.cannotDeleteOwes": "They still owe. Take what they owe first, then delete.",
-  "credit.denied": "Only a manager or the owner can add to what someone owes or delete a customer.",
+  "credit.denied": "Only a manager or the owner can add to what someone owes, set a credit limit, or delete a customer.",
   "credit.nameTaken": "That name is already in the book.",
   "stock.title": "Stock",
   "stock.find": "Find",

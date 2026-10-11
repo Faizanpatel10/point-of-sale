@@ -32,13 +32,19 @@ export function creditRoutes(db) {
     return user;
   };
 
-  // Adding to a debt by hand or removing a page from the book changes what
-  // someone owes without a sale behind it, so not a cashier.
+  const canManage = (user) => user.role === 'owner' || user.role === 'manager';
+
+  // Adding to a debt by hand, setting how much someone may owe, or removing a
+  // page from the book changes what the shop is owed without a sale behind it,
+  // so not a cashier.
+  const refuseCashier = (response) =>
+    response.status(403).render('settings/denied', { t, message: t('credit.denied') });
+
   const managerOr = (request, response) => {
     const user = signedInOr(request, response);
     if (!user) return null;
-    if (user.role !== 'owner' && user.role !== 'manager') {
-      response.status(403).render('settings/denied', { t, message: t('credit.denied') });
+    if (!canManage(user)) {
+      refuseCashier(response);
       return null;
     }
     return user;
@@ -47,7 +53,7 @@ export function creditRoutes(db) {
   const showCustomer = (response, { customer, user, error = null, status = 200, receivedCents = null, chargedCents = null }) =>
     response.status(status).render('credit/customer', {
       customer,
-      canManage: user.role === 'owner' || user.role === 'manager',
+      canManage: canManage(user),
       balanceCents: customerBalance(db, customer.id),
       entries: customerLedger(db, customer.id),
       receivedCents,
@@ -85,9 +91,18 @@ export function creditRoutes(db) {
 
   // Registered before /:id so "new" is never read as a customer id.
   router.get('/new', (request, response) => {
-    if (!signedInOr(request, response)) return undefined;
+    const user = signedInOr(request, response);
+    if (!user) return undefined;
 
-    return response.render('credit/new', { error: null, name: '', phone: '', address: '', creditLimit: '', t });
+    return response.render('credit/new', {
+      error: null,
+      name: '',
+      phone: '',
+      address: '',
+      creditLimit: '',
+      canManage: canManage(user),
+      t,
+    });
   });
 
   // Adding somebody before they buy anything: the owner writing up the book,
@@ -100,6 +115,7 @@ export function creditRoutes(db) {
     const phone = String(request.body.phone ?? '').trim();
     const address = String(request.body.address ?? '').trim();
     const limitRaw = String(request.body.credit_limit ?? '').trim();
+    if (limitRaw !== '' && !canManage(user)) return refuseCashier(response);
 
     const showForm = (status, error) =>
       response.status(status).render('credit/new', {
@@ -108,6 +124,7 @@ export function creditRoutes(db) {
         phone,
         address,
         creditLimit: limitRaw,
+        canManage: canManage(user),
         t,
       });
 
@@ -216,7 +233,7 @@ export function creditRoutes(db) {
   });
 
   router.post('/:id/limit', (request, response) => {
-    const user = signedInOr(request, response);
+    const user = managerOr(request, response);
     if (!user) return undefined;
 
     const customer = findCustomer(db, request.params.id);

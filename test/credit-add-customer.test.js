@@ -59,7 +59,10 @@ test('the credit book offers a way to add somebody new', async () => {
     assert.match(form, /name="name"/);
     assert.match(form, /name="phone"/);
     assert.match(form, /name="address"/);
-    assert.match(form, /name="credit_limit"/);
+    assert.doesNotMatch(form, /name="credit_limit"/, 'a cashier does not set limits');
+
+    const managerForm = await get(base, '/credit/new', await signIn(base, 'Nomsa', '2222'));
+    assert.match(managerForm, /name="credit_limit"/);
   } finally {
     await stopApp(server, db);
   }
@@ -70,7 +73,7 @@ test('a new customer is created and their page opens', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    const cookie = await signIn(base);
+    const cookie = await signIn(base, 'Nomsa', '2222');
 
     const created = await post(
       base,
@@ -139,11 +142,30 @@ test('adding the same name with a blank limit does not wipe one already set', as
   const { server, base } = await startApp(db);
 
   try {
-    const cookie = await signIn(base);
+    const cookie = await signIn(base, 'Nomsa', '2222');
     await post(base, '/credit', { name: 'Thandi', credit_limit: '1000.00' }, cookie);
-    await post(base, '/credit', { name: 'Thandi' }, cookie);
+    await post(base, '/credit', { name: 'Thandi' }, await signIn(base));
 
     assert.equal(db.prepare('SELECT credit_limit_cents FROM customers').get().credit_limit_cents, 100000);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a cashier cannot set a limit by adding a customer, new or already in the book', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 20000 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const fresh = await post(base, '/credit', { name: 'Sipho', credit_limit: '1000.00' }, cookie);
+    const existing = await post(base, '/credit', { name: 'Thandi', credit_limit: '5000.00' }, cookie);
+
+    assert.equal(fresh.status, 403);
+    assert.equal(existing.status, 403);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 1, 'Sipho was not added');
+    assert.equal(db.prepare('SELECT credit_limit_cents FROM customers WHERE id = ?').get(thandi).credit_limit_cents, 20000);
   } finally {
     await stopApp(server, db);
   }
@@ -185,7 +207,7 @@ test('the add-customer limit box is full-size, not a cramped R', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    const cookie = await signIn(base);
+    const cookie = await signIn(base, 'Nomsa', '2222');
     const form = await get(base, '/credit/new', cookie);
 
     assert.match(form, /class="money-field"/);

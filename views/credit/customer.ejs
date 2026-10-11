@@ -59,6 +59,7 @@
     </section>
     <% } %>
 
+    <% if (canManage) { %>
     <section class="credit-action">
       <form method="post" action="/credit/<%= customer.id %>/limit">
         <label for="credit-limit" class="box-label money-label"><%= t('credit.limit') %></label>
@@ -76,6 +77,7 @@
         <button type="submit" class="quiet"><%= t('credit.saveLimit') %></button>
       </form>
     </section>
+    <% } %>
 
     <section class="credit-action">
       <h2><%= t('credit.edit') %></h2>

@@ -116,7 +116,7 @@ test('a customer page reads like the paper page did', async () => {
     assert.match(html, /R50\.00/, 'the charge');
     assert.match(html, /R20\.00/, 'and the payment');
     assert.match(html, /Suraya/, 'and who wrote each line');
-    assert.match(html, /name="credit_limit"/, 'a limit can be set on the page');
+    assert.doesNotMatch(html, /name="credit_limit"/, 'a cashier does not set limits');
     assert.match(html, /id="payment-ok"/);
   } finally {
     await stopApp(server, db);
@@ -253,10 +253,28 @@ test('a credit limit can be set on a customer who is already in the book', async
   const { server, base } = await startApp(db);
 
   try {
-    const cookie = await signIn(base);
+    const cookie = await signIn(base, 'Nomsa', '2222');
     const saved = await post(base, `/credit/${thandi}/limit`, { credit_limit: '200.00' }, cookie);
 
     assert.equal(saved.status, 302);
+    assert.equal(db.prepare('SELECT credit_limit_cents FROM customers WHERE id = ?').get(thandi).credit_limit_cents, 20000);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a cashier cannot change a credit limit', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 20000 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    const raised = await post(base, `/credit/${thandi}/limit`, { credit_limit: '5000.00' }, cookie);
+    const removed = await post(base, `/credit/${thandi}/limit`, { credit_limit: '' }, cookie);
+
+    assert.equal(raised.status, 403);
+    assert.equal(removed.status, 403);
     assert.equal(db.prepare('SELECT credit_limit_cents FROM customers WHERE id = ?').get(thandi).credit_limit_cents, 20000);
   } finally {
     await stopApp(server, db);
@@ -275,15 +293,17 @@ test('the customer page is take-payment and a limit, with room to type', async (
     assert.match(html, /They paid/);
     assert.equal((html.match(/They paid/g) ?? []).length, 1, 'the heading is not repeated');
     assert.match(html, /Take payment/);
-    assert.match(html, /Save limit/);
-    assert.equal((html.match(/Credit limit/g) ?? []).length, 1, 'the limit is named once');
-    assert.doesNotMatch(html, /How much they may owe/);
+    assert.doesNotMatch(html, /Save limit/, 'a cashier does not set limits');
     assert.doesNotMatch(html, /money-field--inline/, 'the boxes are full-size so digits are not hidden');
     assert.doesNotMatch(html, /They took/, 'a cashier does not add to what people owe by hand');
 
     const managerHtml = await get(base, `/credit/${thandi}`, await signIn(base, 'Nomsa', '2222'));
     assert.match(managerHtml, /They took/);
     assert.match(managerHtml, /Add to what they owe/);
+    assert.match(managerHtml, /Save limit/);
+    assert.equal((managerHtml.match(/Credit limit/g) ?? []).length, 1, 'the limit is named once');
+    assert.doesNotMatch(managerHtml, /How much they may owe/);
+    assert.doesNotMatch(managerHtml, /money-field--inline/, 'the boxes are full-size so digits are not hidden');
   } finally {
     await stopApp(server, db);
   }
