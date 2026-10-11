@@ -23,7 +23,7 @@ One page. Print it and stick it beside the till.
 | Something weighed | Type the weight as the scale shows it, e.g. `1.35`. |
 | Change how many | Type the new number on the line, tap **Change**. |
 | Take a line off | **Remove** on that line. *This is recorded with your name.* |
-| Unknown barcode | Fill in name and price on the box that appears. The sale carries on. |
+| Unknown barcode | Fill in name, price and VAT code on the box that appears. Not sure of the VAT code? Ask the owner; never guess. The sale carries on. |
 
 ## Taking payment
 
