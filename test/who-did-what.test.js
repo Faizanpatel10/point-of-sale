@@ -218,6 +218,42 @@ test('a manager sees who did what on the cash-up; a cashier does not', async () 
   }
 });
 
+test('a manager reaches a cashier\'s blind cash-up, with who did what, from the audit log', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cashier = await signIn(base, 'Suraya', '1111');
+    await post(base, '/shift/open', { amount: '0' }, cashier);
+    await post(base, '/shift/close', { amount: '0', card: '0' }, cashier);
+    const shiftId = db.prepare('SELECT id FROM shifts').get().id;
+
+    const manager = await signIn(base, 'Nomsa', '2222');
+    const audit = await (await fetch(`${base}/audit`, { headers: { cookie: manager } })).text();
+    assert.ok(audit.includes(`href="/shift/${shiftId}"`));
+    assert.ok(audit.includes('Open cash-up'));
+
+    const result = await (await fetch(`${base}/shift/${shiftId}`, { headers: { cookie: manager } })).text();
+    assert.match(result, /Who did what/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('More no longer tells the cashier that clearing a sale leaves no record', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    const more = await (await fetch(`${base}/till/more`, { headers: { cookie } })).text();
+    assert.equal(more.includes('Nothing is recorded'), false);
+    assert.ok(more.includes('noted that you cleared it'));
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('the audit page reads cash drops, things taken off, cleared sales and the card count in words', async () => {
   const { db, suraya, nomsa } = shop();
   const now = '2026-08-22T12:00:00.000Z';

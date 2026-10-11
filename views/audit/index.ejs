@@ -51,6 +51,7 @@
                     <%= t('shift.expected') %> <%= formatRands(entry.after.expected_card_cents) %>,
                     <%= t('shift.difference') %> <%= formatRands(entry.after.card_variance_cents) %>
                   <% } %>
+                  — <a href="/shift/<%= entry.entity_id %>"><%= t('audit.openCashUp') %></a>
                 <% } else if (entry.action === 'CASH_DROP') { %>
                   <%= formatRands(entry.after.amount_cents) %>, <%= t('shift.dropWitness') %>: <%= entry.after.witness_name %>
                 <% } else if (entry.action === 'LINE_REMOVED') { %>
