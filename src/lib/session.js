@@ -1,15 +1,30 @@
 import { randomBytes } from 'node:crypto';
 
 const sessions = new Map();
+const lastUsed = new Map();
 
-export function createSession(userId) {
+// A till left signed in while the cashier steps out lets anyone sell, void or
+// open the credit book under their name. After this long untouched, the next
+// tap goes to sign-in. The cart is the till's, not the session's, so it waits.
+export const IDLE_LOCK_MS = 60 * 60 * 1000;
+
+export function createSession(userId, now = Date.now()) {
   const token = randomBytes(32).toString('hex');
   sessions.set(token, { userId });
+  lastUsed.set(token, now);
   return token;
 }
 
-export function getSession(token) {
-  return sessions.get(token) ?? null;
+export function getSession(token, now = Date.now()) {
+  const session = sessions.get(token);
+  if (!session) return null;
+
+  if (now - lastUsed.get(token) > IDLE_LOCK_MS) {
+    destroySession(token);
+    return null;
+  }
+  lastUsed.set(token, Math.max(now, lastUsed.get(token)));
+  return session;
 }
 
 const SID = /(?:^|;\s*)sid=([0-9a-f]+)/;
@@ -24,6 +39,7 @@ export function destroySession(token) {
   if (token === null) return;
 
   sessions.delete(token);
+  lastUsed.delete(token);
 }
 
 // The signed-in user with their role, or null. Screens that turn people away
