@@ -1,4 +1,5 @@
 import { recordAudit } from './audit.js';
+import { shopDate, shopToday } from './when.js';
 
 // The credit book.
 //
@@ -49,7 +50,7 @@ export function customerBalance(db, customerId) {
 
 // Every entry goes through here so the running balance is always computed from
 // the same place, inside the same transaction as the row it describes.
-function appendEntry(db, { customerId, type, amountCents, saleId, userId }) {
+function appendEntry(db, { customerId, type, amountCents, saleId, userId, now = new Date() }) {
   return db.transaction(() => {
     const balanceAfter = customerBalance(db, customerId) + amountCents;
 
@@ -57,29 +58,58 @@ function appendEntry(db, { customerId, type, amountCents, saleId, userId }) {
       `INSERT INTO customer_ledger
          (customer_id, type, amount_cents, balance_after_cents, sale_id, datetime, user_id)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(customerId, type, amountCents, balanceAfter, saleId, new Date().toISOString(), userId);
+    ).run(customerId, type, amountCents, balanceAfter, saleId, now.toISOString(), userId);
 
     return balanceAfter;
   })();
 }
 
 // Goods taken now. Positive: it increases what is owed.
-export function recordCharge(db, { customerId, amountCents, saleId = null, userId }) {
+export function recordCharge(db, { customerId, amountCents, saleId = null, userId, now }) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) {
     throw new Error('A credit charge must be a positive amount');
   }
 
-  return appendEntry(db, { customerId, type: 'CHARGE', amountCents, saleId, userId });
+  return appendEntry(db, { customerId, type: 'CHARGE', amountCents, saleId, userId, now });
 }
 
 // Money handed over against the account. Stored negative so the column sums to
 // the balance without anything having to know what the types mean.
-export function recordPayment(db, { customerId, amountCents, userId }) {
+export function recordPayment(db, { customerId, amountCents, userId, now }) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) {
     throw new Error('A credit payment must be a positive amount');
   }
 
-  return appendEntry(db, { customerId, type: 'PAYMENT', amountCents: -amountCents, saleId: null, userId });
+  return appendEntry(db, { customerId, type: 'PAYMENT', amountCents: -amountCents, saleId: null, userId, now });
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysBetween = (fromDate, toDate) => Math.round((Date.parse(toDate) - Date.parse(fromDate)) / DAY_MS);
+
+// How old what they owe is. Money paid in clears the oldest goods first, the
+// way a shopkeeper reads the paper page, so what is left is the newest.
+export function creditAgeing(db, customerId, now = new Date()) {
+  const rows = db
+    .prepare('SELECT amount_cents, datetime FROM customer_ledger WHERE customer_id = ? ORDER BY datetime, id')
+    .all(customerId);
+
+  let paidIn = rows.filter((row) => row.amount_cents < 0).reduce((sum, row) => sum - row.amount_cents, 0);
+  const today = shopToday(now);
+  const ageing = { days0to7: 0, days8to30: 0, days31to60: 0, over60: 0 };
+
+  for (const row of rows.filter((entry) => entry.amount_cents > 0)) {
+    const cleared = Math.min(paidIn, row.amount_cents);
+    paidIn -= cleared;
+    const left = row.amount_cents - cleared;
+    if (left === 0) continue;
+
+    const days = daysBetween(shopDate(row.datetime), today);
+    if (days <= 7) ageing.days0to7 += left;
+    else if (days <= 30) ageing.days8to30 += left;
+    else if (days <= 60) ageing.days31to60 += left;
+    else ageing.over60 += left;
+  }
+  return ageing;
 }
 
 // A voided sale taken back off the account. Negative like a payment, so the

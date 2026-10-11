@@ -80,6 +80,32 @@ test('the credit book lists who owes what, most owed first', async () => {
   }
 });
 
+test('the credit book shows how old each debt is, and the totals for the whole book', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  const sipho = findOrCreateCustomer(db, { name: 'Sipho' });
+  const daysAgo = (days) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  recordCharge(db, { customerId: thandi, amountCents: 12300, userId: cashier, now: daysAgo(90) });
+  recordCharge(db, { customerId: thandi, amountCents: 4500, userId: cashier, now: daysAgo(2) });
+  recordCharge(db, { customerId: sipho, amountCents: 6700, userId: cashier, now: daysAgo(45) });
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await get(base, '/credit', await signIn(base));
+
+    for (const heading of ['0–7 days', '8–30 days', '31–60 days', 'Over 60 days']) {
+      assert.ok(html.includes(heading), heading);
+    }
+    const row = (name) => html.slice(html.indexOf(`>${name}</a>`), html.indexOf('</tr>', html.indexOf(`>${name}</a>`)));
+    assert.match(row('Thandi'), /R45\.00[\s\S]*R0\.00[\s\S]*R0\.00[\s\S]*R123\.00/);
+    assert.match(row('Sipho'), /R0\.00[\s\S]*R0\.00[\s\S]*R67\.00[\s\S]*R0\.00/);
+    assert.ok(html.includes('id="over-60-total"'));
+    assert.match(html.slice(html.indexOf('id="over-60-total"')), /^[^<]*>R123\.00/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('a customer can be found by name when the book is long', async () => {
   const { db, cashier } = shop();
   const thandi = findOrCreateCustomer(db, { name: 'Thandi' });

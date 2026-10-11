@@ -10,6 +10,7 @@ import {
   deactivateCustomer,
   recordCharge,
   wouldExceedLimit,
+  creditAgeing,
 } from '../lib/credit.js';
 import { formatRands, parseRands, sumCents } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
@@ -73,12 +74,17 @@ export function creditRoutes(db) {
     const everyone = listCustomers(db);
     // Filtered here rather than in SQL: the book is small enough that one
     // query and a filter beats a second query shape to maintain.
-    const customers = search === ''
-      ? everyone
-      : everyone.filter((customer) => customer.name.toLowerCase().includes(search));
+    const customers = (
+      search === '' ? everyone : everyone.filter((customer) => customer.name.toLowerCase().includes(search))
+    ).map((customer) => ({ ...customer, ageing: creditAgeing(db, customer.id) }));
+    const ageingTotals = { days0to7: 0, days8to30: 0, days31to60: 0, over60: 0 };
+    for (const customer of customers) {
+      for (const bucket of Object.keys(ageingTotals)) ageingTotals[bucket] += customer.ageing[bucket];
+    }
 
     return response.render('credit/index', {
       customers,
+      ageingTotals,
       search: String(request.query.q ?? '').trim(),
       // What the shop is owed altogether: the number the owner opens this for.
       totalOwedCents: sumCents(everyone.map((customer) => Math.max(customer.balance_cents, 0))),

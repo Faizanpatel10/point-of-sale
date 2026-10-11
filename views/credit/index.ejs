@@ -32,6 +32,10 @@
             <th><%= t('credit.date') %></th>
             <th><%= t('credit.time') %></th>
             <th class="amount"><%= t('credit.owes') %></th>
+            <th class="amount"><%= t('credit.days0to7') %></th>
+            <th class="amount"><%= t('credit.days8to30') %></th>
+            <th class="amount"><%= t('credit.days31to60') %></th>
+            <th class="amount"><%= t('credit.over60') %></th>
             <th class="amount"><%= t('credit.limit') %></th>
           </tr>
         </thead>
@@ -45,12 +49,26 @@
               <%# A negative balance means the shop owes them, which is worth
                   seeing rather than hiding behind a zero. %>
               <td class="amount"><%= formatRands(customer.balance_cents) %></td>
+              <td class="amount"><%= formatRands(customer.ageing.days0to7) %></td>
+              <td class="amount"><%= formatRands(customer.ageing.days8to30) %></td>
+              <td class="amount"><%= formatRands(customer.ageing.days31to60) %></td>
+              <td class="amount"><%= formatRands(customer.ageing.over60) %></td>
               <td class="amount">
                 <%= customer.credit_limit_cents == null ? t('credit.noLimit') : formatRands(customer.credit_limit_cents) %>
               </td>
             </tr>
           <% }); %>
         </tbody>
+        <tfoot>
+          <tr>
+            <th colspan="5"><%= t('credit.ageingTotal') %></th>
+            <td class="amount" id="days-0-7-total"><%= formatRands(ageingTotals.days0to7) %></td>
+            <td class="amount" id="days-8-30-total"><%= formatRands(ageingTotals.days8to30) %></td>
+            <td class="amount" id="days-31-60-total"><%= formatRands(ageingTotals.days31to60) %></td>
+            <td class="amount" id="over-60-total"><%= formatRands(ageingTotals.over60) %></td>
+            <td></td>
+          </tr>
+        </tfoot>
       </table>
     <% } %>
   </body>
