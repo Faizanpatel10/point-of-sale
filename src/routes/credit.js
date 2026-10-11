@@ -15,7 +15,8 @@ import {
 import { formatRands, parseRands, sumCents } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
-import { shopDate, shopTime, formatWhen } from '../lib/when.js';
+import { shopDate, shopTime, shopToday, formatWhen } from '../lib/when.js';
+import { recordAudit } from '../lib/audit.js';
 
 // The credit book, on screen. Balances and phone numbers are customers'
 // personal information, so this is for someone signed in — but any of them,
@@ -50,6 +51,36 @@ export function creditRoutes(db) {
     }
     return user;
   };
+
+  // Writing up the paper book means entering last month's lines with last
+  // month's dates, or the ageing calls every old debt new. Only a manager may,
+  // and each one goes in the audit log with the date they gave.
+  const paperDate = (request, user) => {
+    const raw = String(request.body.date ?? '').trim();
+    if (raw === '' || raw === shopToday()) return { now: undefined };
+    if (!canManage(user)) return { forbidden: true };
+
+    const now = new Date(`${raw}T12:00:00+02:00`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(now.getTime()) || shopDate(now.toISOString()) !== raw) {
+      return { error: t('credit.badDate') };
+    }
+    if (raw > shopToday()) return { error: t('credit.futureDate') };
+    return { now, date: raw };
+  };
+
+  const recordWithDate = (record, { customer, user, type, amountCents, when }) =>
+    db.transaction(() => {
+      record(db, { customerId: customer.id, amountCents, userId: user.id, now: when.now });
+      if (when.date) {
+        recordAudit(db, {
+          userId: user.id,
+          action: 'CREDIT_BACKDATED',
+          entity: 'customer',
+          entityId: customer.id,
+          after: { name: customer.name, type, amount_cents: amountCents, date: when.date },
+        });
+      }
+    })();
 
   const showCustomer = (response, { customer, user, error = null, status = 200, receivedCents = null, chargedCents = null }) =>
     response.status(status).render('credit/customer', {
@@ -207,7 +238,11 @@ export function creditRoutes(db) {
       return showCustomer(response, { customer, user, error: t('credit.overPaid'), status: 400 });
     }
 
-    recordPayment(db, { customerId: customer.id, amountCents, userId: user.id });
+    const when = paperDate(request, user);
+    if (when.forbidden) return refuseCashier(response);
+    if (when.error) return showCustomer(response, { customer, user, error: when.error, status: 400 });
+
+    recordWithDate(recordPayment, { customer, user, type: 'PAYMENT', amountCents, when });
 
     return response.redirect(`/credit/${customer.id}?received=${amountCents}`);
   });
@@ -233,7 +268,10 @@ export function creditRoutes(db) {
       return showCustomer(response, { customer, user, error: t('till.overLimit'), status: 400 });
     }
 
-    recordCharge(db, { customerId: customer.id, amountCents, userId: user.id });
+    const when = paperDate(request, user);
+    if (when.error) return showCustomer(response, { customer, user, error: when.error, status: 400 });
+
+    recordWithDate(recordCharge, { customer, user, type: 'CHARGE', amountCents, when });
 
     return response.redirect(`/credit/${customer.id}?charged=${amountCents}`);
   });

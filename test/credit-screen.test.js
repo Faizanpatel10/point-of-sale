@@ -6,7 +6,8 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
-import { findOrCreateCustomer, customerBalance, recordCharge } from '../src/lib/credit.js';
+import { findOrCreateCustomer, customerBalance, recordCharge, creditAgeing } from '../src/lib/credit.js';
+import { shopDate, shopToday } from '../src/lib/when.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -367,6 +368,86 @@ test('goods taken on paper can be added to the account from the page', async () 
       type: 'CHARGE',
       amount_cents: 10000,
     });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+const shopDaysAgo = (days) => shopToday(new Date(Date.now() - days * 24 * 60 * 60 * 1000));
+
+test('a manager can write in old paper credit with the day it really happened', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base, 'Nomsa', '2222');
+    const page = await get(base, `/credit/${thandi}`, cookie);
+    assert.match(page, /name="date"/);
+
+    const took = await post(base, `/credit/${thandi}/charge`, { amount: '100.00', date: shopDaysAgo(40) }, cookie);
+    const paid = await post(base, `/credit/${thandi}/payment`, { amount: '30.00', date: shopDaysAgo(35) }, cookie);
+
+    assert.equal(took.status, 302);
+    assert.equal(paid.status, 302);
+    const rows = db.prepare('SELECT type, amount_cents, datetime FROM customer_ledger ORDER BY id').all();
+    assert.deepEqual(
+      rows.map((row) => [row.type, row.amount_cents, shopDate(row.datetime)]),
+      [
+        ['CHARGE', 10000, shopDaysAgo(40)],
+        ['PAYMENT', -3000, shopDaysAgo(35)],
+      ]
+    );
+    assert.equal(creditAgeing(db, thandi).days31to60, 7000, 'aged from the paper date, not today');
+
+    const audit = db.prepare("SELECT after FROM audit_log WHERE action = 'CREDIT_BACKDATED' ORDER BY id").all();
+    assert.equal(audit.length, 2, 'both written into the log');
+    assert.deepEqual(JSON.parse(audit[0].after), {
+      name: 'Thandi',
+      type: 'CHARGE',
+      amount_cents: 10000,
+      date: shopDaysAgo(40),
+    });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a date in the future or one that cannot be read is refused', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base, 'Nomsa', '2222');
+    const tomorrow = shopDaysAgo(-1);
+    for (const date of [tomorrow, '2026-13-45', 'last week']) {
+      const refused = await post(base, `/credit/${thandi}/charge`, { amount: '100.00', date }, cookie);
+      assert.equal(refused.status, 400, date);
+    }
+    assert.equal(customerBalance(db, thandi), 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a cashier takes payments today only, and cannot backdate one', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi' });
+  recordCharge(db, { customerId: thandi, amountCents: 5000, userId: cashier });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    assert.doesNotMatch(await get(base, `/credit/${thandi}`, cookie), /name="date"/);
+
+    const backdated = await post(base, `/credit/${thandi}/payment`, { amount: '20.00', date: shopDaysAgo(10) }, cookie);
+    assert.equal(backdated.status, 403);
+    assert.equal(customerBalance(db, thandi), 5000);
+
+    const today = await post(base, `/credit/${thandi}/payment`, { amount: '20.00', date: '' }, cookie);
+    assert.equal(today.status, 302);
+    assert.equal(customerBalance(db, thandi), 3000);
   } finally {
     await stopApp(server, db);
   }
