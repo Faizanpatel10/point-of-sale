@@ -1,6 +1,8 @@
 # Spaza Shop POS System — Full Specification
 
-**Version 1.0 · Drafted August 2026 · South Africa**
+**Version 1.1 · Drafted August 2026, updated October 2026 · South Africa**
+
+*1.1 adds what was decided and built for access control, credit, closing the day, stock reordering, the health light and USB backups, and links the shop's written procedures (§17).*
 
 ---
 
@@ -179,7 +181,10 @@ The UPS is the single most important item on this list. Everything else is a con
 | `purchase_items` | What was bought | purchase_id, product_id, qty, pack_size, cost_per_pack, cost_per_unit, vat_code |
 | `customer_ledger` | The credit book | customer_id, type, amount, balance_after, sale_id, datetime, user_id |
 | `stock_movements` | Every change in stock, ever | product_id, type, qty_change, reference, reason, datetime, user_id |
-| `shifts` | Cash-up per person per day | user_id, opened_at, opening_float, closed_at, counted_cash, expected_cash, variance |
+| `shifts` | Cash-up per person per day | user_id, opened_at, opening_float, closed_at, counted_cash, expected_cash, variance, counted_card, expected_card, card_variance |
+| `cash_drops` | Cash taken from the drawer to the safe | shift_id, datetime, user_id, witness_id, amount |
+| `refunds` / `refund_items` | Goods brought back after a sale | sale_id, datetime, user_id, reason, amount, method (cash / card / credit) |
+| `held_sales` | A sale parked to serve the next customer | held_at, user_id, payload (the cart) |
 | `price_history` | Every price change | product_id, old_price, new_price, reason, changed_at, user_id |
 | `audit_log` | Every sensitive action | datetime, user_id, action, entity, entity_id, before, after |
 | `settings` | Shop name, VAT number, markup defaults, printer config | key, value |
@@ -246,6 +251,13 @@ This replaces the paper book, and it is the reason this system will beat anythin
 - Ageing view: who owes what, and for how long
 - Over-limit warning at the till, overridable with a manager PIN
 - Overdue list on the owner's dashboard
+
+**As built:**
+- **Ageing** splits each balance into 0–7 days, 8–30, 31–60 and over 60, by shop date. Payments clear the oldest charges first. The credit list shows a total row for the whole book.
+- **Statement**: printable, oldest line first, with a running balance and the ageing buckets. It doubles as the customer's POPIA copy of what the shop holds about them.
+- **Over the limit at the till**: refused unless a manager or owner types their name and PIN. The override is on the audit log with the balance and limit at the time.
+- **Paper entries**: a manager or owner can give a payment or a charge the date it was written in the paper book. Each backdated entry is on the audit log.
+- **Who may do what**: anyone can record a payment. Only a manager or owner can record goods taken on credit from the credit page, set a limit, or delete a customer. Delete only hides the customer; their history stays.
 
 **Why the paper book loses:** it cannot tell you total exposure, cannot age the debt, cannot be read from home, and cannot be recovered if it is lost or burnt. This can do all four.
 
@@ -322,6 +334,8 @@ Receipts are in English regardless of the till language, because they are tax do
 - Stock take mode: count, enter, system records the variance as its own movement type with a reason
 - Waste and expiry write-offs, with a reason
 
+**As built:** each product has an optional **reorder level** ("Order more at"), in units, or kilograms for weighed goods. A product at or under it is on the **Low stock** list, fastest seller over the last four weeks first; a product with no level set never appears. Anyone can read stock and the list. Only a manager or owner can receive, count, write off or set a reorder level.
+
 ### 8.9 Users and permissions
 
 | Role | Can do |
@@ -332,11 +346,44 @@ Receipts are in English regardless of the till language, because they are tax do
 
 Login is a 4-digit PIN. Every sale, adjustment, price change and stock movement carries the user who did it.
 
+**As built: who can do what**
+
+| | Cashier | Manager | Owner |
+|---|:-:|:-:|:-:|
+| Sell, take cash / card / EFT / credit, hold and recall | ✓ | ✓ | ✓ |
+| Round down, discount or giveaway under the threshold (R20) | ✓ | ✓ | ✓ |
+| Record a credit payment; look up balances and stock | ✓ | ✓ | ✓ |
+| Count the drawer at cash-up, **blind** | ✓ | | |
+| Authorise (with own name and PIN): an adjustment or a price cut at the till of R20 or more, void, return, going over a credit limit, cash to the safe | | ✓ | ✓ |
+| See expected cash and card, the difference, and who did what at cash-up | | ✓ | ✓ |
+| Receive, count, write off stock; set reorder levels | | ✓ | ✓ |
+| Credit: goods taken from the credit page, backdated paper entries, limits, delete | | ✓ | ✓ |
+| Reports and the audit log | | ✓ | ✓ |
+| Change a shelf price on the product form (recorded in price history and the audit log) | | ✓ | ✓ |
+| The prices screen, product import, settings, people and PINs, USB backup | | | ✓ |
+
+**As built: accounts and PINs**
+- Everyone has their own name and PIN. Two people cannot share a name.
+- A PIN is at least 4 digits. Obvious ones are refused: all the same (1111), a run (1234, 4321), a repeated pair (1212). PINs are stored hashed, never in plain text, and are never written to the audit log.
+- Five wrong PINs in a row lock sign-in for a minute.
+- An idle till signs itself out after **60 minutes**.
+- The owner adds people, changes roles, resets PINs and retires people on the **People** screen. Each person can change their own PIN. The shop must always keep at least one active owner.
+- People are **retired**, never deleted: their name stays on everything they did. The same is true of products and credit customers. Money records are never deleted; mistakes are corrected by voids and returns.
+- Changing PINs every three months is a procedure, not enforced by the till ([checklist](procedures/pc-and-network-checklist.md)).
+- The R20 threshold is stored in the `settings` table (`adjustment_threshold_cents`). There is no screen for it yet.
+
 ### 8.10 Shift cash-up
 
 At the end of a shift: count the cash, type the number. The system shows expected versus counted and the variance, and stores it.
 
 Over a month this tells you which shifts consistently balance and which do not — quietly, without accusing anyone of anything.
+
+**As built** (step by step in [the cash-up procedure](procedures/cash-up.md)):
+- **Blind count.** A cashier types what they counted and never sees what was expected. A manager or owner sees expected, counted and the difference, and reaches any past cash-up from its line on the audit log.
+- **Card machine total.** The day's total from the card machine is typed in too (0 if none), and compared with card sales less returns put back on the card.
+- **Cash to the safe.** Taken out during the day, counted in front of a manager or owner who types their PIN; it must be someone other than the person signed in. Drops come off the cash expected at cash-up.
+- **Who did what.** For each person on the shift: sales, voids allowed, returns, discounts and giveaways, prices changed at the till, lines taken off a sale, and sales cleared. Taking a line off and clearing a sale are written to the audit log for this reason; scanning, taking the cash and removing the line is the classic way a till is skimmed.
+- There is no "no sale" (open drawer) button, so there is nothing to count for it.
 
 ### 8.11 Reports
 
@@ -362,6 +409,26 @@ Read-only, on the owner's phone. Shows: today's takings, payment split, adjustme
 | Encrypted cloud snapshot | Daily, plus on demand | Cloudflare R2 |
 
 **A backup that has never been restored is not a backup.** Once a month, restore the cloud snapshot onto a different machine and confirm yesterday's sales are in it. Put it in the calendar.
+
+**As built:**
+- **Hourly snapshots** go to the `backups` folder while the till is open (SQLite `VACUUM INTO`, safe while selling).
+- **USB copy**: the owner's **USB backup** screen writes one file to `spaza-backups` on the drive, sealed with AES-256-GCM under a key made from the owner's passphrase (scrypt). The passphrase is at least 12 characters and is never stored: a lost passphrase means those copies cannot be opened. A wrong passphrase or a damaged file is refused, never restored. Target: at least weekly; the health light goes red after seven days.
+- **Restore**: `npm run restore-db <file>` with the till closed. It checks the backup is sound before touching anything, keeps a `before-restore` copy of what it replaces, and asks for the passphrase for a USB copy. The monthly restore test is in the [incident plan](procedures/incident-plan.md).
+- **Not yet built:** the encrypted cloud snapshot (Phase 6). Until then the USB copy is the only one that leaves the building.
+- **At rest on the PC** the database is protected by Windows BitLocker / Device encryption, not by the till ([checklist](procedures/pc-and-network-checklist.md)).
+
+### 8.14 Health light
+
+A dot on the till's top bar: green **All fine** or red **Check the till**, leading to a page that says what is wrong and what to do. All checks read this PC only, so it works offline:
+
+| Check | Red when |
+|---|---|
+| Backup | The newest hourly backup is more than 2 hours old, or there is none |
+| USB copy | No USB copy in the last 7 days |
+| Disk space | Under 1 GB free |
+| Clock | The PC clock is more than 10 minutes behind something already recorded, e.g. after a flat motherboard battery |
+
+The printer is not checked: receipts print through the browser, so the till cannot see the printer.
 
 ---
 
@@ -501,7 +568,9 @@ Hardware is being sourced separately. The UPS is the only item that should not b
 | Catalogue data entry is abandoned halfway | High | Seed only 150; let the rest build organically during trading |
 | Staff reject the system and revert to the book | High | Ten-minute training, PIN not password, parallel run, involve them early |
 | Power event corrupts the database | High | UPS, SQLite WAL, hourly snapshots, tested restores |
-| PC is stolen, burnt or dies | High | Daily encrypted offsite backup; documented one-hour recovery procedure |
+| PC is stolen, burnt or dies | High | Daily encrypted offsite backup; documented one-hour recovery procedure. Today: encrypted USB copy at least weekly, BitLocker on the PC, [incident plan](procedures/incident-plan.md) |
+| Cash or stock goes missing without a trace | High | Own PINs, blind cash-up, witnessed drops, card total check, who-did-what, audit log |
+| Customer information leaks (POPIA) | Medium | BitLocker, encrypted USB copies, loopback-only app, [POPIA basics](procedures/popia-basics.md) |
 | Wrong VAT codes on products | High | Accountant reviews all classifications before go-live |
 | Scope creep — the build never finishes | High | Ship at Phase 3. Resist every feature that is not on this document. |
 | Only one person can fix it | Medium | Written documentation, clean commits, README that a stranger could follow |
@@ -539,6 +608,20 @@ Twelve months from now:
 - Software cost for the year: under R200
 
 And a system that a stranger could pick up, read this document, and continue.
+
+---
+
+## 17. Procedures
+
+The software is only half of the controls. These are the other half, written for the people in the shop:
+
+| Document | For | What it covers |
+|---|---|---|
+| [Cash-up procedure](procedures/cash-up.md) | Cashiers and managers | Two-person float count, cash to the safe, blind cash-up, card machine total, what a difference means |
+| [Till cheat sheet](procedures/cashier-cheat-sheet.md) | Cashiers | One page by the till: every common task in one line |
+| [Incident plan](procedures/incident-plan.md) | Owner | Till down, power cut, red light, PC lost, damaged database, leaked PIN, missing money, lost USB, POPIA breach, monthly restore test |
+| [PC and network checklist](procedures/pc-and-network-checklist.md) | Owner / developer | Setting up the PC, BitLocker, Windows, separate Wi-Fi, firewall, backups, PINs; monthly ticks |
+| [POPIA basics](procedures/popia-basics.md) | Owner | What personal information the till holds, the shop's duties, the Information Officer, retention, breaches |
 
 ---
 
