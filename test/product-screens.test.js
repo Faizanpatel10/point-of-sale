@@ -216,12 +216,40 @@ test('a new product form shows only the four fields that matter, with the rest f
     for (const field of ['name="name"', 'name="price"', 'name="vat_code"', 'name="barcode"']) {
       assert.ok(above.includes(field), `${field} is one of the four shown by default`);
     }
+    const price = above.match(/<input[^>]*id="product-price"[^>]*>/)?.[0] ?? '';
+    assert.match(price, /value=""/, 'a new price box is empty and ready to type in');
+
+    const vatStart = above.indexOf('<select name="vat_code"');
+    const vat = above.slice(vatStart, above.indexOf('</select>', vatStart));
+    assert.match(vat, /required/, 'a VAT classification must be chosen');
+    assert.match(vat, /<option value="" selected>[\s\S]*Choose VAT/, 'VAT is not guessed');
 
     // The occasional ones are below it.
     const below = html.slice(fold);
     for (const field of ['name="cost"', 'name="category_id"', 'name="sell_by"', 'name="parent_product_id"', 'name="units_per_parent"']) {
       assert.ok(below.includes(field), `${field} is behind More options`);
     }
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a new product without a VAT choice is refused with a clear explanation', async () => {
+  const db = freshDatabase();
+  const { server, base, cookie } = await startApp(db);
+
+  try {
+    const response = await postForm(
+      base,
+      '/products',
+      { name: 'Unclassified item', price: '10.00', barcode: '', sell_by: 'EACH' },
+      cookie
+    );
+    const html = await response.text();
+
+    assert.equal(response.status, 400);
+    assert.match(html, /Choose the product(?:'|&#39;)s VAT code/);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM products').get().n, 0);
   } finally {
     await stopApp(server, db);
   }

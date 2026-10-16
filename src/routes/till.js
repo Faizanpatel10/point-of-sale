@@ -148,6 +148,7 @@ export function tillRoutes(db, health) {
     response.status(status).render('till/index', {
       cart,
       search,
+      currentUser: userFromRequest(db, request),
       // Price overrides still ask for a manager on the till, in the line
       // being changed. Rounding asks on More, where that form now lives.
       needManager,

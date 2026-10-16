@@ -8,6 +8,11 @@
   </head>
   <body>
     <h1><%= t('quickAdd.title') %></h1>
+    <% const selectedVat = values ? String(values.vat_code || '') : existing ? existing.vat_code : ''; %>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
 
     <% if (existing) { %>
       <p role="alert"><%= t('quickAdd.deactivatedFound') %></p>
@@ -30,7 +35,7 @@
       <p>
         <label>
           <%= t('products.name') %>
-          <input name="name" value="<%= existing ? existing.name : '' %>" required autofocus />
+          <input name="name" value="<%= values ? values.name : existing ? existing.name : '' %>" required autofocus />
         </label>
       </p>
 
@@ -43,7 +48,7 @@
             class="money-box"
             name="cost"
             inputmode="decimal"
-            value="<%= existing ? formatRands(existing.cost_cents).slice(1) : '' %>"
+            value="<%= values ? values.cost : existing ? formatRands(existing.cost_cents).slice(1) : '' %>"
           />
         </span>
       </p>
@@ -59,7 +64,7 @@
             class="money-box"
             name="price"
             inputmode="decimal"
-            value="<%= existing ? formatRands(existing.price_cents).slice(1) : '' %>"
+            value="<%= values ? values.price : existing ? formatRands(existing.price_cents).slice(1) : '' %>"
             required
           />
         </span>
@@ -68,9 +73,10 @@
       <p>
         <label>
           <%= t('products.vatCode') %>
-          <select name="vat_code">
+          <select name="vat_code" required>
+            <option value="" <%= selectedVat === '' ? 'selected' : '' %>><%= t('products.vatChoose') %></option>
             <% ['STD', 'ZER', 'EXE'].forEach(function (code) { %>
-              <option value="<%= code %>" <%= existing && existing.vat_code === code ? 'selected' : '' %>>
+              <option value="<%= code %>" <%= selectedVat === code ? 'selected' : '' %>>
                 <%= t('vat.' + code) %>
               </option>
             <% }); %>

@@ -27,7 +27,7 @@
       <tbody>
         <% users.forEach(function (user) { %>
           <tr>
-            <td><%= user.name %></td>
+            <td><%= user.name %> (<%= t('users.role_' + user.role) %>)</td>
             <td>
               <form method="post" action="/users/<%= user.id %>/role">
                 <select name="role">
@@ -41,8 +41,8 @@
             <td><%= user.active ? t('users.active') : t('users.retired') %></td>
             <td>
               <form method="post" action="/users/<%= user.id %>/pin">
-                <input type="password" name="pin" inputmode="numeric" autocomplete="new-password" aria-label="<%= t('users.newPin') %>" />
-                <input type="password" name="pin_again" inputmode="numeric" autocomplete="new-password" aria-label="<%= t('users.pinAgain') %>" />
+                <input type="password" name="pin" inputmode="numeric" autocomplete="new-password" placeholder="<%= t('users.newPinPlaceholder') %>" aria-label="<%= t('users.newPin') %>" />
+                <input type="password" name="pin_again" inputmode="numeric" autocomplete="new-password" placeholder="<%= t('users.pinAgainPlaceholder') %>" aria-label="<%= t('users.pinAgain') %>" />
                 <button type="submit" class="quiet"><%= t('users.resetPin') %></button>
               </form>
             </td>
@@ -83,11 +83,11 @@
       <p>
         <label>
           <%= t('users.newPin') %>
-          <input type="password" name="pin" inputmode="numeric" autocomplete="new-password" required />
+          <input type="password" name="pin" inputmode="numeric" autocomplete="new-password" placeholder="<%= t('users.newPinPlaceholder') %>" required />
         </label>
         <label>
           <%= t('users.pinAgain') %>
-          <input type="password" name="pin_again" inputmode="numeric" autocomplete="new-password" required />
+          <input type="password" name="pin_again" inputmode="numeric" autocomplete="new-password" placeholder="<%= t('users.pinAgainPlaceholder') %>" required />
         </label>
       </p>
       <p><small><%= t('pin.rules') %></small></p>

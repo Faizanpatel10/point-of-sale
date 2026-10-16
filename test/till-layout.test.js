@@ -171,6 +171,29 @@ test('Past sales is visible on the till without hunting for it', async () => {
   assert.match(nav, /href="\/products"/, 'and so is the catalogue');
 });
 
+test('the till identifies the signed-in person and keeps Change my PIN under More', async () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const server = createApp(db).listen(0);
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const cookie = await signIn(db, base);
+    const till = await (await fetch(`${base}/till`, { headers: { cookie } })).text();
+    const nav = till.slice(till.indexOf('<nav'), till.indexOf('</nav>'));
+    assert.match(nav, /Suraya\s+\(Cashier\)/, 'the cashier can see whose account is in use');
+    assert.doesNotMatch(nav, /href="\/account\/pin"/, 'PIN changes are not on the main till');
+
+    const more = await (await fetch(`${base}/till/more`, { headers: { cookie } })).text();
+    assert.match(more, /href="\/account\/pin"/, 'Change my PIN is available under More');
+  } finally {
+    server.close();
+    await once(server, 'close');
+    db.close();
+  }
+});
+
 test('the R sits beside the digits, not on top of them', () => {
   const css = CSS();
   const start = css.indexOf('\n.money-prefix {');

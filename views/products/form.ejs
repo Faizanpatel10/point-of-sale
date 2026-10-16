@@ -34,7 +34,8 @@
       <p>
         <label>
           <%= t('products.vatCode') %>
-          <select name="vat_code">
+          <select name="vat_code" required>
+            <option value="" <%= product.vat_code === '' ? 'selected' : '' %>><%= t('products.vatChoose') %></option>
             <% ['STD', 'ZER', 'EXE'].forEach(function (code) { %>
               <option value="<%= code %>" <%= product.vat_code === code ? 'selected' : '' %>>
                 <%= t('vat.' + code) %>

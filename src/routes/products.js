@@ -22,19 +22,23 @@ import { t } from '../lib/strings.js';
 const BLANK_PRODUCT = {
   name: '',
   sell_by: 'EACH',
-  vat_code: 'STD',
+  vat_code: '',
   category_id: null,
   price_cents: 0,
   cost_cents: 0,
 };
+const VAT_CODES = ['STD', 'ZER', 'EXE'];
 
 // Prices are typed in rands and stored in cents. parseRands is the only thing
 // that reads a decimal string; nothing here parses money itself.
 function fieldsFromForm(body) {
+  const vatCode = String(body.vat_code ?? '');
+  if (!VAT_CODES.includes(vatCode)) throw new Error(t('products.vatNeeded'));
+
   return {
     name: body.name,
     sell_by: body.sell_by ?? 'EACH',
-    vat_code: body.vat_code,
+    vat_code: vatCode,
     // Left as the submitted string: the column has INTEGER affinity, so SQLite
     // stores it as a number without any conversion here.
     category_id: body.category_id || null,
@@ -123,7 +127,12 @@ export function productRoutes(db) {
       barcodes: product.id ? listBarcodes(db, product.id) : [],
       // formatRands without its leading R: a form input wants 17.50, not
       // R17.50. Dividing by 100 here would be float arithmetic on money.
-      priceRands: formatRands(product.price_cents).slice(1),
+      priceRands:
+        product.price !== undefined
+          ? String(product.price)
+          : product.id
+            ? formatRands(product.price_cents).slice(1)
+            : '',
       costRands: formatRands(product.cost_cents).slice(1),
       categories: db.prepare('SELECT id, name FROM categories ORDER BY name').all(),
       t,
@@ -205,6 +214,8 @@ export function productRoutes(db) {
       barcode,
       existing,
       returnTo: request.query.return === 'till' ? 'till' : '',
+      error: null,
+      values: null,
       formatRands,
       t,
     });
@@ -219,7 +230,20 @@ export function productRoutes(db) {
     // constraint they cannot see.
     if (existing?.active) return response.redirect(`/products/${existing.id}/edit`);
 
-    const fields = { ...fieldsFromForm(request.body), sell_by: 'EACH' };
+    let fields;
+    try {
+      fields = { ...fieldsFromForm(request.body), sell_by: 'EACH' };
+    } catch (error) {
+      return response.status(400).render('products/quick-add', {
+        barcode,
+        existing,
+        returnTo: request.body.return === 'till' ? 'till' : '',
+        error: error.message,
+        values: request.body,
+        formatRands,
+        t,
+      });
+    }
 
     if (existing) {
       // Deactivated: the form has just shown the old details and asked for the

@@ -56,6 +56,11 @@ test('the owner sees everyone and their role, and never a PIN', async () => {
 
     assert.equal(page.status, 200);
     for (const name of ['Ayesha', 'Nomsa', 'Suraya']) assert.match(html, new RegExp(name));
+    assert.match(html, /Ayesha\s+\(Owner\)/);
+    assert.match(html, /Nomsa\s+\(Manager\)/);
+    assert.match(html, /Suraya\s+\(Cashier\)/);
+    assert.match(html, /placeholder="Type new PIN"/);
+    assert.match(html, /placeholder="Retype new PIN"/);
     assert.doesNotMatch(html, /pin_hash|pin_salt/);
 
     const till = await (await get(base, '/till', cookie)).text();
@@ -192,7 +197,8 @@ test('anyone can change their own PIN, but only by knowing the current one', asy
     assert.equal(changed.status, 302);
     assert.equal((await post(base, '/login', { name: 'Suraya', pin: '6084' })).headers.get('location'), '/till');
     assert.equal((await post(base, '/login', { name: 'Suraya', pin: '1111' })).headers.get('location'), '/login?failed=1');
-    assert.ok((await (await get(base, '/till', cookie)).text()).includes('href="/account/pin"'));
+    assert.ok(!(await (await get(base, '/till', cookie)).text()).includes('href="/account/pin"'));
+    assert.ok((await (await get(base, '/till/more', cookie)).text()).includes('href="/account/pin"'));
   } finally {
     await stopApp(server, db);
   }

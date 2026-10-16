@@ -17,12 +17,12 @@
         <a href="/report"><%= t('reports.title') %></a>
         <a href="/audit"><%= t('audit.title') %></a>
       <% } %>
-      <a href="/account/pin"><%= t('account.title') %></a>
       <% if (isOwner) { %>
         <a href="/prices"><%= t('prices.title') %></a>
         <a href="/users"><%= t('users.title') %></a>
         <a href="/backup"><%= t('usb.title') %></a>
       <% } %>
+      <span class="signed-in"><%= currentUser.name %> (<%= t('users.role_' + currentUser.role) %>)</span>
       <a href="/checks" class="health-link">
         <span class="health-light health-light--<%= healthOk ? 'ok' : 'bad' %>" aria-hidden="true"></span>
         <%= healthOk ? t('health.allFine') : t('health.lookAtMe') %>
