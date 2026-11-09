@@ -15,6 +15,8 @@ import {
   deactivateCustomer,
   setCustomerDetails,
 } from '../src/lib/credit.js';
+import { completeSale } from '../src/lib/sales.js';
+import { isRefusal } from '../src/lib/refusal.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
@@ -238,6 +240,28 @@ test('a charge that would pass the limit is refused; one that lands on it is not
   recordCharge(db, { customerId: customer, amountCents: 4000, userId });
   assert.equal(wouldExceedLimit(db, customer, 1000), false);
   assert.equal(wouldExceedLimit(db, customer, 1001), true);
+});
+
+test('completing a sale refuses credit past the limit unless a manager allowed it', () => {
+  const { db, userId } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 2000 });
+  const line = { product_id: null, description: 'Item', sell_by: 'EACH', qty: 1, unit_price_cents: 3000, vat_code: 'ZER', line_total_cents: 3000 };
+  const sale = (overLimitBy) => completeSale(db, {
+    cart: [line],
+    payments: [
+      { method: 'CREDIT', amount_cents: 1500, customer_name: 'Thandi', over_limit_by: overLimitBy },
+      { method: 'CREDIT', amount_cents: 1500, customer_name: 'Thandi', over_limit_by: overLimitBy },
+    ],
+    userId,
+  });
+
+  assert.throws(() => sale(null), (error) => isRefusal(error, 'OVER_LIMIT'));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0, 'nothing half-written');
+  assert.equal(customerBalance(db, thandi), 0);
+
+  const manager = createUser(db, { name: 'Mo', pin: '9999', role: 'manager' });
+  sale(manager);
+  assert.equal(customerBalance(db, thandi), 3000);
 });
 
 test('no limit means the till does not cap the account', () => {

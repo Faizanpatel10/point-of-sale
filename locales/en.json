@@ -211,6 +211,7 @@
   "till.customerHelp": "The name goes in the credit book. Tap Record credit to lock it in.",
   "till.customerNeeded": "A credit sale needs the customer name.",
   "till.overLimit": "That would go over this customer's credit limit.",
+  "till.overLimitAtSale": "The customer's account changed since Credit was pressed, and the sale would now go over their credit limit. Nothing was recorded and the goods are still on the till. Void the sale and ring it up again, so a manager can approve the credit.",
   "till.clock": "Time",
   "credit.title": "Credit book",
   "credit.find": "Find a customer",

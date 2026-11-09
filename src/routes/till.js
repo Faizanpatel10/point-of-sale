@@ -13,6 +13,7 @@ import { findHeld, holdSale, listHeld, takeHeld } from '../lib/held.js';
 import { recordAudit } from '../lib/audit.js';
 import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
+import { isRefusal } from '../lib/refusal.js';
 
 const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
 
@@ -95,6 +96,9 @@ export function tillRoutes(db, health) {
       return work();
     } catch (error) {
       restoreSale(snapshot);
+      if (isRefusal(error, 'OVER_LIMIT')) {
+        return showTill(request, response, { status: 400, error: t('till.overLimitAtSale') });
+      }
       console.error(error);
       return showTill(request, response, { status: 500, error: t('till.couldNotSave') });
     }
@@ -436,7 +440,12 @@ export function tillRoutes(db, health) {
       // to stand at the till and enter their own PIN, and the sale records it.
       let overLimitBy = null;
       const existing = findCustomerByName(db, customerName);
-      if (existing && wouldExceedLimit(db, existing.id, amountCents)) {
+      const alreadyOnThisSale = sumCents(
+        payments
+          .filter((payment) => payment.method === 'CREDIT' && payment.customer_name.toLowerCase() === customerName.toLowerCase())
+          .map((payment) => payment.amount_cents)
+      );
+      if (existing && wouldExceedLimit(db, existing.id, alreadyOnThisSale + amountCents)) {
         const managerTyped = String(request.body.manager_name ?? '').trim() !== '';
         overLimitBy = managerTyped ? verifyManager(db, request.body.manager_name, request.body.manager_pin) : null;
         if (overLimitBy === null) {

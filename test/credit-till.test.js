@@ -383,6 +383,49 @@ test('a manager can let a sale go over the limit, and it is in the audit log', a
   }
 });
 
+test('two credit parts for one customer are checked together against the limit', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 2000 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '100' }); // R100 open-price line
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi', amount: '15.00' }, cookie);
+
+    const second = await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'thandi', amount: '15.00' }, cookie);
+    assert.equal(second.status, 400, 'R15 + R15 passes a R20 limit');
+    assert.match(await second.text(), /name="manager_pin"/);
+
+    await post(base, '/till/pay', { method: 'CASH', amount: '85.00' }, cookie);
+    assert.equal(customerBalance(db, thandi), 1500);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the limit is checked again when the sale is written, not only when Credit was pressed', async () => {
+  const { db, cashier } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 2000 });
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base);
+    await post(base, '/till/enter', { entry: '100' });
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi', amount: '15.00' }, cookie);
+    recordCharge(db, { customerId: thandi, amountCents: 1000, saleId: null, userId: cashier });
+
+    const refused = await post(base, '/till/pay', { method: 'CASH', amount: '85.00' }, cookie);
+    assert.equal(refused.status, 400);
+    assert.match(await refused.text(), /credit limit/);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0, 'no sale');
+    assert.equal(customerBalance(db, thandi), 1000, 'and no charge for it');
+    assert.match(await till(base), /id="remaining"[\s\S]{0,120}?R85\.00/, 'the sale is still on the till');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('on-account within the limit still completes', async () => {
   const { db } = shop();
   findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 2000 });

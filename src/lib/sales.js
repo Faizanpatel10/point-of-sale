@@ -1,7 +1,8 @@
 import { cartTotal } from './cart.js';
 import { isBalanced } from './payment.js';
-import { findOrCreateCustomer, recordCharge, recordReversal, customerBalance } from './credit.js';
+import { findOrCreateCustomer, recordCharge, recordReversal, customerBalance, wouldExceedLimit } from './credit.js';
 import { recordAudit } from './audit.js';
+import { Refusal } from './refusal.js';
 
 // The next sale number, zero padded so the receipts sort and read the way a
 // shopkeeper expects. Read inside the same transaction that writes the sale,
@@ -97,6 +98,11 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
       // belongs to. A charge with no sale behind it is money the customer can
       // rightly refuse to pay.
       if (customerId !== null) {
+        // Checked here, against the balance as this transaction sees it, so a
+        // second credit part or a charge made since Credit was pressed counts.
+        if (payment.over_limit_by == null && wouldExceedLimit(db, customerId, payment.amount_cents)) {
+          throw new Refusal('OVER_LIMIT', 'A credit charge would pass the customer limit without a manager');
+        }
         if (payment.over_limit_by != null) {
           const customer = db.prepare('SELECT name, credit_limit_cents FROM customers WHERE id = ?').get(customerId);
           recordAudit(db, {
