@@ -1,9 +1,10 @@
 import 'dotenv/config';
+import { randomBytes } from 'node:crypto';
 import express from 'express';
 import { openDatabase } from './lib/db.js';
 import { migrate } from './lib/migrate.js';
 import { startBackupSchedule } from './lib/backup.js';
-import { verifyPin } from './lib/pin.js';
+import { hashPin, verifyPin } from './lib/pin.js';
 import { findUserByName } from './lib/users.js';
 import { createSession, destroySession, tokenFromRequest } from './lib/session.js';
 import {
@@ -31,6 +32,8 @@ import { formatRands } from './lib/money.js';
 import { formatWhen, shopDate, shopTime } from './lib/when.js';
 import { listenLoopback } from './lib/listen.js';
 import { afterTillBind } from './lib/open-browser.js';
+
+const NOBODY = hashPin(randomBytes(16).toString('hex'));
 
 export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // Each test boots a fresh app; the attempt count must not leak between them.
@@ -82,17 +85,26 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   );
 
   app.post('/login', (request, response) => {
-    // One PC, one till — the remote address is usually loopback. Still keyed
-    // so a second machine on the wifi cannot share the same attempt count.
-    const key = request.socket.remoteAddress ?? 'unknown';
+    // Every request at the till comes from loopback, so the address alone
+    // would make one person's typos lock out the whole shop. The name keeps
+    // each person's count their own.
+    const typedName = String(request.body.name ?? '').trim().toLowerCase();
+    const key = `${request.socket.remoteAddress ?? 'unknown'}|${typedName}`;
 
     if (isLocked(key)) {
       return response.redirect('/login?locked=1');
     }
 
     const user = findUserByName(db, request.body.name);
+    // An unknown name is checked against a throwaway hash, so refusing it
+    // takes as long as refusing a real name with a wrong PIN.
+    const pinMatches = verifyPin(
+      String(request.body.pin ?? ''),
+      user?.pin_hash ?? NOBODY.hash,
+      user?.pin_salt ?? NOBODY.salt
+    );
 
-    if (!user || !verifyPin(request.body.pin, user.pin_hash, user.pin_salt)) {
+    if (!user || !pinMatches) {
       // Which of the two was wrong is deliberately not said: it would confirm
       // whether a name exists to anyone trying PINs.
       recordFailure(key);

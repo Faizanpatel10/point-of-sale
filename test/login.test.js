@@ -216,6 +216,102 @@ test('five wrong PINs lock sign-in for a minute', async () => {
   }
 });
 
+// A real name with no PIN used to crash with a 500, while an unknown name got
+// the ordinary "try again" page. The difference told anyone which names exist,
+// and the crash skipped the attempt count.
+test('a missing or doubled PIN is a wrong PIN, for a real name as for an unknown one', async () => {
+  const db = databaseWithUser();
+  const { server, base } = await startApp(db);
+
+  try {
+    for (const body of ['name=Ayesha', 'name=Ayesha&pin=1&pin=2', 'name=Nobody']) {
+      const response = await fetch(`${base}/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body,
+        redirect: 'manual',
+      });
+      assert.equal(response.status, 302, body);
+      assert.equal(response.headers.get('location'), '/login?failed=1', body);
+    }
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a PIN left blank counts towards the lock like any wrong PIN', async () => {
+  const db = databaseWithUser();
+  const { server, base } = await startApp(db);
+
+  const blank = () =>
+    fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'name=Ayesha',
+      redirect: 'manual',
+    });
+
+  try {
+    for (let i = 0; i < 5; i++) await blank();
+    assert.equal((await blank()).headers.get('location'), '/login?locked=1');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// Every request at the till comes from 127.0.0.1, so a lock on the address
+// alone was a lock on the whole shop: one person's five typos kept the next
+// cashier out for a minute.
+test('five wrong PINs for one name do not lock out a different person', async () => {
+  const db = databaseWithUser('Ayesha', '2580');
+  const { hash, salt } = hashPin('7413');
+  db.prepare("INSERT INTO users (name, pin_hash, pin_salt, role) VALUES ('Bongani', ?, ?, 'cashier')").run(hash, salt);
+  const { server, base } = await startApp(db);
+
+  const signIn = (name, pin) =>
+    fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name, pin }),
+      redirect: 'manual',
+    });
+
+  try {
+    for (let i = 0; i < 5; i++) await signIn('Ayesha', '0000');
+    assert.equal((await signIn('Ayesha', '2580')).headers.get('location'), '/login?locked=1');
+    assert.equal((await signIn('Bongani', '7413')).headers.get('location'), '/till');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// A real name costs a PIN hash and an unknown one used to cost nothing, so
+// the response time alone said which names were real.
+test('an unknown name takes as long to refuse as a real name with a wrong PIN', async () => {
+  const db = databaseWithUser();
+  const { server, base } = await startApp(db);
+
+  const timed = async (name) => {
+    const started = process.hrtime.bigint();
+    await fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name, pin: '0000' }),
+      redirect: 'manual',
+    });
+    return Number(process.hrtime.bigint() - started);
+  };
+  const fastest = async (name) => Math.min(await timed(name), await timed(name), await timed(name));
+
+  try {
+    const real = await fastest('Ayesha');
+    const unknown = await fastest('Nobody');
+    assert.ok(unknown > real / 2, `unknown name ${unknown}ns vs real name ${real}ns`);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('a session token identifies its user, and a forged one identifies nobody', async () => {
   const { createSession, getSession } = await import('../src/lib/session.js');
 
