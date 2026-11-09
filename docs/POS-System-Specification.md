@@ -1,8 +1,10 @@
 # Spaza Shop POS System — Full Specification
 
-**Version 1.1 · Drafted August 2026, updated October 2026 · South Africa**
+**Version 1.2 · Drafted August 2026, updated November 2026 · South Africa**
 
 *1.1 adds what was decided and built for access control, credit, closing the day, stock reordering, the health light and USB backups, and links the shop's written procedures (§17).*
+
+*1.2 records that there is no card surcharge, that stock has no column of its own, the full tax invoice above R5,000, one sale per signed-in person, product changes for managers and owners only, sealed hourly backups, and the USB copy as a weekly target.*
 
 ---
 
@@ -32,7 +34,7 @@ It must run entirely on one computer in the shop, keep working when the internet
 | Barcodes | Products carry manufacturer barcodes; the shop has never scanned them |
 | Current pricing | Price written on the product by hand |
 | Payment methods | Cash, card (tap & insert), EFT, and credit |
-| Card handling | 3% surcharge currently added to the customer |
+| Card handling | 3% surcharge currently added to the customer. The till does not add one: surcharging is prohibited (§8.6) |
 | Credit terms | Settled end of day, end of week, or end of month |
 | Airtime / electricity | Separate machine — **out of scope** |
 | Power | Generator or inverter — the shop keeps trading through load shedding |
@@ -163,7 +165,7 @@ The UPS is the single most important item on this list. Everything else is a con
 | Table | Purpose | Key fields |
 |---|---|---|
 | `users` | Staff who can log in | name, pin_hash, role, language, active |
-| `products` | The catalogue | name, name_gu, name_hi, category_id, cost_per_unit, selling_price, pack_size, vat_code, stock_qty, reorder_level, active |
+| `products` | The catalogue | name, name_gu, name_hi, category_id, cost_per_unit, selling_price, pack_size, vat_code, reorder_level, active. No stock column: stock is the sum of `stock_movements` |
 | `product_barcodes` | One product may have several barcodes | product_id, barcode |
 | `categories` | Grouping and default markup | name, default_markup_pct |
 | `customers` | Credit account holders | name, phone, credit_limit, terms, notes, active |
@@ -173,7 +175,7 @@ The UPS is the single most important item on this list. Everything else is a con
 
 | Table | Purpose | Key fields |
 |---|---|---|
-| `sales` | One row per completed sale | sale_number, user_id, datetime, subtotal, vat_total, card_surcharge, total, invoice_type, customer_id |
+| `sales` | One row per completed sale | sale_number, user_id, datetime, total, status, void_reason, voided_by, voided_at, invoice_name, invoice_address, invoice_vat_number (the buyer, only on a sale over R5,000). VAT is worked out per line from `sale_items`; there is no surcharge column |
 | `sale_items` | Line items | sale_id, product_id, description, qty, unit_price, vat_code, line_total |
 | `payments` | How a sale was paid — **many rows per sale** | sale_id, method, amount, reference |
 | `adjustments` | Money given away, with a reason | sale_id, type, amount, reason, authorised_by, customer_id |
@@ -211,12 +213,17 @@ The screen where 95% of the working day happens.
 
 **Unknown barcode?** A box appears: *name, cost, selling price*. Fifteen seconds. The sale continues. This is how the catalogue builds itself — see §9.
 
-**Payment.** Buttons for Cash, Card, EFT, Credit. Multiple can be used on one sale. Card automatically adds the 3% surcharge and shows the new total. Cash shows change due.
+**Payment.** Buttons for Cash, Card, EFT, Credit. Multiple can be used on one sale. Card takes the amount as it stands: there is no surcharge (§8.6). Cash shows change due.
 
 **Rules enforced by the till:**
 - If the sale exceeds R5,000, prompt for customer name, address and VAT number, and print a full tax invoice
 - If Credit is selected, a customer must be chosen and their balance is checked against their limit
 - A sale cannot be completed until payments plus adjustments equal the total
+
+**As built:**
+- **Tiles** sit on the till under the item box. A manager or owner chooses and orders them on the tile editor, reached from Products.
+- **One sale per person.** Each signed-in person has their own sale in progress, so a second cashier on the same PC never rings goods onto someone else's customer. Signing back in after the idle lock brings the sale back. Held sales are shared: anyone serving can recall one.
+- **Over R5,000** (the goods total, before any discount) the pay buttons are replaced by a form for the customer's name, address and VAT number (if they are a vendor). No money is taken until name and address are in; the sale is also refused by the database layer without them. The details are kept on the sale itself, and only on sales that need them (POPIA). They survive Hold and Recall.
 
 ### 8.2 Money adjustments — the leakage problem
 
@@ -272,7 +279,7 @@ Every product carries:
 - Cost per unit
 - Selling price
 - **VAT code** — Standard (15%), Zero-rated, or Exempt
-- Stock quantity and reorder level
+- Stock quantity and reorder level (the quantity is worked out from the stock movements, never typed in)
 
 **Pack size is critical.** A case of 24 Cokes costs R180. The real cost is R7.50 per can. Without pack size, every profit figure the system produces is wrong. The system does this division automatically on every purchase capture.
 
@@ -315,7 +322,12 @@ South African VAT is 15%, with a significant range of basic foodstuffs zero-rate
 
 An abridged tax invoice must show: the words "Tax Invoice", the shop's name, address and VAT number, a serial number, the date, a description of goods, quantity, and the value plus VAT. A full tax invoice adds the customer's name, address, and VAT number where they are a vendor.
 
-**Note on the 3% card surcharge.** The surcharge forms part of the consideration, so VAT applies to it. Separately, card scheme rules in South Africa place restrictions on surcharging customers — this should be confirmed with the card provider. The system will handle either approach; it is a business decision, not a technical one.
+**Card surcharge: decided, none.** Surcharging card payments is prohibited in South Africa (PASA rules, the Visa and Mastercard scheme rules, and s23 of the Consumer Protection Act). The till never adds one; migration 010 removed the setting.
+
+**As built:**
+- **Full tax invoice (over R5,000):** the slip prints **TAX INVOICE**, the customer's name, address and VAT number (when given), and under each line its VAT: 15/115 of the line total for standard-rated goods, rounded to the nearest cent, or "Zero-rated" / "Exempt" at R0.00. A **VAT included** total follows the sale total.
+- **For the accountant to check:** the VAT on the full invoice is worked out from the line totals before any discount or rounding on the sale, so on a discounted sale it is slightly higher than the VAT in what was actually paid.
+- **Not yet built:** the words "Tax Invoice" and the VAT amount on ordinary slips (R5,000 and under), and the output/input VAT and VAT201 figures (Phase 7).
 
 ### 8.7 Receipts
 
@@ -359,6 +371,8 @@ Login is a 4-digit PIN. Every sale, adjustment, price change and stock movement 
 | Receive, count, write off stock; set reorder levels | | ✓ | ✓ |
 | Credit: goods taken from the credit page, backdated paper entries, limits, delete | | ✓ | ✓ |
 | Reports and the audit log | | ✓ | ✓ |
+| Add a new barcode from the till (quick-add) and see the product list | ✓ | ✓ | ✓ |
+| Add, edit, retire and bring back products; arrange the till tiles | | ✓ | ✓ |
 | Change a shelf price on the product form (recorded in price history and the audit log) | | ✓ | ✓ |
 | The prices screen, product import, settings, people and PINs, USB backup | | | ✓ |
 
@@ -405,13 +419,13 @@ Read-only, on the owner's phone. Shows: today's takings, payment split, adjustme
 |---|---|---|
 | SQLite WAL checkpoint | Continuous | Shop PC |
 | Local snapshot | Hourly during trading | Second folder on the PC |
-| USB drive copy | Daily | Physical drive at the shop |
+| USB drive copy | At least weekly (the health light goes red after 7 days) | Physical drive at the shop |
 | Encrypted cloud snapshot | Daily, plus on demand | Cloudflare R2 |
 
 **A backup that has never been restored is not a backup.** Once a month, restore the cloud snapshot onto a different machine and confirm yesterday's sales are in it. Put it in the calendar.
 
 **As built:**
-- **Hourly snapshots** go to the `backups` folder while the till is open (SQLite `VACUUM INTO`, safe while selling).
+- **Hourly snapshots** go to the `backups` folder while the till is open (SQLite `VACUUM INTO`, safe while selling). With `BACKUP_PASSPHRASE` (at least 12 characters) set in `.env`, each one is sealed exactly like a USB copy and saved as `.db.enc`; restore asks for that passphrase. Without it the snapshot is still taken, unsealed, and the health light stays red until the passphrase is set. Snapshots taken before sealing was switched on stay on disk unsealed until someone removes them.
 - **USB copy**: the owner's **USB backup** screen writes one file to `spaza-backups` on the drive, sealed with AES-256-GCM under a key made from the owner's passphrase (scrypt). The passphrase is at least 12 characters and is never stored: a lost passphrase means those copies cannot be opened. A wrong passphrase or a damaged file is refused, never restored. Target: at least weekly; the health light goes red after seven days.
 - **Restore**: `npm run restore-db <file>` with the till closed. It checks the backup is sound before touching anything, keeps a `before-restore` copy of what it replaces, and asks for the passphrase for a USB copy. The monthly restore test is in the [incident plan](procedures/incident-plan.md).
 - **Not yet built:** the encrypted cloud snapshot (Phase 6). Until then the USB copy is the only one that leaves the building.
@@ -423,7 +437,7 @@ A dot on the till's top bar: green **All fine** or red **Check the till**, leadi
 
 | Check | Red when |
 |---|---|
-| Backup | The newest hourly backup is more than 2 hours old, or there is none |
+| Backup | The newest hourly backup is more than 2 hours old, there is none, the last one failed, or it is not sealed |
 | USB copy | No USB copy in the last 7 days |
 | Disk space | Under 1 GB free |
 | Clock | The PC clock is more than 10 minutes behind something already recorded, e.g. after a flat motherboard battery |
@@ -547,7 +561,7 @@ Hardware is being sourced separately. The UPS is the only item that should not b
 |---|---|---|
 | **0. Foundation** | Repo, schema, migrations, PIN login, settings, printer test | A test receipt prints |
 | **1. Catalogue** | Product CRUD, barcodes, categories, VAT codes, tile grid, quick-add. Seed 150 products. | 150 products scan correctly |
-| **2. Till** | Cart, scan/tile/search, cash + card + EFT, surcharge, adjustments, receipt, cash-up | A full day can be sold on it |
+| **2. Till** | Cart, scan/tile/search, cash + card + EFT, adjustments, receipt, cash-up | A full day can be sold on it |
 | **3. Credit** | Customers, charge to account, take payment, balances, statements | ▶ **GO LIVE** — the paper book can be retired |
 | **4. Purchases** | Supplier invoices, pack sizes, cost calculation, price suggestions, margin alerts, stock in | One real supplier invoice captured end to end |
 | **5. Reports** | Daily / weekly / monthly, debtors ageing, adjustment breakdown | Owner uses it instead of asking |
@@ -574,7 +588,7 @@ Hardware is being sourced separately. The UPS is the only item that should not b
 | Wrong VAT codes on products | High | Accountant reviews all classifications before go-live |
 | Scope creep — the build never finishes | High | Ship at Phase 3. Resist every feature that is not on this document. |
 | Only one person can fix it | Medium | Written documentation, clean commits, README that a stranger could follow |
-| Card surcharge turns out to be non-compliant | Medium | Confirm with the card provider before go-live |
+| Card surcharge turns out to be non-compliant | Resolved | No surcharge: it is prohibited, and the till never adds one |
 
 The last one on the list deserves emphasis. **The most likely cause of failure is not a technical problem — it is building for eleven months and never going live.** The phase structure exists specifically to prevent that.
 
@@ -585,7 +599,7 @@ The last one on the list deserves emphasis. **The most likely cause of failure i
 Still to be answered before Phase 1:
 
 1. Should Gujarati and Hindi appear in native script or romanised?
-2. Is the 3% card surcharge permitted under the current card provider's agreement?
+2. Is the 3% card surcharge permitted under the current card provider's agreement? **Answered: no.** Surcharging is prohibited, so the till does not add one.
 3. Do staff or family take stock for personal use? If so it needs its own adjustment type, separate from giveaways.
 4. Are any goods sold by weight?
 5. Are single cigarettes ("loosies") or other broken-pack items sold? These need pack-breaking logic.

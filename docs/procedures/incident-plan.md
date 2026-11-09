@@ -58,8 +58,8 @@ The till shows an error on every screen, or will not start, after a crash.
 
 1. Close the till.
 2. Restore the newest hourly backup from the `backups` folder:
-   `npm run restore-db backups\pos-YYYY-MM-DD-HHmm.db`
-   The restore checks the backup is readable before it touches anything, and saves what was there as `before-restore-….db`.
+   `npm run restore-db backups\pos-YYYY-MM-DD-HHmm.db.enc`
+   It asks for the `BACKUP_PASSPHRASE` from the till's `.env`. The restore checks the backup is readable before it touches anything, and saves what was there as `before-restore-….db`.
 3. If that backup is damaged too, try the one before it, then the USB copy.
 
 ## A PIN is known to someone else

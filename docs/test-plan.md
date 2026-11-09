@@ -2,6 +2,8 @@
 
 Everything to test before go-live, and again after any big change. Work through it with two people: one does, one reads and ticks. Write the date and your initials at the end of each section.
 
+**Follow-along script** (same tests, read out loud while doing them): [testing-script.md](testing-script.md).
+
 **Pass** = what happened matches *Expected* exactly. Anything else is a **fail**: write down what you did, what you saw, and the time, in the failure log at the end. Do not fix and carry on; a fail is reported first.
 
 Sections marked **(live PC)** must be done on the shop's own till PC with its own hardware. Everything else is done on the **test copy**.
@@ -14,7 +16,7 @@ Sections marked **(live PC)** must be done on the shop's own till PC with its ow
 
 1. Copy the whole till folder to `C:\till-test`.
 2. In `C:\till-test`, delete the `data` and `backups` folders **of the copy** (not the real ones).
-3. Edit `C:\till-test\.env` to say `PORT=3001`.
+3. Edit `C:\till-test\.env` to say `PORT=3001` and `BACKUP_PASSPHRASE=` followed by a test passphrase of 12 or more characters (not the shop's real one). Write it down for §15.
 4. In PowerShell in `C:\till-test`, create the test people:
    ```
    npm run add-user -- "Olivia" 4917 owner
@@ -98,6 +100,8 @@ Sign in as each person and try each thing. **✓** = allowed, **✗** = refused 
 | 3.7 | Open **USB backup** | ✗ | ✗ | ✓ | |
 | 3.8 | **Products → Load from a list** | ✗ | ✗ | ✓ | |
 | 3.9 | Change a price on the product form | ✗ | ✓ (recorded) | ✓ (recorded) | |
+| 3.9a | **Products → New**, edit a product, deactivate, **Tiles** (Carol: no New link or Edit buttons; typing `/products/new` is refused) | ✗ | ✓ | ✓ | |
+| 3.9b | Add an unknown barcode from the till (quick-add) | ✓ | ✓ | ✓ | |
 | 3.10 | Receive / count / write off stock | ✗ | ✓ | ✓ | |
 | 3.11 | Set "Order more at" | ✗ | ✓ | ✓ | |
 | 3.12 | Credit: **They took**, set limit, delete customer | ✗ | ✓ | ✓ | |
@@ -116,7 +120,7 @@ Sign in as each person and try each thing. **✓** = allowed, **✗** = refused 
 | 4.1 | Scan | Scan the bread | One line, R17.50, total R17.50, "1 item" | |
 | 4.2 | Scan twice | Scan the bread again | Still one line, qty 2, R35.00 | |
 | 4.3 | Search | Type `cok`, pick Coke 2L | Added | |
-| 4.4 | Tile | Tap the Sweets tile | Added at R1.00 | |
+| 4.4 | Tile | Tap the Sweets tile under the item box | Added at R1.00 | |
 | 4.5 | Typed price | Type `45` | A line "Item" at R45.00, VAT zero-rated | |
 | 4.6 | Long number is a barcode | Type `600123` (six digits, not a real barcode) | Treated as an unknown barcode, **not** as R600,123 | |
 | 4.7 | Weighed | Search Tomatoes, type `1.35` | 1.350 kg × R35.00 = **R47.25** | |
@@ -125,11 +129,13 @@ Sign in as each person and try each thing. **✓** = allowed, **✗** = refused 
 | 4.10 | Qty with a decimal | Bread line → `2.9` | Refused; line unchanged (never quietly 2) | |
 | 4.11 | Remove a line | **Remove** on Coke | Gone from the sale. Audit log: **Taken off the sale**, Coke, your name | |
 | 4.12 | Unknown barcode | Scan something not in the shop | Quick-add box: name, cost, price, VAT. Fill in, save. Back on the sale with it added | |
-| 4.13 | Quick-add VAT not guessed | Open quick-add for a new barcode, look at VAT before touching it | **Known issue:** shows STD already chosen. Must be blank until picked (see §20) | |
+| 4.13 | Quick-add VAT not guessed | Open quick-add for a new barcode, look at VAT before touching it; then save without picking one | VAT is blank until picked. Saving without it is refused | |
 | 4.14 | Line numbers | Add 4 different items | Lines numbered 1–4, item count correct | |
 | 4.15 | Price cut, small | Bread line → price 16.00 | Accepted without a manager | |
 | 4.16 | Price cut, R20 or more | Coke line qty 1 → price 10.00 | Asks for manager name and PIN. Carol's own PIN refused; Mandla's accepted | |
 | 4.17 | Price up | Bread → 20.00 | Accepted, no manager needed | |
+| 4.18 | Two people, one PC | Carol scans bread. In a second browser (or after signing out), Sipho signs in and scans Coke. Carol signs back in | Sipho's sale has only Coke. Carol's sale still has only her bread | |
+| 4.19 | Held sale is shared | Carol rings up bread and taps **Hold**. Sipho signs in → **More** → recall it | Sipho's till has the bread | |
 
 ---
 
@@ -140,7 +146,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | ID | Test | Steps | Expected | ✓ |
 |---|---|---|---|---|
 | 5.1 | Cash, change | Type `20`, **Cash** | Change **R2.50**. Sale number shown. **Next customer** clears the screen | |
-| 5.2 | Cash, exact | **Exact**, **Cash** | Change R0.00 | |
+| 5.2 | Cash, exact | **Exact**, then **Cash** | Exact fills in R17.50 (the amount due, rounded to 5c). Change R0.00 | |
 | 5.3 | Cash, nothing typed | Just **Cash** | Asks how much the customer gave; no sale recorded | |
 | 5.4 | Cash, unreadable | Type `abc`, **Cash** | Refused; sale still on screen | |
 | 5.5 | Card, approved | **Card**, then **Yes** | Sale complete, paid by card | |
@@ -193,7 +199,11 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 7.7 | No shop name | (Test copy) clear the shop name in Settings | Receipt says SET SHOP NAME IN SETTINGS, never blank. Put it back | |
 | 7.8 | Long address | 80-character address | Wraps onto the next line, no words cut | |
 | 7.9 | Paper width | Settings: 58 mm, then 80 mm | Lines fit the paper each time (live PC) | |
-| 7.10 | Tax invoice wording | Any receipt over R50 | **Known gap:** no "Tax Invoice" heading or VAT amount yet (§20) | |
+| 7.10 | Tax invoice wording | Any receipt over R50 and up to R5,000 | **Known gap:** no "Tax Invoice" heading or VAT amount yet (§20) | |
+| 7.11 | Over R5,000 asks first | Scan Coke, set the line to qty `160` (R5,120.00) | The pay buttons are replaced by **Tax invoice: customer details**. Pressing nothing else takes money | |
+| 7.12 | Name without address | Fill in a name only, **Save details** | Refused; the form stays | |
+| 7.13 | Full tax invoice | Name `Test Buyer`, an address, VAT number `4123456789`, **Save details**, then pay by cash, print | Till shows "Tax invoice for: Test Buyer". Receipt: **TAX INVOICE**, the customer name, address and VAT number; under the Coke line **VAT 15%  R667.83**; after the total **VAT included  R667.83** | |
+| 7.14 | Details survive Hold | Repeat 7.11 and 7.13 up to Save details, then **Hold**, recall, pay | Receipt still has the customer details | |
 
 ---
 
@@ -228,7 +238,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 9.4 | They took | Mandla → **They took** R100 | Balance R100. History shows it with Mandla's name | |
 | 9.5 | Payment | Carol → payment R40 | Balance R60 | |
 | 9.6 | Part payments | Three payments of R10 | Balance down R30, each line in the history | |
-| 9.7 | Pay more than owed | Payment R10 larger than the balance | Accepted; the balance shows −R10.00 (the shop owes them). Owner: decide if that is wanted ______ | |
+| 9.7 | Pay more than owed | Payment R10 larger than the balance | Refused: **That is more than they owe.** Balance unchanged | |
 | 9.8 | Paper date | Mandla → They took R25, paper date 40 days ago | Shows on that date. Audit log: **backdated** | |
 | 9.9 | Future date | Paper date tomorrow | Refused | |
 | 9.10 | Nonsense date | Paper date `2026-02-30` | Refused | |
@@ -273,17 +283,17 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 11.1 | Add | Add a product with every field | Saved, scans | |
 | 11.2 | Same barcode twice | Add another product with the bread's barcode | Refused | |
 | 11.3 | Second barcode | Give bread a second barcode | Both scan to bread | |
-| 11.4 | Cashier price | Carol edits the bread's price | Refused; other edits allowed | |
+| 11.4 | Cashier cannot edit | Carol opens Products | List only: no New link, no Edit buttons. Typing the edit address is refused | |
 | 11.5 | Manager price | Mandla changes the price | Saved. Price history and audit log show old and new, Mandla | |
 | 11.6 | Prices screen | Olivia → **Prices** → change one | Saved, recorded | |
 | 11.7 | Deactivate | Deactivate Coke | Not found when scanned or searched; old sales still show it | |
 | 11.8 | Reactivate | Reactivate | Scans again | |
-| 11.9 | Tiles | Change tile order | Till grid shows the new order | |
+| 11.9 | Tiles | Mandla → Products → **Tiles**, change the order | Till grid shows the new order | |
 | 11.10 | Import good list | Olivia → **Load from a list**: 3 lines with name, price, vat | 3 products added | |
 | 11.11 | Import, missing VAT | A line with no VAT | Whole list refused; VAT is never guessed | |
 | 11.12 | Import, barcode exists | A line with the bread's barcode | Whole list refused | |
 | 11.13 | Import, bad price | Price `abc` | Whole list refused | |
-| 11.14 | Pack links | (If used) link a single to its pack | Breaking a pack moves stock correctly | |
+| 11.14 | Pack links | Link a single cigarette to a pack of 20 at R43.00 | Unit cost R2.15. **Known gap:** there is no Break a pack button on Stock | |
 
 ---
 
@@ -348,6 +358,7 @@ After sections 4–12, Mandla → **Audit log**. Each of these is there, with th
 | 14.6 | USB old | Windows clock 8 days forward | Red: USB copy (and backup). Set it right | |
 | 14.7 | Disk | (If a nearly full USB/test drive is available) run the test copy from it | Red: disk space | |
 | 14.8 | Red keeps selling | While red, do a sale | Sale works normally | |
+| 14.9 | Backup not sealed | Close the test till, remove the `BACKUP_PASSPHRASE` line from the test `.env`, start it again | Red: the newest backup is not encrypted, with how to fix it. Put the line back, restart; once a new hourly backup exists it is green | |
 
 ---
 
@@ -355,15 +366,16 @@ After sections 4–12, Mandla → **Audit log**. Each of these is there, with th
 
 | ID | Test | Steps | Expected | ✓ |
 |---|---|---|---|---|
-| 15.1 | Hourly | Keep the test till open 2 hours | A new `pos-….db` in `backups` at start and each hour | |
-| 15.2 | While selling | Sell during the minute a backup is taken | Sale works; backup opens | |
+| 15.1 | Hourly | Keep the test till open 2 hours | A new `pos-….db.enc` in `backups` at start and each hour | |
+| 15.1a | Hourly is sealed | Open the newest `pos-….db.enc` in Notepad | Gibberish; no customer names readable | |
+| 15.2 | While selling | Sell during the minute a backup is taken | Sale works; backup restores (15.9) | |
 | 15.3 | USB, short passphrase | Olivia → **USB backup**, passphrase `short` | Refused | |
 | 15.4 | USB, mismatch | Two different passphrases | Refused, nothing written | |
 | 15.5 | USB, no drive | Drive `Q:\` | "That drive cannot be found" | |
 | 15.6 | USB copy | Real USB stick, passphrase of 12+ characters | Done. One `.db.enc` file in `spaza-backups` on the stick | |
 | 15.7 | Unreadable without it | Open the `.db.enc` file in Notepad | Gibberish; no customer names readable | |
 | 15.8 | Pulled out | Pull the stick out mid-copy (if you can catch it) | At most a `.part` file; no half `.db.enc` | |
-| 15.9 | Restore hourly | Close the test till. `npm run restore-db backups\pos-<newest>.db` | "Integrity check … ok". A `before-restore-….db` is made | |
+| 15.9 | Restore hourly | Close the test till. `npm run restore-db backups\pos-<newest>.db.enc`, the test `BACKUP_PASSPHRASE` | Asks for the passphrase. "Integrity check … ok". A `before-restore-….db` is made | |
 | 15.10 | Restore USB | `npm run restore-db E:\spaza-backups\pos-….db.enc`, right passphrase | Asks for passphrase, does **not** show it as typed. Restores. Data matches the time of the copy | |
 | 15.11 | Wrong passphrase | Same with a wrong passphrase | "The passphrase is wrong or the file is damaged". Data **unchanged** | |
 | 15.12 | Damaged file | Copy a backup, open it in Notepad, change a few characters, save; restore it | Refused before anything is replaced | |
@@ -439,15 +451,16 @@ These are not built yet, or are known problems. Test them so the list stays hone
 
 | ID | What | Where it comes from | ✓ fixed |
 |---|---|---|---|
-| 20.1 | Sales above R5,000 must ask for customer details and print a full tax invoice | Spec §8.6, CLAUDE.md; Phase 7 | |
-| 20.2 | Receipts over R50 must say "Tax Invoice" and show the VAT | Spec §8.6; Phase 7 | |
-| 20.3 | Quick-add pre-selects VAT **STD** for a new product: a guessed classification | Test 4.13 | |
+| 20.1 | Sales above R5,000 must ask for customer details and print a full tax invoice | Spec §8.6, CLAUDE.md. **Fixed: tests 7.11–7.14** | ✓ |
+| 20.2 | Receipts over R50 and up to R5,000 must say "Tax Invoice" and show the VAT | Spec §8.6; Phase 7 | |
+| 20.3 | Quick-add pre-selects VAT **STD** for a new product: a guessed classification | **Fixed: test 4.13** | ✓ |
 | 20.4 | Managers can change shelf prices on the product form, though the Prices screen is owner only | Test 3.9 | |
 | 20.5 | Gujarati and Hindi: only English exists | Spec §11 | |
 | 20.6 | The R20 manager threshold has no settings screen | Spec §8.9 | |
 | 20.7 | No encrypted cloud backup or phone dashboard yet | Spec Phase 6 | |
 | 20.8 | Printer is not on the health light | Spec §8.14 | |
-| 20.9 | Spec §4 and §8.1 still describe a 3% card surcharge, which migration 010 removed because surcharging is prohibited | Spec | |
+| 20.9 | Spec §4 and §8.1 still describe a 3% card surcharge, which migration 010 removed because surcharging is prohibited | **Fixed in spec 1.2** | ✓ |
+| 20.10 | The VAT on a full tax invoice is worked out before any discount on the sale; the accountant has to confirm how a discounted invoice should show VAT | Spec §8.6 | |
 
 ---
 

@@ -20,6 +20,7 @@ One page. Print it and stick it beside the till.
 | To… | Do this |
 |---|---|
 | Add an item | Scan it. Or type part of the name. Or type a price like `45` for something without a barcode. |
+| Loose sweets, single cigarettes, bread | Tap its tile under the item box. |
 | Something weighed | Type the weight as the scale shows it, e.g. `1.35`. |
 | Change how many | Type the new number on the line, tap **Change**. |
 | Take a line off | **Remove** on that line. *This is recorded with your name.* |
@@ -30,6 +31,8 @@ One page. Print it and stick it beside the till.
 | To… | Do this |
 |---|---|
 | Cash | Type what they **gave** you (e.g. `100`), tap **Cash**. Give the change shown. |
+| Cash, exactly right | Count it first, then **Exact** fills in the amount due. Tap **Cash**. |
+| Sale over R5,000 | The till asks for the customer's name, address and VAT number (if they have one) before payment. Type them, **Save details**, then take payment. The receipt is their tax invoice. |
 | Card | Tap **Card**, let them tap on the card machine, then **Yes** only if the machine says approved. **No** if it declined. |
 | Part cash, part card | Type the cash amount, tap **Cash**. Then **Card** for the rest. |
 | Credit (the book) | Tap **Credit**, type the customer's name (and phone the first time), tap **Record credit**. |
@@ -45,7 +48,7 @@ One page. Print it and stick it beside the till.
 |---|---|
 | Round down a few cents | **More → Round down**. |
 | Discount or giveaway | **More**, amount and a **reason** (always). Above R20 a manager types their name and PIN. |
-| Serve someone else mid-sale | **More → Hold**. Bring it back with **Recall**. |
+| Serve someone else mid-sale | **More → Hold**. Bring it back with **Recall**; anyone signed in can recall it. |
 | Throw away the sale on screen | **More → Void sale**. Nothing is sold; *it is noted that you cleared it.* |
 | Undo the sale you just finished | **More → Void this sale** with a reason. Needs a manager. Older sales cannot be voided; use **Return**. |
 | Goods brought back | **Past sales** → find the sale → **Return**. Needs a manager. For a card sale, choose **Cash from the drawer** or **Back on the card machine**. |

@@ -12,19 +12,19 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 |---|---|---|---|
 | 0 | Foundation | Complete — verified offline 2026-08-01 | [docs/plans/2026-08-01-phase-0-foundation.md](docs/plans/2026-08-01-phase-0-foundation.md) |
 | 1 | Catalogue | Code complete. Seeding 150 real products and the data-dependent done checks are outstanding, and are the shopkeeper's to do. | [docs/plans/2026-08-01-phase-1-catalogue.md](docs/plans/2026-08-01-phase-1-catalogue.md) |
-| 2 | Till | In progress | [docs/plans/2026-08-02-phase-2-till.md](docs/plans/2026-08-02-phase-2-till.md) |
-| 3 | Credit | Not started — **go-live** | not written |
-| 4 | Purchases | Not started | not written |
-| 5 | Reports | Not started | not written |
-| 6 | Cloud | Not started | not written |
-| 7 | VAT | Not started | not written |
-| 8 | Hardening | Not started | not written |
+| 2 | Till | Code complete. The manual checks in [docs/test-plan.md](docs/test-plan.md) are outstanding. | [docs/plans/2026-08-02-phase-2-till.md](docs/plans/2026-08-02-phase-2-till.md) |
+| 3 | Credit | Code complete — **go-live** once the manual checks pass and the two-week parallel run with the paper book is done | not written |
+| 4 | Purchases | Partly built: receiving stock, pack links, suggested price from the category markup. Supplier invoice capture is not started | not written |
+| 5 | Reports | Partly built: the daily report and debtors ageing. Weekly and monthly are not started | not written |
+| 6 | Cloud | Not started. Hourly sealed backups and the USB copy stand in for now | not written |
+| 7 | VAT | Partly built: the full tax invoice above R5,000. VAT201 figures and the "Tax Invoice" wording on ordinary slips are not started | not written |
+| 8 | Hardening | Partly built: restore tool, manual test plan, shop procedures | not written |
 
 ## Where things live
 
 | Path | What |
 |---|---|
-| `src/lib/` | Everything that is not HTTP: `money.js`, `weight.js`, `db.js`, `migrate.js`, `pin.js`, `session.js`, `strings.js`, `products.js`, `backup.js` |
+| `src/lib/` | Everything that is not HTTP: money and weight arithmetic, `vat.js`, the cart and sales, credit, stock, shifts, backups and restore, sessions and PINs, the health light |
 | `src/routes/` | Express routers, one file per area |
 | `src/server.js` | `createApp(db)`, and the boot block that reads `.env` |
 | `views/` | EJS templates, grouped by area |
@@ -34,7 +34,7 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 | `scripts/` | Maintenance commands invoked through npm, e.g. `backup-db` |
 | `docs/` | The specification and the phase plans |
 | `data/` | The SQLite database. Gitignored — it is the shop's real data. |
-| `backups/` | Output of `npm run backup-db`. Gitignored. |
+| `backups/` | Hourly backups while the till runs, and `npm run backup-db`. Sealed as `.db.enc` when `BACKUP_PASSPHRASE` is set. Gitignored. |
 | `scratch/` | Throwaway verification scripts. Gitignored. Nothing here is ever depended on. |
 
 ## Decisions made
@@ -47,7 +47,7 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 
 **Stock is the sum of `stock_movements`, never a column.** This is what lets the shopkeeper ask "why does the system think I have 12 loaves?" and get an answer. Editing a stock number would destroy that.
 
-**VAT is captured, not calculated, at the till.** Shelf prices are already VAT-inclusive. Every sale line stores a copy of the product's VAT code at the moment of sale, because VAT figures cannot be reconstructed later once prices and products have changed. Reporting is Phase 7.
+**VAT is captured, not calculated, at the till.** Shelf prices are already VAT-inclusive. Every sale line stores a copy of the product's VAT code at the moment of sale, because VAT figures cannot be reconstructed later once prices and products have changed. Reporting is Phase 7. The one place VAT is worked out today is the full tax invoice above R5,000, which prints each line's VAT from that stored code (`src/lib/vat.js`).
 
 **Pack breaking is one level deep.** A carton and the single sold out of it are two linked product rows joined by `parent_product_id` and `units_per_parent`. The depth limit is enforced from both ends: a pack that is already a broken unit cannot be a parent, and a product that already has children cannot become one.
 
@@ -55,14 +55,16 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 
 ```
 npm install
-cp .env.example .env     # PORT and DB_PATH; .env is gitignored
+cp .env.example .env     # PORT, DB_PATH, BACKUP_PASSPHRASE; .env is gitignored
+npm run add-user -- "Ayesha" 4917 owner
 npm run dev              # http://localhost:3000
 npm test                 # node:test, no watch mode
-npm run backup-db        # writes backups/pos-YYYY-MM-DD-HHmm.db
+npm run backup-db        # writes backups/pos-YYYY-MM-DD-HHmm.db.enc (or .db with no passphrase)
+npm run restore-db <file>  # with the till closed; asks for the passphrase of a sealed file
 ```
 
-`.env` is required — `src/server.js` reads `PORT` and `DB_PATH` from it and neither has a default. Copy `.env.example`, which holds the values used in development.
+`.env` is required — `src/server.js` reads `PORT` and `DB_PATH` from it and neither has a default. Copy `.env.example`, which holds the values used in development. Set `BACKUP_PASSPHRASE` to at least 12 characters and keep a copy off the PC: without it the backups are not sealed and the health light stays red; with it lost, no sealed backup can be restored.
 
 Migrations run automatically on start. The database is created if it is missing.
 
-Two things a newcomer will trip over. `POST /login` exists and is tested, but there is no `GET /login` screen behind it yet, so a failed login redirects to a route that does not exist. And the `users` table is empty until someone is seeded, so there is nobody to log in as. Both are picked up in a later phase.
+The `users` table is empty on a new database, so the sign-in screen has nobody to sign in as until someone is added with `npm run add-user`. The script rather than a migration, so no working PIN is ever in the repository.
