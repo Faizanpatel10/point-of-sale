@@ -97,6 +97,13 @@
       <% if (parked.length > 0) { %>
         <ul>
           <% parked.forEach(function (held, index) { %>
+            <% if (held.damaged) { %>
+              <li>
+                <p role="alert"><%= t('till.heldDamagedPrefix') %> <%= held.id %> <%= t('till.heldDamaged') %></p>
+                <pre><%= held.payload %></pre>
+              </li>
+              <% return; %>
+            <% } %>
             <% const count = held.cart.length; %>
             <% const names = held.cart.map(function (line) { return line.description; }).join(', '); %>
             <li>

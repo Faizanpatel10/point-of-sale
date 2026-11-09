@@ -190,6 +190,34 @@ test('voiding a sale is on the log, and the page reads in words', async () => {
   }
 });
 
+test('an audit row that cannot be read shows its raw text instead of breaking the log', async () => {
+  const { db, bread, owner } = shop();
+  db.prepare(
+    `INSERT INTO audit_log (datetime, user_id, action, entity, entity_id, before, after)
+     VALUES (?, ?, 'PRICE', 'product', ?, ?, ?)`
+  ).run(new Date().toISOString(), owner, bread.id, '{"price_cents": 17', '{"price_cents": 1950}');
+  changeProductPrice(db, bread.id, 2100, owner);
+
+  const [good, damaged] = listAudit(db);
+  assert.equal(good.after.price_cents, 2100);
+  assert.equal(damaged.damaged, true);
+  assert.equal(damaged.before, '{"price_cents": 17');
+  assert.equal(damaged.after, '{"price_cents": 1950}');
+
+  const { server, base } = await startApp(db);
+  try {
+    const cookie = await signIn(base, 'Ayesha', '1234');
+    const page = await fetch(`${base}/audit`, { headers: { cookie } });
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(html.includes('This entry cannot be read. What was written:'));
+    assert.ok(html.includes('{&#34;price_cents&#34;: 17'));
+    assert.ok(html.includes('R21.00'), 'the readable entries still show');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('the audit log is not open to someone who has not signed in', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);

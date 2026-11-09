@@ -1,8 +1,19 @@
+// A held sale whose payload cannot be read is still a customer's goods, so it
+// stays in the table and is listed as damaged with its raw text.
+function readHeld(row) {
+  try {
+    return { id: row.id, ...JSON.parse(row.payload) };
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return { id: row.id, damaged: true, payload: row.payload };
+  }
+}
+
 export function listHeld(db) {
   return db
     .prepare('SELECT id, payload FROM held_sales ORDER BY id')
     .all()
-    .map((row) => ({ id: row.id, ...JSON.parse(row.payload) }));
+    .map(readHeld);
 }
 
 export function holdSale(db, { cart, payments, adjustments, tenderedCents, userId, now = new Date() }) {

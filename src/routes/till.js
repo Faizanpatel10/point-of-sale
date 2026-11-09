@@ -635,6 +635,9 @@ export function tillRoutes(db, health) {
     const index = Number.parseInt(request.params.index, 10);
     const held = listHeld(db)[index];
     if (!held) return response.redirect('/till');
+    if (held.damaged) {
+      return showTill(request, response, { status: 400, error: `${t('till.heldDamagedPrefix')} ${held.id} ${t('till.heldDamaged')}` });
+    }
 
     // Recalling onto a live sale would silently merge two customers' goods.
     if (cart.length > 0 || payments.length > 0 || adjustments.length > 0) {

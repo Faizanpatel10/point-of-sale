@@ -45,6 +45,23 @@ test('a held sale is still there after the till process is gone', () => {
   db.close();
 });
 
+const damage = (db, cashier) =>
+  db
+    .prepare('INSERT INTO held_sales (held_at, user_id, payload) VALUES (?, ?, ?)')
+    .run(new Date().toISOString(), cashier, '{"cart": [cut off').lastInsertRowid;
+
+test('a held sale that cannot be read is listed as damaged, not thrown', () => {
+  const { db, cashier } = shop();
+  const id = damage(db, cashier);
+  holdSale(db, { cart: addLine([], BREAD, 1), payments: [], adjustments: [], tenderedCents: 0, userId: cashier });
+
+  const held = listHeld(db);
+  assert.equal(held.length, 2);
+  assert.deepEqual(held[0], { id, damaged: true, payload: '{"cart": [cut off' });
+  assert.equal(held[1].cart[0].description, 'Brown bread');
+  db.close();
+});
+
 async function startApp(db) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
@@ -96,6 +113,28 @@ test('holding, restarting the till, and recalling still brings the sale back', a
   } finally {
     second.server.close();
     await once(second.server, 'close');
+    db.close();
+  }
+});
+
+test('a damaged held sale is shown as damaged, kept, and never recalled', async () => {
+  const { db, cashier } = shop();
+  const id = damage(db, cashier);
+  const { server, base, cookie } = await startApp(db);
+
+  try {
+    const moreResponse = await fetch(`${base}/till/more`, { headers: { cookie } });
+    assert.equal(moreResponse.status, 200);
+    const more = await moreResponse.text();
+    assert.ok(more.includes(`Held sale ${id} cannot be read`), 'the damaged one is named on More');
+    assert.ok(more.includes('{&#34;cart&#34;: [cut off'), 'with what was written, so it can be rung up again');
+
+    const refused = await post(base, '/till/recall/0', {}, cookie);
+    assert.equal(refused.status, 400);
+    assert.ok((await refused.text()).includes(`Held sale ${id} cannot be read`));
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM held_sales').get().n, 1, 'and it is not thrown away');
+  } finally {
+    await stopServer(server);
     db.close();
   }
 });

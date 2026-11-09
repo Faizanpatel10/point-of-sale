@@ -24,9 +24,20 @@ export function listAudit(db, limit = 200) {
         LIMIT ?`
     )
     .all(limit)
-    .map((row) => ({
+    .map(readEntry);
+}
+
+// One unreadable row must not hide the rest of the log, so it keeps its raw
+// before and after text and is marked damaged.
+function readEntry(row) {
+  try {
+    return {
       ...row,
       before: row.before == null ? null : JSON.parse(row.before),
       after: row.after == null ? null : JSON.parse(row.after),
-    }));
+    };
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return { ...row, damaged: true };
+  }
 }

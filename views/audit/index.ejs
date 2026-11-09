@@ -29,7 +29,9 @@
               <td><%= entry.user_name %></td>
               <td><%= t('audit.' + entry.action) %></td>
               <td>
-                <% if (entry.action === 'PRICE') { %>
+                <% if (entry.damaged) { %>
+                  <%= t('audit.damaged') %> <%= entry.before %> → <%= entry.after %>
+                <% } else if (entry.action === 'PRICE') { %>
                   <%= entry.after.name %>
                   <%= formatRands(entry.before.price_cents) %> → <%= formatRands(entry.after.price_cents) %>
                 <% } else if (entry.action === 'VOID') { %>
