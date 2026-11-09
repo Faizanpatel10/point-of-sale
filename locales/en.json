@@ -154,6 +154,7 @@
   "tiles.position": "Position",
   "tiles.positionHelp": "Leave blank to keep a product off the grid.",
   "tiles.save": "Save grid",
+  "tiles.badPosition": "A position must be a whole number from 1 up, or left blank. Nothing was saved.",
   "quickAdd.title": "Quick add",
   "quickAdd.barcode": "Barcode",
   "quickAdd.deactivatedFound": "This barcode belongs to a product that was deactivated. Check the price before bringing it back.",

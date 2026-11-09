@@ -14,17 +14,18 @@ function freshDatabase() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
   createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  createUser(db, { name: 'Nomsa', pin: '2648', role: 'manager' });
   return db;
 }
 
-async function startApp(db) {
+async function startApp(db, [name, pin] = ['Suraya', '1111']) {
   const server = createApp(db).listen(0);
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
   const login = await fetch(`${base}/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ name: 'Suraya', pin: '1111' }),
+    body: new URLSearchParams({ name, pin }),
     redirect: 'manual',
   });
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
@@ -121,7 +122,7 @@ test('POST /products/quick-add reactivates a deactivated product at the confirme
   });
   addBarcode(db, id, '6009999999999');
   db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
-  const { server, base, cookie } = await startApp(db);
+  const { server, base, cookie } = await startApp(db, ['Nomsa', '2648']);
 
   try {
     const form = await (
@@ -152,6 +153,37 @@ test('POST /products/quick-add reactivates a deactivated product at the confirme
       price_cents: 1850,
       active: 1,
     });
+
+    // The same trail the prices screen leaves, so a new shelf price never
+    // appears with nobody's name on it.
+    const history = db.prepare('SELECT old_price_cents, new_price_cents, user_id FROM price_history').all();
+    const nomsa = db.prepare("SELECT id FROM users WHERE name = 'Nomsa'").get().id;
+    assert.deepEqual(history, [{ old_price_cents: 1500, new_price_cents: 1850, user_id: nomsa }]);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// The edit form refuses a cashier's price change. Bringing a retired product
+// back was a second door to the same change, with no record of it.
+test('a cashier brings a product back at its old price, but cannot change the price doing it', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, { name: 'Retired cooldrink', sell_by: 'EACH', vat_code: 'STD', price_cents: 1500 });
+  addBarcode(db, id, '6009999999999');
+  db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
+  const { server, base, cookie } = await startApp(db);
+  const fields = { barcode: '6009999999999', name: 'Retired cooldrink', cost: '11.00', vat_code: 'STD' };
+
+  try {
+    const refused = await quickAdd(base, { ...fields, price: '9.00' }, cookie);
+    assert.equal(refused.status, 400);
+    assert.match(await refused.text(), /A cashier cannot change the price/);
+    assert.deepEqual(db.prepare('SELECT price_cents, active FROM products').get(), { price_cents: 1500, active: 0 });
+
+    const same = await quickAdd(base, { ...fields, price: '15.00' }, cookie);
+    assert.equal(same.status, 302);
+    assert.deepEqual(db.prepare('SELECT price_cents, active FROM products').get(), { price_cents: 1500, active: 1 });
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM price_history').get().n, 0);
   } finally {
     await stopApp(server, db);
   }

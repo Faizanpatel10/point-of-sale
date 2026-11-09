@@ -90,6 +90,31 @@ test('POST /products/tiles puts a product on the grid', async () => {
   }
 });
 
+// The box is type="number", but the server took whatever arrived and SQLite
+// stored "abc" as text in an INTEGER column, which then sorted after every
+// real position.
+test('POST /products/tiles refuses a position that is not a whole number from 1, and saves nothing', async () => {
+  const db = freshDatabase();
+  const kept = unbarcoded(db, 'Loose sweets', 2);
+  const id = unbarcoded(db, 'Fresh tomatoes', 1);
+  const { server, base, cookie } = await startApp(db);
+
+  try {
+    for (const typed of ['abc', '0', '2.5', '-1']) {
+      const response = await postTiles(base, { [`order_${kept}`]: '5', [`order_${id}`]: typed }, cookie);
+      assert.equal(response.status, 400, typed);
+      assert.match(await response.text(), /whole number from 1/, typed);
+    }
+    assert.deepEqual(
+      db.prepare('SELECT tile_order FROM products ORDER BY id').all().map((row) => row.tile_order),
+      [2, 1],
+      'neither position moved'
+    );
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('POST /products/tiles with a blank order removes a product from the grid', async () => {
   const db = freshDatabase();
   const id = unbarcoded(db, 'Fresh tomatoes', 1);

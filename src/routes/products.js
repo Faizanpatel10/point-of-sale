@@ -248,8 +248,23 @@ export function productRoutes(db) {
     if (existing) {
       // Deactivated: the form has just shown the old details and asked for the
       // price to be confirmed, so bring it back at the price that was typed.
+      // A new price answers to the same rule and record as the edit form.
+      const user = userFromRequest(db, request);
+      if (fields.price_cents !== existing.price_cents && user.role === 'cashier') {
+        return response.status(400).render('products/quick-add', {
+          barcode,
+          existing,
+          returnTo: request.body.return === 'till' ? 'till' : '',
+          error: t('products.priceLocked'),
+          values: request.body,
+          formatRands,
+          t,
+        });
+      }
       db.transaction(() => {
-        updateProduct(db, existing.id, fields);
+        const { price_cents, ...rest } = fields;
+        updateProduct(db, existing.id, rest);
+        changeProductPrice(db, existing.id, price_cents, user.id);
         reactivateProduct(db, existing.id);
       })();
       return response.redirect(returnPath(request.body.return, barcode));
@@ -265,18 +280,25 @@ export function productRoutes(db) {
     return response.redirect(returnPath(request.body.return, barcode));
   });
 
-  router.get('/tiles', (request, response) => {
-    response.render('products/tiles', {
+  const showTiles = (response, { error = null, status = 200 } = {}) =>
+    response.status(status).render('products/tiles', {
       products: listProducts(db),
       tiles: listTiles(db),
+      error,
       t,
     });
-  });
+
+  router.get('/tiles', (request, response) => showTiles(response));
 
   // Also registered ahead of POST /:id, which would otherwise treat "tiles"
   // as a product id.
   router.post('/tiles', (request, response) => {
     const positions = Object.entries(request.body).filter(([key]) => key.startsWith('order_'));
+    const unreadable = positions.some(([, value]) => {
+      const position = String(value).trim();
+      return position !== '' && !/^[1-9]\d*$/.test(position);
+    });
+    if (unreadable) return showTiles(response, { error: t('tiles.badPosition'), status: 400 });
 
     db.transaction(() => {
       for (const [key, value] of positions) {

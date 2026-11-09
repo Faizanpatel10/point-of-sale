@@ -9,6 +9,10 @@
   <body>
     <h1><%= t('tiles.title') %></h1>
 
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
     <h2><%= t('tiles.preview') %></h2>
     <% if (tiles.length === 0) { %>
       <p><%= t('tiles.empty') %></p>
