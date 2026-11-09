@@ -8,6 +8,9 @@ export function hashPin(pin) {
   return { hash, salt };
 }
 
+// Checked in place of a real hash when the name typed is nobody's.
+export const NOBODY = hashPin(randomBytes(16).toString('hex'));
+
 // Checked wherever a person chooses a PIN. 'short' or 'obvious' names the
 // problem; null means it will do.
 export function pinProblem(pin) {

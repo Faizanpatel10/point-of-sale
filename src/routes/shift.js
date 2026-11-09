@@ -1,6 +1,6 @@
 import express from 'express';
 import { openShift, closeShift, currentOpenShift, expectedCash, expectedCard, recordCashDrop, whoDidWhat } from '../lib/shifts.js';
-import { verifyManager } from '../lib/users.js';
+import { verifyManager, managerRefusal } from '../lib/users.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
@@ -111,7 +111,10 @@ export function shiftRoutes(db) {
     if (amountCents <= 0) return showDrop(response, { error: t('shift.badAmount'), status: 400 });
 
     const witnessId = verifyManager(db, request.body.witness_name, request.body.witness_pin);
-    if (witnessId === null) return showDrop(response, { error: t('shift.dropWitnessWrong'), status: 401 });
+    if (witnessId === null) {
+      const error = managerRefusal(request.body.witness_name, t('shift.dropWitnessWrong'));
+      return showDrop(response, { error, status: 401 });
+    }
 
     const user = userFromRequest(db, request);
     if (witnessId === user.id) return showDrop(response, { error: t('shift.dropWitnessSelf'), status: 400 });

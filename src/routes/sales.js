@@ -2,7 +2,7 @@ import express from 'express';
 import { receiptData, receiptText, receiptEscPos } from '../lib/receipt.js';
 import { formatRands } from '../lib/money.js';
 import { parseWeight } from '../lib/weight.js';
-import { verifyManager } from '../lib/users.js';
+import { verifyManager, managerRefusal } from '../lib/users.js';
 import { voidSale } from '../lib/sales.js';
 import { returnSale, returnedQty } from '../lib/returns.js';
 import { formatStockQty } from '../lib/stock.js';
@@ -123,7 +123,8 @@ export function salesRoutes(db) {
 
     const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);
     if (managerId === null) {
-      return showReturn(response, { sale, error: t('sales.returnManagerNeeded'), status: 401 });
+      const error = managerRefusal(request.body.manager_name, t('sales.returnManagerNeeded'));
+      return showReturn(response, { sale, error, status: 401 });
     }
 
     let items;
@@ -172,7 +173,8 @@ export function salesRoutes(db) {
 
     const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);
     if (managerId === null) {
-      return response.status(401).render('sales/void-refused', { sale, message: t('sales.voidManagerNeeded'), t });
+      const message = managerRefusal(request.body.manager_name, t('sales.voidManagerNeeded'));
+      return response.status(401).render('sales/void-refused', { sale, message, t });
     }
 
     // The UPDATE inside voidSale is the gate. A SELECT of VOID here would

@@ -365,6 +365,7 @@
   "pin.obvious": "That PIN is too easy to guess. Choose another.",
   "pin.mismatch": "The two PINs did not match.",
   "pin.wrongCurrent": "That is not your current PIN.",
+  "pin.managerLocked": "Too many wrong PINs for that manager. Wait a minute, then try again.",
   "account.title": "Change my PIN",
   "account.current": "Current PIN",
   "account.save": "Change PIN",

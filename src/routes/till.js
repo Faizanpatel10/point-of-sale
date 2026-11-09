@@ -1,7 +1,7 @@
 import express from 'express';
 import { findByBarcode, searchByName } from '../lib/products.js';
 import { addLine, changeQty, changePrice, removeLine, cartTotal, cartItemCount, lineTotalFor } from '../lib/cart.js';
-import { verifyManager } from '../lib/users.js';
+import { verifyManager, managerRefusal } from '../lib/users.js';
 import { paymentsTotal } from '../lib/payment.js';
 import { completeSale } from '../lib/sales.js';
 import { parseWeight } from '../lib/weight.js';
@@ -340,7 +340,7 @@ export function tillRoutes(db, health) {
       if (managerId === null) {
         return showTill(request, response, {
           status: 401,
-          error: t('till.managerNeeded'),
+          error: managerRefusal(request.body.manager_name, t('till.managerNeeded')),
           needManager: { type: 'PRICE', index, price: typed },
         });
       }
@@ -442,7 +442,9 @@ export function tillRoutes(db, health) {
         if (overLimitBy === null) {
           return showTill(request, response, {
             status: managerTyped ? 401 : 400,
-            error: managerTyped ? t('till.overLimitManagerWrong') : t('till.overLimit'),
+            error: managerTyped
+              ? managerRefusal(request.body.manager_name, t('till.overLimitManagerWrong'))
+              : t('till.overLimit'),
             needCustomer: true,
             creditAmount: typedAmount,
             overLimit: true,
@@ -574,20 +576,13 @@ export function tillRoutes(db, health) {
       const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);
       if (managerId === null) {
         const needManager = { type, amount: String(request.body.amount ?? '').trim() };
+        const error = managerRefusal(request.body.manager_name, t('till.managerNeeded'));
         // Rounding lives on More. Asking for the PIN on the till would put
         // manager fields back on the busy screen we just cleared.
         if (type === 'ROUNDING') {
-          return showMore(request, response, {
-            status: 401,
-            error: t('till.managerNeeded'),
-            needManager,
-          });
+          return showMore(request, response, { status: 401, error, needManager });
         }
-        return showTill(request, response, {
-          status: 401,
-          error: t('till.managerNeeded'),
-          needManager,
-        });
+        return showTill(request, response, { status: 401, error, needManager });
       }
       authorisedBy = managerId;
     }

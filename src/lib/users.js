@@ -1,5 +1,7 @@
-import { hashPin, verifyPin } from './pin.js';
+import { NOBODY, hashPin, verifyPin } from './pin.js';
 import { recordAudit } from './audit.js';
+import { isLocked, recordFailure, clearFailures } from './login-throttle.js';
+import { t } from './strings.js';
 
 // A name typed at a till is not a secret — the PIN is. So the name is matched
 // the way customer names already are: trimmed, and capitals ignored. Being
@@ -18,12 +20,28 @@ export function findUserByName(db, name) {
   );
 }
 
+// The manager PIN guards voids, returns, discounts and credit past the limit,
+// so it gets the same five-tries lock as sign-in, counted per manager name.
+const managerKey = (name) => `manager|${typedName(name).toLowerCase()}`;
+
+export function managerLocked(name) {
+  return isLocked(managerKey(name));
+}
+
+// What to tell the person at the till when the manager check said no. While
+// the lock holds, even the right PIN is refused, and saying "wrong PIN" then
+// would send the manager round in circles.
+export function managerRefusal(name, usual) {
+  return managerLocked(name) ? t('pin.managerLocked') : usual;
+}
+
 // Someone with the authority has to stand at the till and enter their own PIN.
 // Only a manager or owner qualifies, so a cashier cannot authorise their own
 // correction by typing their own name into the manager box.
 export function verifyManager(db, name, pin) {
   const trimmed = typedName(name);
   if (trimmed === '') return null;
+  if (managerLocked(trimmed)) return null;
 
   const manager = db
     .prepare(
@@ -32,8 +50,15 @@ export function verifyManager(db, name, pin) {
     )
     .get(trimmed);
 
-  if (!manager || !verifyPin(String(pin ?? ''), manager.pin_hash, manager.pin_salt)) return null;
+  // An unknown name is checked against a throwaway hash, so it is refused in
+  // the same time as a real manager with a wrong PIN.
+  const pinMatches = verifyPin(String(pin ?? ''), manager?.pin_hash ?? NOBODY.hash, manager?.pin_salt ?? NOBODY.salt);
+  if (!manager || !pinMatches) {
+    recordFailure(managerKey(trimmed));
+    return null;
+  }
 
+  clearFailures(managerKey(trimmed));
   return manager.id;
 }
 

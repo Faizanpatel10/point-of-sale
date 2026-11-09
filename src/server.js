@@ -1,10 +1,9 @@
 import 'dotenv/config';
-import { randomBytes } from 'node:crypto';
 import express from 'express';
 import { openDatabase } from './lib/db.js';
 import { migrate } from './lib/migrate.js';
 import { startBackupSchedule } from './lib/backup.js';
-import { hashPin, verifyPin } from './lib/pin.js';
+import { NOBODY, verifyPin } from './lib/pin.js';
 import { findUserByName } from './lib/users.js';
 import { createSession, destroySession, tokenFromRequest } from './lib/session.js';
 import {
@@ -32,8 +31,6 @@ import { formatRands } from './lib/money.js';
 import { formatWhen, shopDate, shopTime } from './lib/when.js';
 import { listenLoopback } from './lib/listen.js';
 import { afterTillBind } from './lib/open-browser.js';
-
-const NOBODY = hashPin(randomBytes(16).toString('hex'));
 
 export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // Each test boots a fresh app; the attempt count must not leak between them.
