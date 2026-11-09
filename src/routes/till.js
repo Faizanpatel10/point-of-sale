@@ -213,6 +213,24 @@ export function tillRoutes(db, health) {
     userFromRequest(db, request) ? next() : response.redirect('/login')
   );
 
+  // Each signed-in user has their own sale, so a second cashier on this PC
+  // cannot ring goods onto the first one's customer. Held sales live in the
+  // database and stay open to whoever is serving.
+  //
+  // Every handler below must stay synchronous: an await would let another
+  // user's request swap their sale in before this one is put back.
+  const salesByUser = new Map();
+  router.use((request, response, next) => {
+    const userId = userIdFrom(request);
+    ({ cart, payments, adjustments, tenderedCents, lastSale } =
+      salesByUser.get(userId) ?? { cart: [], payments: [], adjustments: [], tenderedCents: 0, lastSale: null });
+    try {
+      return next();
+    } finally {
+      salesByUser.set(userId, { cart, payments, adjustments, tenderedCents, lastSale });
+    }
+  });
+
   router.get('/', (request, response) =>
     showTill(request, response, { search: String(request.query.q ?? '') })
   );
