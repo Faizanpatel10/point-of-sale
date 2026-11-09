@@ -299,7 +299,16 @@ test('returns already in the shop database survive the change that allows card r
     const manager = createUser(db, { name: 'Mo', pin: '9999', role: 'manager' });
     const bread = { name: 'Brown bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 };
     bread.id = createProduct(db, bread);
-    const saleId = sell({ db, cashier, bread }, 2);
+    // Written as the shop's code of that time wrote it: today's completeSale
+    // fills columns this older schema does not have yet.
+    const saleId = db
+      .prepare("INSERT INTO sales (sale_number, user_id, datetime, total_cents, status) VALUES ('0001', ?, ?, 3500, 'COMPLETE')")
+      .run(cashier, new Date().toISOString()).lastInsertRowid;
+    db.prepare(
+      `INSERT INTO sale_items (sale_id, product_id, description, sell_by, qty, unit_price_cents, vat_code, line_total_cents)
+       VALUES (?, ?, 'Brown bread', 'EACH', 2, 1750, 'ZER', 3500)`
+    ).run(saleId, bread.id);
+    db.prepare("INSERT INTO payments (sale_id, method, amount_cents) VALUES (?, 'CASH', 3500)").run(saleId);
     const [line] = linesOf(db, saleId);
     returnSale(db, { saleId, items: [{ saleItemId: line.id, qty: 1 }], reason: 'Stale', userId: manager });
     const refundsBefore = db.prepare('SELECT * FROM refunds').all();

@@ -1,11 +1,13 @@
-import { formatRands } from './money.js';
+import { formatRands, sumCents } from './money.js';
 import { getSettings, receiptColumns } from './settings.js';
+import { vatInPriceCents } from './vat.js';
 
 // Receipts are tax documents and are always in English, whatever language the
 // till itself speaks — so nothing in here goes through t(), deliberately.
 
 const TYPE_LABELS = { ROUNDING: 'Rounding', DISCOUNT: 'Discount', GIVEAWAY: 'Giveaway' };
 const METHOD_LABELS = { CASH: 'Cash', CARD: 'Card', EFT: 'EFT', CREDIT: 'Credit' };
+const VAT_LABELS = { STD: 'VAT 15%', ZER: 'Zero-rated', EXE: 'Exempt' };
 
 export function receiptData(db, saleId) {
   const sale = db
@@ -33,9 +35,15 @@ export function receiptData(db, saleId) {
     voidReason: sale.void_reason,
     cashier: sale.cashier,
     totalCents: sale.total_cents,
+    // Only a sale over R5,000 stores a buyer, and only that sale prints as a
+    // full tax invoice.
+    invoice:
+      sale.invoice_name === null
+        ? null
+        : { name: sale.invoice_name, address: sale.invoice_address, vatNumber: sale.invoice_vat_number },
     lines: db
       .prepare(
-        `SELECT description, sell_by, qty, unit_price_cents, line_total_cents
+        `SELECT description, sell_by, qty, unit_price_cents, line_total_cents, vat_code
            FROM sale_items WHERE sale_id = ? ORDER BY id`
       )
       .all(saleId),
@@ -96,6 +104,13 @@ export function receiptText(data, { width = data.widthColumns ?? 32, changeCents
   if (data.shopAddress) out.push(...wrap(data.shopAddress, width).map(centre));
   if (data.vatNumber) out.push(centre(`VAT No: ${data.vatNumber}`));
   out.push(divider);
+  if (data.invoice) {
+    out.push(centre('TAX INVOICE'));
+    out.push(...wrap(`Customer: ${data.invoice.name}`, width));
+    out.push(...wrap(data.invoice.address, width));
+    if (data.invoice.vatNumber) out.push(`Customer VAT No: ${data.invoice.vatNumber}`);
+    out.push(divider);
+  }
   if (data.status === 'VOID') {
     out.push(centre('*** VOID ***'));
     // Why it was voided goes on the paper: a void with no explanation is a
@@ -113,10 +128,17 @@ export function receiptText(data, { width = data.widthColumns ?? 32, changeCents
         ? `${line.qty} g @ ${formatRands(line.unit_price_cents)}/kg`
         : `${line.qty} @ ${formatRands(line.unit_price_cents)}`;
     out.push(row(`  ${quantity}`, formatRands(line.line_total_cents)));
+    if (data.invoice) {
+      out.push(row(`  ${VAT_LABELS[line.vat_code]}`, formatRands(vatInPriceCents(line.line_total_cents, line.vat_code))));
+    }
   }
 
   out.push(divider);
   out.push(row('TOTAL', formatRands(data.totalCents)));
+  if (data.invoice) {
+    const vatCents = sumCents(data.lines.map((line) => vatInPriceCents(line.line_total_cents, line.vat_code)));
+    out.push(row('VAT included', formatRands(vatCents)));
+  }
   for (const adjustment of data.adjustments) {
     out.push(row(TYPE_LABELS[adjustment.type], signedRands(adjustment.amount_cents)));
   }

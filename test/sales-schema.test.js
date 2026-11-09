@@ -55,6 +55,9 @@ test('sales table has the expected columns', () => {
     'void_reason',
     'voided_by',
     'voided_at',
+    'invoice_name',
+    'invoice_address',
+    'invoice_vat_number',
   ]);
   db.close();
 });

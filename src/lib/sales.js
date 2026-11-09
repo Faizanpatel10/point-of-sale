@@ -4,6 +4,10 @@ import { findOrCreateCustomer, recordCharge, recordReversal, customerBalance, wo
 import { recordAudit } from './audit.js';
 import { Refusal } from './refusal.js';
 
+// Above this a sale needs a full tax invoice: the buyer's name and address,
+// and their VAT number if they are a vendor.
+export const TAX_INVOICE_ABOVE_CENTS = 500000;
+
 // The next sale number, zero padded so the receipts sort and read the way a
 // shopkeeper expects. Read inside the same transaction that writes the sale,
 // so two sales cannot pick the same number.
@@ -18,7 +22,7 @@ function nextSaleNumber(db) {
 // Everything happens in one transaction. A power cut in the middle leaves
 // either a whole sale or no sale — never a sale whose payments are missing, or
 // stock that moved for goods nobody was charged for.
-export function completeSale(db, { cart, payments, adjustments = [], userId, now = new Date() }) {
+export function completeSale(db, { cart, payments, adjustments = [], userId, invoice = null, now = new Date() }) {
   const totalCents = cartTotal(cart);
 
   // Checked before anything is written, and enforced here in the database
@@ -27,14 +31,28 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
     throw new Error('A sale cannot be completed until payments and adjustments balance the total');
   }
 
+  // Only a sale that needs a full invoice keeps a buyer's name and address:
+  // personal details nobody needs are not stored (POPIA).
+  const needsInvoice = totalCents > TAX_INVOICE_ABOVE_CENTS;
+  const buyer = {
+    name: needsInvoice ? String(invoice?.name ?? '').trim() || null : null,
+    address: needsInvoice ? String(invoice?.address ?? '').trim() || null : null,
+    vatNumber: needsInvoice ? String(invoice?.vatNumber ?? '').trim() || null : null,
+  };
+  if (needsInvoice && (buyer.name === null || buyer.address === null)) {
+    throw new Refusal('INVOICE_DETAILS', 'A sale over R5,000 needs the customer name and address for a full tax invoice');
+  }
+
   const write = db.transaction(() => {
     const saleNumber = nextSaleNumber(db);
     const saleId = db
       .prepare(
-        `INSERT INTO sales (sale_number, user_id, datetime, total_cents, status)
-         VALUES (?, ?, ?, ?, 'COMPLETE')`
+        `INSERT INTO sales (sale_number, user_id, datetime, total_cents, status,
+                            invoice_name, invoice_address, invoice_vat_number)
+         VALUES (?, ?, ?, ?, 'COMPLETE', ?, ?, ?)`
       )
-      .run(saleNumber, userId, now.toISOString(), totalCents).lastInsertRowid;
+      .run(saleNumber, userId, now.toISOString(), totalCents, buyer.name, buyer.address, buyer.vatNumber)
+      .lastInsertRowid;
 
     const addItem = db.prepare(
       `INSERT INTO sale_items

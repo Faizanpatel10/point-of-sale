@@ -16,13 +16,13 @@ export function listHeld(db) {
     .map(readHeld);
 }
 
-export function holdSale(db, { cart, payments, adjustments, tenderedCents, userId, now = new Date() }) {
+export function holdSale(db, { cart, payments, adjustments, tenderedCents, invoice = null, userId, now = new Date() }) {
   return db
     .prepare('INSERT INTO held_sales (held_at, user_id, payload) VALUES (?, ?, ?)')
     .run(
       now.toISOString(),
       userId,
-      JSON.stringify({ cart, payments, adjustments, tenderedCents })
+      JSON.stringify({ cart, payments, adjustments, tenderedCents, invoice })
     ).lastInsertRowid;
 }
 

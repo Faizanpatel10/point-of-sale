@@ -38,7 +38,7 @@
         on the page carries data-focus, and the script sends the cursor there:
         the item box grabbed it unconditionally before, so a customer name
         typed when the till asked for one went into the sale instead. %>
-    <% const asking = Boolean(needCustomer || needManager || needCardConfirm); %>
+    <% const asking = Boolean(needCustomer || needManager || needCardConfirm || needInvoice); %>
     <% const settled = lastSale && cart.length === 0; %>
 
     <%# One box for everything: scan it, type a price, or type a name. It sits
@@ -237,6 +237,22 @@
             <p id="remaining"><%= t('till.remaining') %> <strong><%= formatRands(remainingCents) %></strong></p>
           <% } %>
 
+          <% if (needInvoice) { %>
+          <form method="post" action="/till/invoice" id="invoice-form" class="credit-customer">
+            <p class="box-label"><%= t('till.invoiceTitle') %></p>
+            <p><%= t('till.invoiceHelp') %></p>
+            <label for="invoice-name"><%= t('till.invoiceName') %></label>
+            <input id="invoice-name" name="invoice_name" autocomplete="off" required autofocus data-focus />
+            <label for="invoice-address"><%= t('till.invoiceAddress') %></label>
+            <textarea id="invoice-address" name="invoice_address" rows="3" required></textarea>
+            <label for="invoice-vat"><%= t('till.invoiceVatNumber') %></label>
+            <input id="invoice-vat" name="invoice_vat_number" autocomplete="off" />
+            <button type="submit" class="pay"><%= t('till.invoiceSave') %></button>
+          </form>
+          <% } else { %>
+          <% if (invoice) { %>
+            <p id="invoice-for"><%= t('till.invoiceFor') %> <%= invoice.name %></p>
+          <% } %>
           <form method="post" action="/till/pay" id="pay-form">
             <% if (needCustomer) { %>
               <%# Enter presses the form's first submit. That has to be Credit
@@ -292,6 +308,7 @@
             </div>
             <% } %>
           </form>
+          <% } %>
         <% } %>
 
         <p><a class="more-button" href="/till/more"><%= t('till.more') %></a></p>
