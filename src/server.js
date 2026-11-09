@@ -32,12 +32,15 @@ import { formatWhen, shopDate, shopTime } from './lib/when.js';
 import { listenLoopback } from './lib/listen.js';
 import { afterTillBind } from './lib/open-browser.js';
 
+const LOCAL_HOSTNAMES = ['127.0.0.1', 'localhost'];
+
 export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // Each test boots a fresh app; the attempt count must not leak between them.
   // In the shop there is one createApp call for the life of the process.
   resetLoginThrottle();
 
   const app = express();
+  app.disable('x-powered-by');
   app.set('view engine', 'ejs');
   app.locals.t = t;
   app.locals.formatRands = formatRands;
@@ -47,6 +50,28 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // A pasted catalogue of a few hundred lines is larger than Express's
   // default 100kb body, and the till never posts anything that size.
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+
+  // Loopback binding keeps other machines out, but a web page open on this PC
+  // can still reach 127.0.0.1: by pointing its own domain at it (caught by
+  // the Host check) or by posting a form at it (caught by the Origin check;
+  // same-site cookies do not cover another port on this PC).
+  app.use((request, response, next) => {
+    response.set({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "frame-ancestors 'none'",
+    });
+
+    const host = request.headers.host ?? '';
+    if (!LOCAL_HOSTNAMES.includes(request.hostname)) {
+      return response.status(403).type('text').send(t('security.foreignHost'));
+    }
+    const origin = request.headers.origin;
+    if (!['GET', 'HEAD'].includes(request.method) && origin !== undefined && origin !== `http://${host}`) {
+      return response.status(403).type('text').send(t('security.foreignOrigin'));
+    }
+    return next();
+  });
   // Served from the shop's own machine. Nothing in this system is fetched
   // from the internet at the moment it is needed.
   app.use(express.static('public'));
