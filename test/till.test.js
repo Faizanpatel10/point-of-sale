@@ -14,6 +14,7 @@ function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
   createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  createUser(db, { name: 'Nomsa', pin: '2648', role: 'manager' });
 
   const bread = createProduct(db, {
     name: 'Brown bread',
@@ -212,7 +213,8 @@ test('the tile grid keeps its set order on the grid screen', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    const cookie = await signIn(base);
+    const login = await post(base, '/login', { name: 'Nomsa', pin: '2648' }, '');
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
     const html = await (await get(base, '/products/tiles', cookie)).text();
 
     assert.match(html, /Single cigarette/);

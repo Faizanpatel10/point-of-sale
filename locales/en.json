@@ -138,6 +138,7 @@
   "products.deactivatedFlag": "Deactivated",
   "products.save": "Save",
   "products.priceLocked": "A cashier cannot change the price. Ask a manager.",
+  "products.managerOnly": "Only a manager or the owner can change products. A new barcode can still be added from the till.",
   "products.newTitle": "New product",
   "products.editTitle": "Edit product",
   "products.moreOptions": "More options",

@@ -75,8 +75,8 @@ test('a cashier cannot change a shelf price on the product form', async () => {
     const cookie = await signIn(base, 'Suraya', '1111');
     const response = await post(base, `/products/${bread}`, breadForm({ price: '20.00' }), cookie);
 
-    assert.equal(response.status, 400);
-    assert.match(await response.text(), /cannot change the price/i);
+    assert.equal(response.status, 403);
+    assert.match(await response.text(), /Only a manager or the owner can change products/);
     assert.equal(priceOf(db, bread), 1750, 'the catalogue is untouched');
     assert.equal(priceHistory(db, bread).length, 0, 'and nothing is recorded as a change');
   } finally {
@@ -84,7 +84,7 @@ test('a cashier cannot change a shelf price on the product form', async () => {
   }
 });
 
-test('a cashier can still rename a product without touching its price', async () => {
+test('a cashier cannot rename a product either; that is a manager edit now', async () => {
   const { db, bread } = shop();
   const { server, base } = await startApp(db);
 
@@ -97,8 +97,8 @@ test('a cashier can still rename a product without touching its price', async ()
       cookie
     );
 
-    assert.equal(response.status, 302);
-    assert.equal(db.prepare('SELECT name FROM products WHERE id = ?').get(bread).name, 'Brown bread (yesterday)');
+    assert.equal(response.status, 403);
+    assert.equal(db.prepare('SELECT name FROM products WHERE id = ?').get(bread).name, 'Brown bread');
     assert.equal(priceOf(db, bread), 1750);
     assert.equal(priceHistory(db, bread).length, 0);
   } finally {
@@ -143,7 +143,7 @@ test('an owner changing the price on the product form is recorded the same way',
 
 // A missed scan has to become a product or the queue stops. Setting the first
 // price is not a change: there is no old price to record against.
-test('a cashier can still set the price when adding a product', async () => {
+test('a cashier can still set the price when adding a product at the till', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
@@ -151,8 +151,8 @@ test('a cashier can still set the price when adding a product', async () => {
     const cookie = await signIn(base, 'Suraya', '1111');
     const response = await post(
       base,
-      '/products',
-      { name: 'Maize 2.5kg', sell_by: 'EACH', vat_code: 'ZER', price: '42.00', cost: '0' },
+      '/products/quick-add',
+      { barcode: '6002222222222', name: 'Maize 2.5kg', vat_code: 'ZER', price: '42.00', return: 'till' },
       cookie
     );
 

@@ -152,10 +152,19 @@ export function productRoutes(db) {
     return user;
   };
 
+  // A cashier can read the catalogue and quick-add an unknown barcode at the
+  // till. Adding, editing, hiding and reordering are a manager's job: a VAT
+  // code changed here is what SARS sees on every later sale.
+  const managerOnly = (request, response, next) => {
+    const role = userFromRequest(db, request)?.role;
+    if (role === 'manager' || role === 'owner') return next();
+    return response.status(403).render('settings/denied', { t, message: t('products.managerOnly') });
+  };
+
   const showImport = (response, { csv = '', error = null, status = 200 }) =>
     response.status(status).render('products/import', { csv, error, t });
 
-  router.get('/new', (request, response) =>
+  router.get('/new', managerOnly, (request, response) =>
     renderForm(response, {
       product: BLANK_PRODUCT,
       action: '/products',
@@ -183,7 +192,7 @@ export function productRoutes(db) {
     return response.redirect('/products');
   });
 
-  router.post('/', (request, response) => {
+  router.post('/', managerOnly, (request, response) => {
     try {
       db.transaction(() => {
         const id = createProduct(db, fieldsFromForm(request.body));
@@ -292,11 +301,11 @@ export function productRoutes(db) {
       t,
     });
 
-  router.get('/tiles', (request, response) => showTiles(response));
+  router.get('/tiles', managerOnly, (request, response) => showTiles(response));
 
   // Also registered ahead of POST /:id, which would otherwise treat "tiles"
   // as a product id.
-  router.post('/tiles', (request, response) => {
+  router.post('/tiles', managerOnly, (request, response) => {
     const positions = Object.entries(request.body).filter(([key]) => key.startsWith('order_'));
     const unreadable = positions.some(([, value]) => {
       const position = String(value).trim();
@@ -316,7 +325,7 @@ export function productRoutes(db) {
     response.redirect('/products/tiles');
   });
 
-  router.get('/:id/edit', (request, response) => {
+  router.get('/:id/edit', managerOnly, (request, response) => {
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(request.params.id);
     if (!product) return response.status(404).send('Not found');
 
@@ -327,7 +336,7 @@ export function productRoutes(db) {
     });
   });
 
-  router.post('/:id', (request, response) => {
+  router.post('/:id', managerOnly, (request, response) => {
     const { id } = request.params;
     const user = userFromRequest(db, request);
     const current = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
@@ -374,13 +383,13 @@ export function productRoutes(db) {
     return response.redirect('/products');
   });
 
-  router.post('/:id/deactivate', (request, response) => {
+  router.post('/:id/deactivate', managerOnly, (request, response) => {
     deactivateProduct(db, request.params.id);
     response.redirect('/products');
   });
 
   // Back to the deactivated view, which is where the button was pressed.
-  router.post('/:id/reactivate', (request, response) => {
+  router.post('/:id/reactivate', managerOnly, (request, response) => {
     reactivateProduct(db, request.params.id);
     response.redirect('/products?deactivated=1');
   });
@@ -398,6 +407,7 @@ export function productRoutes(db) {
       search,
       includeDeactivated,
       isOwner: userFromRequest(db, request)?.role === 'owner',
+      canEdit: ['manager', 'owner'].includes(userFromRequest(db, request)?.role),
       formatRands,
       t,
     });

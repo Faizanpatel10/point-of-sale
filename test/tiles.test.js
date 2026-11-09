@@ -13,7 +13,7 @@ const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 function freshDatabase() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
-  createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  createUser(db, { name: 'Suraya', pin: '1111', role: 'manager' });
   return db;
 }
 

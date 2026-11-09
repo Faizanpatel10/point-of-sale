@@ -23,7 +23,9 @@
     </form>
 
     <p>
-      <a href="/products/new"><%= t('products.new') %></a> —
+      <% if (canEdit) { %>
+        <a href="/products/new"><%= t('products.new') %></a> —
+      <% } %>
       <% if (isOwner) { %>
         <a href="/products/import"><%= t('products.import') %></a> —
       <% } %>
@@ -60,15 +62,17 @@
               <td><%= product.vat_code %></td>
               <td><%= product.category_name || '' %></td>
               <td class="actions">
-                <a href="/products/<%= product.id %>/edit"><%= t('products.edit') %></a>
-                <% if (product.active) { %>
-                  <form method="post" action="/products/<%= product.id %>/deactivate">
-                    <button type="submit"><%= t('products.deactivate') %></button>
-                  </form>
-                <% } else { %>
-                  <form method="post" action="/products/<%= product.id %>/reactivate">
-                    <button type="submit"><%= t('products.reactivate') %></button>
-                  </form>
+                <% if (canEdit) { %>
+                  <a href="/products/<%= product.id %>/edit"><%= t('products.edit') %></a>
+                  <% if (product.active) { %>
+                    <form method="post" action="/products/<%= product.id %>/deactivate">
+                      <button type="submit"><%= t('products.deactivate') %></button>
+                    </form>
+                  <% } else { %>
+                    <form method="post" action="/products/<%= product.id %>/reactivate">
+                      <button type="submit"><%= t('products.reactivate') %></button>
+                    </form>
+                  <% } %>
                 <% } %>
               </td>
             </tr>
