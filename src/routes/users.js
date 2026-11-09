@@ -1,7 +1,8 @@
 import express from 'express';
 import { createUser, listUsers, setUserRole, setUserPin, setUserActive } from '../lib/users.js';
 import { pinProblem, verifyPin } from '../lib/pin.js';
-import { userFromRequest } from '../lib/session.js';
+import { userFromRequest, destroySessionsFor, tokenFromRequest } from '../lib/session.js';
+import { isLocked, recordFailure, clearFailures } from '../lib/login-throttle.js';
 import { t } from '../lib/strings.js';
 
 const ROLES = ['cashier', 'manager', 'owner'];
@@ -69,7 +70,7 @@ export function userRoutes(db) {
         return response.status(404).send('Not found');
       }
 
-      const error = act(Number(request.params.id), request.body, owner);
+      const error = act(Number(request.params.id), request.body, owner, request);
       if (error) return showList(response, { error, status: 400 });
       return response.redirect('/users');
     });
@@ -89,10 +90,11 @@ export function userRoutes(db) {
     return lastOwner(() => setUserRole(db, { userId, role, byUserId: owner.id }));
   });
 
-  ownerAction('pin', (userId, body, owner) => {
+  ownerAction('pin', (userId, body, owner, request) => {
     const pinError = newPinError(body.pin, body.pin_again);
     if (pinError) return pinError;
     setUserPin(db, { userId, pin: String(body.pin), byUserId: owner.id });
+    destroySessionsFor(userId, { except: tokenFromRequest(request) });
     return null;
   });
 
@@ -126,13 +128,20 @@ export function accountRoutes(db) {
     const user = userFromRequest(db, request);
     const row = db.prepare('SELECT pin_hash, pin_salt FROM users WHERE id = ?').get(user.id);
 
+    // Same five tries as sign-in, so the current PIN cannot be walked through
+    // by whoever finds the till signed in.
+    const key = `account|${user.id}`;
+    if (isLocked(key)) return showForm(response, { error: t('login.locked'), status: 400 });
     if (!verifyPin(String(request.body.current_pin ?? ''), row.pin_hash, row.pin_salt)) {
+      recordFailure(key);
       return showForm(response, { error: t('pin.wrongCurrent'), status: 400 });
     }
+    clearFailures(key);
     const pinError = newPinError(request.body.pin, request.body.pin_again);
     if (pinError) return showForm(response, { error: pinError, status: 400 });
 
     setUserPin(db, { userId: user.id, pin: String(request.body.pin), byUserId: user.id });
+    destroySessionsFor(user.id, { except: tokenFromRequest(request) });
     return response.redirect('/account/pin?changed=1');
   });
 

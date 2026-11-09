@@ -42,6 +42,14 @@ export function destroySession(token) {
   lastUsed.delete(token);
 }
 
+// A new PIN means the old one may have leaked, so whoever signed in with it
+// is signed out. The session making the change can be kept.
+export function destroySessionsFor(userId, { except = null } = {}) {
+  for (const [token, session] of sessions) {
+    if (session.userId === userId && token !== except) destroySession(token);
+  }
+}
+
 // The signed-in user with their role, or null. Screens that turn people away
 // need the role, not just the id.
 export function userFromRequest(db, request) {

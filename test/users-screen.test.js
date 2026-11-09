@@ -203,3 +203,61 @@ test('anyone can change their own PIN, but only by knowing the current one', asy
     await stopApp(server, db);
   }
 });
+
+// Someone who finds the till signed in could otherwise try every current PIN,
+// then set their own and lock the real person out.
+test('five wrong current PINs stop the PIN change for a minute, even with the right one', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    for (let i = 0; i < 5; i++) {
+      await post(base, '/account/pin', { current_pin: '0000', pin: '6084', pin_again: '6084' }, cookie);
+    }
+    const right = await post(base, '/account/pin', { current_pin: '1111', pin: '6084', pin_again: '6084' }, cookie);
+
+    assert.equal(right.status, 400);
+    assert.match(await right.text(), /Too many wrong PINs/);
+    assert.equal((await post(base, '/login', { name: 'Suraya', pin: '1111' })).headers.get('location'), '/till', 'PIN unchanged');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// A PIN is reset because it leaked. Whoever signed in with the leaked one
+// must not stay signed in until the idle lock.
+test('when the owner resets a PIN, that person is signed out everywhere', async () => {
+  const { db, cashier } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const suraya = await signIn(base, 'Suraya', '1111');
+    const owner = await signIn(base, 'Ayesha', '4917');
+    assert.equal((await get(base, '/till', suraya)).status, 200);
+
+    await post(base, `/users/${cashier}/pin`, { pin: '6084', pin_again: '6084' }, owner);
+
+    assert.equal((await get(base, '/till', suraya)).headers.get('location'), '/login');
+    assert.equal((await get(base, '/till', owner)).status, 200, 'the owner who reset it stays signed in');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('changing your own PIN signs out your other sessions, not this one', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const here = await signIn(base, 'Suraya', '1111');
+    const elsewhere = await signIn(base, 'Suraya', '1111');
+
+    await post(base, '/account/pin', { current_pin: '1111', pin: '6084', pin_again: '6084' }, here);
+
+    assert.equal((await get(base, '/till', here)).status, 200);
+    assert.equal((await get(base, '/till', elsewhere)).headers.get('location'), '/login');
+  } finally {
+    await stopApp(server, db);
+  }
+});
