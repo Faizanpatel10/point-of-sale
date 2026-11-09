@@ -17,6 +17,7 @@ import { getSettings } from '../lib/settings.js';
 import { formatRands, parseRands, sumCents } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
+import { isRefusal } from '../lib/refusal.js';
 import { shopDate, shopTime, shopToday, formatWhen } from '../lib/when.js';
 import { recordAudit } from '../lib/audit.js';
 
@@ -184,7 +185,8 @@ export function creditRoutes(db) {
       // The same call the till uses, so a name already in the book opens that
       // page instead of starting a second one for the same person.
       customerId = findOrCreateCustomer(db, { name, phone, address, creditLimitCents });
-    } catch {
+    } catch (error) {
+      if (!isRefusal(error, 'NAME_NEEDED')) throw error;
       return showForm(400, t('credit.nameNeeded'));
     }
 
@@ -347,7 +349,8 @@ export function creditRoutes(db) {
         userId: user.id,
       });
     } catch (err) {
-      const error = /already/.test(err.message) ? t('credit.nameTaken') : t('credit.nameNeeded');
+      if (!isRefusal(err, 'NAME_TAKEN') && !isRefusal(err, 'NAME_NEEDED')) throw err;
+      const error = isRefusal(err, 'NAME_TAKEN') ? t('credit.nameTaken') : t('credit.nameNeeded');
       return showCustomer(response, { customer, user, error, status: 400 });
     }
 
@@ -367,7 +370,8 @@ export function creditRoutes(db) {
 
     try {
       deactivateCustomer(db, customer.id);
-    } catch {
+    } catch (error) {
+      if (!isRefusal(error, 'STILL_OWES')) throw error;
       return showCustomer(response, { customer, user, error: t('credit.cannotDeleteOwes'), status: 400 });
     }
 

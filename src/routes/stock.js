@@ -15,11 +15,12 @@ import {
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
+import { Refusal, isRefusal, isRefusalOrConstraint } from '../lib/refusal.js';
 
 function parseUnits(typed) {
   const raw = String(typed ?? '').trim();
   if (!/^\d+$/.test(raw)) {
-    throw new Error('bad-qty');
+    throw new Refusal('BAD_QTY', 'bad-qty');
   }
   return Number(raw);
 }
@@ -104,9 +105,8 @@ export function stockRoutes(db) {
         return response.redirect(`/stock/${product.id}`);
       }
     } catch (error) {
-      const message = error.message === 'bad-qty' || /Invalid weight/.test(error.message)
-        ? t('stock.badQty')
-        : error.message;
+      if (!isRefusalOrConstraint(error)) throw error;
+      const message = isRefusal(error, 'BAD_QTY') ? t('stock.badQty') : error.message;
       return showProduct(response, { product, user, error: message, status: 400 });
     }
 

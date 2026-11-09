@@ -1,5 +1,6 @@
 import { recordAudit } from './audit.js';
 import { shopDate, shopToday } from './when.js';
+import { Refusal } from './refusal.js';
 
 // The credit book.
 //
@@ -11,7 +12,7 @@ import { shopDate, shopToday } from './when.js';
 export function findOrCreateCustomer(db, { name, phone = null, address = null, creditLimitCents = null }) {
   const trimmed = String(name ?? '').trim();
   // Credit written against nobody is money the shop can never collect.
-  if (trimmed === '') throw new Error('A credit sale needs a customer name');
+  if (trimmed === '') throw new Refusal('NAME_NEEDED', 'A credit sale needs a customer name');
 
   const cleanPhone = String(phone ?? '').trim() || null;
   const cleanAddress = String(address ?? '').trim() || null;
@@ -199,10 +200,10 @@ export function findCustomerByName(db, name) {
 export function setCustomerDetails(db, customerId, { name, phone, address, creditLimitCents, userId }) {
   const before = db.prepare('SELECT name, credit_limit_cents FROM customers WHERE id = ?').get(customerId);
   const nextName = name === undefined ? before.name : String(name).trim();
-  if (nextName === '') throw new Error('A customer needs a name');
+  if (nextName === '') throw new Refusal('NAME_NEEDED', 'A customer needs a name');
   if (name !== undefined) {
     const taken = db.prepare('SELECT id FROM customers WHERE name = ? AND id != ?').get(nextName, customerId);
-    if (taken) throw new Error('That name is already in the book');
+    if (taken) throw new Refusal('NAME_TAKEN', 'That name is already in the book');
   }
   db.prepare(
     `UPDATE customers
@@ -224,7 +225,7 @@ export function setCustomerDetails(db, customerId, { name, phone, address, credi
 
 export function deactivateCustomer(db, customerId) {
   if (customerBalance(db, customerId) !== 0) {
-    throw new Error('A customer who still owes cannot be removed');
+    throw new Refusal('STILL_OWES', 'A customer who still owes cannot be removed');
   }
   db.prepare('UPDATE customers SET active = 0 WHERE id = ?').run(customerId);
 }

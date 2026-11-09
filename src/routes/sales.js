@@ -3,6 +3,7 @@ import { receiptData, receiptText, receiptEscPos } from '../lib/receipt.js';
 import { formatRands } from '../lib/money.js';
 import { parseWeight } from '../lib/weight.js';
 import { verifyManager, managerRefusal } from '../lib/users.js';
+import { Refusal, isRefusal, isRefusalOrConstraint } from '../lib/refusal.js';
 import { voidSale } from '../lib/sales.js';
 import { returnSale, returnedQty } from '../lib/returns.js';
 import { formatStockQty } from '../lib/stock.js';
@@ -97,7 +98,7 @@ export function salesRoutes(db) {
     const raw = String(typed ?? '').trim();
     if (raw === '') return 0;
     if (line.sell_by === 'WEIGHT') return parseWeight(raw);
-    if (!/^\d+$/.test(raw)) throw new Error('bad-qty');
+    if (!/^\d+$/.test(raw)) throw new Refusal('BAD_QTY', 'bad-qty');
     return Number(raw);
   };
 
@@ -133,13 +134,15 @@ export function salesRoutes(db) {
         saleItemId: line.id,
         qty: parseReturnQty(line, request.body[`qty_${line.id}`]),
       }));
-    } catch {
+    } catch (error) {
+      if (!isRefusal(error, 'BAD_QTY')) throw error;
       return showReturn(response, { sale, error: t('stock.badQty'), status: 400 });
     }
 
     try {
       returnSale(db, { saleId: sale.id, items, reason, userId: managerId, refundMethod: refundMethod || undefined });
     } catch (error) {
+      if (!isRefusalOrConstraint(error)) throw error;
       return showReturn(response, { sale, error: error.message, status: 400 });
     }
 

@@ -35,6 +35,16 @@ test('a wrong passphrase or a changed byte is refused, not turned into a broken 
   assert.throws(() => decryptBackup(Buffer.from('not ours'), PASSPHRASE), /not a USB backup/);
 });
 
+// The sentence is for the owner; the original error stays attached for
+// whoever has to work out which of the two it was.
+test('a refused USB backup keeps the underlying crypto error as its cause', () => {
+  const sealed = encryptBackup(Buffer.from('sales'), PASSPHRASE);
+  assert.throws(
+    () => decryptBackup(sealed, 'brown bread at eight'),
+    (error) => error.cause instanceof Error && /authenticate/i.test(error.cause.message)
+  );
+});
+
 function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);

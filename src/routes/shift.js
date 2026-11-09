@@ -1,6 +1,7 @@
 import express from 'express';
 import { openShift, closeShift, currentOpenShift, expectedCash, expectedCard, recordCashDrop, whoDidWhat } from '../lib/shifts.js';
 import { verifyManager, managerRefusal } from '../lib/users.js';
+import { isRefusalOrConstraint } from '../lib/refusal.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
@@ -37,6 +38,7 @@ export function shiftRoutes(db) {
     try {
       openShift(db, { userId: user.id, openingFloatCents });
     } catch (error) {
+      if (!isRefusalOrConstraint(error)) throw error;
       return response.status(400).render('shift/open', { error: error.message, t });
     }
 
@@ -86,6 +88,7 @@ export function shiftRoutes(db) {
     try {
       closed = closeShift(db, { countedCashCents, countedCardCents, userId: userFromRequest(db, request).id });
     } catch (error) {
+      if (!isRefusalOrConstraint(error)) throw error;
       return showClose(request, response, { error: error.message, status: 400 });
     }
 

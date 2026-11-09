@@ -1,3 +1,5 @@
+import { Refusal } from './refusal.js';
+
 const GRAMS_PER_KG = 1000;
 
 // Kilograms as typed on the scale display. Three decimals is one gram, which
@@ -6,7 +8,7 @@ const KILOGRAMS_PATTERN = /^\d+(\.\d{1,3})?$/;
 
 export function parseWeight(input) {
   if (!KILOGRAMS_PATTERN.test(input)) {
-    throw new Error(`Invalid weight in kilograms: ${input}`);
+    throw new Refusal('BAD_QTY', `Invalid weight in kilograms: ${input}`);
   }
 
   const [kilograms, fraction = ''] = input.split('.');

@@ -1,3 +1,5 @@
+import { Refusal } from './refusal.js';
+
 // The level is in units for an EACH product and grams for a WEIGHT one,
 // matching how qty_change was recorded.
 //
@@ -18,20 +20,20 @@ export function stockLevel(db, productId) {
 
 function requiredReason(reason) {
   const text = String(reason ?? '').trim();
-  if (text === '') throw new Error('A reason is required.');
+  if (text === '') throw new Refusal('INVALID', 'A reason is required.');
   return text;
 }
 
 function positiveQty(qty) {
   if (!Number.isInteger(qty) || qty <= 0) {
-    throw new Error('Quantity must be a whole number greater than zero.');
+    throw new Refusal('INVALID', 'Quantity must be a whole number greater than zero.');
   }
   return qty;
 }
 
 function wholeQty(qty) {
   if (!Number.isInteger(qty) || qty < 0) {
-    throw new Error('Quantity must be a whole number.');
+    throw new Refusal('INVALID', 'Quantity must be a whole number.');
   }
   return qty;
 }
@@ -107,7 +109,7 @@ export function listStock(db, search = '') {
 
 export function setReorderLevel(db, { productId, level }) {
   if (level !== null && (!Number.isInteger(level) || level < 0)) {
-    throw new Error('A reorder level must be a whole number.');
+    throw new Refusal('INVALID', 'A reorder level must be a whole number.');
   }
   db.prepare('UPDATE products SET reorder_level = ? WHERE id = ?').run(level, productId);
 }

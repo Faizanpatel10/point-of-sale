@@ -1,4 +1,5 @@
 import { recordAudit } from './audit.js';
+import { Refusal } from './refusal.js';
 
 export function currentOpenShift(db) {
   return db.prepare('SELECT * FROM shifts WHERE closed_at IS NULL').get() ?? null;
@@ -143,7 +144,7 @@ export function recordCashDrop(db, { userId, witnessId, amountCents, now = new D
 
 function requireCents(value) {
   if (!Number.isInteger(value) || value < 0) {
-    throw new Error('A cash amount must be a whole number of cents');
+    throw new Refusal('INVALID', 'A cash amount must be a whole number of cents');
   }
 }
 
@@ -151,7 +152,7 @@ export function openShift(db, { userId, openingFloatCents, now = new Date() }) {
   requireCents(openingFloatCents);
 
   if (currentOpenShift(db)) {
-    throw new Error('A shift is already open');
+    throw new Refusal('INVALID', 'A shift is already open');
   }
 
   return db
@@ -168,7 +169,7 @@ export function closeShift(db, { countedCashCents, countedCardCents, userId, now
 
   const open = currentOpenShift(db);
   if (!open) {
-    throw new Error('A shift is not open');
+    throw new Refusal('INVALID', 'A shift is not open');
   }
 
   const closedAt = now.toISOString();

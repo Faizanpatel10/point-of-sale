@@ -1,8 +1,10 @@
+import { Refusal } from './refusal.js';
+
 const RANDS_PATTERN = /^R?\d+(\.\d{1,2})?$/;
 
 export function parseRands(input) {
   if (!RANDS_PATTERN.test(input)) {
-    throw new Error(`Invalid rands string: ${input}`);
+    throw new Refusal('BAD_AMOUNT', `Invalid rands string: ${input}`);
   }
   const stripped = input.startsWith('R') ? input.slice(1) : input;
   const [rands, cents = '0'] = stripped.split('.');

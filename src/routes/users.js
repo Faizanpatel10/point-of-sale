@@ -3,6 +3,7 @@ import { createUser, listUsers, setUserRole, setUserPin, setUserActive } from '.
 import { pinProblem, verifyPin } from '../lib/pin.js';
 import { userFromRequest, destroySessionsFor, tokenFromRequest } from '../lib/session.js';
 import { isLocked, recordFailure, clearFailures } from '../lib/login-throttle.js';
+import { isRefusal } from '../lib/refusal.js';
 import { t } from '../lib/strings.js';
 
 const ROLES = ['cashier', 'manager', 'owner'];
@@ -56,7 +57,8 @@ export function userRoutes(db) {
 
     try {
       createUser(db, { name, pin: String(request.body.pin), role });
-    } catch {
+    } catch (error) {
+      if (!isRefusal(error, 'NAME_TAKEN')) throw error;
       return refuse(t('users.nameTaken'));
     }
     return response.redirect('/users');
@@ -79,7 +81,8 @@ export function userRoutes(db) {
     try {
       fn();
       return null;
-    } catch {
+    } catch (error) {
+      if (!isRefusal(error, 'LAST_OWNER')) throw error;
       return t('users.needOwner');
     }
   };

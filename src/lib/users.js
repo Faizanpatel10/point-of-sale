@@ -2,6 +2,7 @@ import { NOBODY, hashPin, verifyPin } from './pin.js';
 import { recordAudit } from './audit.js';
 import { isLocked, recordFailure, clearFailures } from './login-throttle.js';
 import { t } from './strings.js';
+import { Refusal } from './refusal.js';
 
 // A name typed at a till is not a secret — the PIN is. So the name is matched
 // the way customer names already are: trimmed, and capitals ignored. Being
@@ -68,7 +69,7 @@ export function verifyManager(db, name, pin) {
 export function createUser(db, { name, pin, role }) {
   // Sign-in finds a person by name, so two Siphos would be one login.
   const taken = db.prepare('SELECT 1 FROM users WHERE name = ? COLLATE NOCASE').get(typedName(name));
-  if (taken) throw new Error('That name is already in use.');
+  if (taken) throw new Refusal('NAME_TAKEN', 'That name is already in use.');
 
   const { hash, salt } = hashPin(pin);
 
@@ -95,7 +96,7 @@ const otherActiveOwners = (db, userId) =>
 export function setUserRole(db, { userId, role, byUserId }) {
   const before = userRow(db, userId);
   if (before.role === 'owner' && role !== 'owner' && otherActiveOwners(db, userId) === 0) {
-    throw new Error('The shop needs at least one owner.');
+    throw new Refusal('LAST_OWNER', 'The shop needs at least one owner.');
   }
 
   db.transaction(() => {
@@ -130,7 +131,7 @@ export function setUserPin(db, { userId, pin, byUserId }) {
 export function setUserActive(db, { userId, active, byUserId }) {
   const before = userRow(db, userId);
   if (!active && before.role === 'owner' && otherActiveOwners(db, userId) === 0) {
-    throw new Error('The shop needs at least one owner.');
+    throw new Refusal('LAST_OWNER', 'The shop needs at least one owner.');
   }
 
   db.transaction(() => {

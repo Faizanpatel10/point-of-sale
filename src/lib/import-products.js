@@ -1,5 +1,6 @@
 import { parseRands } from './money.js';
 import { createProduct, addBarcode, findAnyByBarcode } from './products.js';
+import { Refusal } from './refusal.js';
 
 const VAT = new Set(['STD', 'ZER', 'EXE']);
 const SELL_BY = new Set(['EACH', 'WEIGHT']);
@@ -49,7 +50,7 @@ function parseCsv(text) {
   }
 
   if (quoted) {
-    throw new Error('The list has a quote that never closes.');
+    throw new Refusal('INVALID', 'The list has a quote that never closes.');
   }
 
   if (field !== '' || row.length > 0) {
@@ -83,7 +84,7 @@ function columnIndex(header, name) {
 export function importProducts(db, csvText) {
   const rows = parseCsv(String(csvText ?? ''));
   if (rows.length === 0) {
-    throw new Error('The list is empty.');
+    throw new Refusal('INVALID', 'The list is empty.');
   }
 
   const header = rows[0].map((name) => String(name).trim().toLowerCase());
@@ -92,7 +93,7 @@ export function importProducts(db, csvText) {
   const vatCol = columnIndex(header, 'vat');
 
   if (nameCol === null || priceCol === null || vatCol === null) {
-    throw new Error('The first line must name the columns name, price and vat.');
+    throw new Refusal('INVALID', 'The first line must name the columns name, price and vat.');
   }
 
   const barcodeCol = columnIndex(header, 'barcode');
@@ -112,25 +113,25 @@ export function importProducts(db, csvText) {
       const row = rows[i];
       const name = cell(row, nameCol);
       if (name === '') {
-        throw new Error(`Line ${line}: a product needs a name.`);
+        throw new Refusal('INVALID', `Line ${line}: a product needs a name.`);
       }
 
       const vat = cell(row, vatCol).toUpperCase();
       if (!VAT.has(vat)) {
-        throw new Error(`Line ${line}: VAT must be STD, ZER, or EXE — it is never guessed.`);
+        throw new Refusal('INVALID', `Line ${line}: VAT must be STD, ZER, or EXE — it is never guessed.`);
       }
 
       let priceCents;
       try {
         priceCents = parseRands(cell(row, priceCol));
       } catch (error) {
-        throw new Error(`Line ${line}: ${error.message}`);
+        throw new Refusal('INVALID', `Line ${line}: ${error.message}`);
       }
 
       const sellByRaw = cell(row, sellByCol).toUpperCase();
       const sellBy = sellByRaw === '' ? 'EACH' : sellByRaw;
       if (!SELL_BY.has(sellBy)) {
-        throw new Error(`Line ${line}: sold by must be EACH or WEIGHT.`);
+        throw new Refusal('INVALID', `Line ${line}: sold by must be EACH or WEIGHT.`);
       }
 
       let costCents = 0;
@@ -139,7 +140,7 @@ export function importProducts(db, csvText) {
         try {
           costCents = parseRands(costRaw);
         } catch (error) {
-          throw new Error(`Line ${line}: ${error.message}`);
+          throw new Refusal('INVALID', `Line ${line}: ${error.message}`);
         }
       }
 
@@ -148,7 +149,7 @@ export function importProducts(db, csvText) {
       if (categoryName !== '') {
         const category = categoryOf.get(categoryName);
         if (!category) {
-          throw new Error(`Line ${line}: no category named "${categoryName}".`);
+          throw new Refusal('INVALID', `Line ${line}: no category named "${categoryName}".`);
         }
         categoryId = category.id;
       }
@@ -156,7 +157,7 @@ export function importProducts(db, csvText) {
       const codes = barcodesIn(cell(row, barcodeCol));
       for (const barcode of codes) {
         if (seen.has(barcode) || findAnyByBarcode(db, barcode)) {
-          throw new Error(`Line ${line}: barcode ${barcode} is already in the shop.`);
+          throw new Refusal('INVALID', `Line ${line}: barcode ${barcode} is already in the shop.`);
         }
         seen.add(barcode);
       }

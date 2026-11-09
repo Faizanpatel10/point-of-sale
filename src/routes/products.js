@@ -18,6 +18,7 @@ import { formatRands, parseRands } from '../lib/money.js';
 import { importProducts } from '../lib/import-products.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
+import { Refusal, isRefusal, isRefusalOrConstraint } from '../lib/refusal.js';
 
 const BLANK_PRODUCT = {
   name: '',
@@ -33,7 +34,7 @@ const VAT_CODES = ['STD', 'ZER', 'EXE'];
 // that reads a decimal string; nothing here parses money itself.
 function fieldsFromForm(body) {
   const vatCode = String(body.vat_code ?? '');
-  if (!VAT_CODES.includes(vatCode)) throw new Error(t('products.vatNeeded'));
+  if (!VAT_CODES.includes(vatCode)) throw new Refusal('INVALID', t('products.vatNeeded'));
 
   return {
     name: body.name,
@@ -59,7 +60,7 @@ function applyBarcode(db, productId, body) {
   if (owner) {
     // Ids arrive from the URL as text and from the database as numbers.
     if (String(owner.id) === String(productId)) return;
-    throw new Error(t('products.barcodeTaken'));
+    throw new Refusal('INVALID', t('products.barcodeTaken'));
   }
 
   addBarcode(db, productId, barcode);
@@ -86,7 +87,7 @@ function applyParentLink(db, childId, body) {
 
   const units = String(body.units_per_parent ?? '').trim();
   if (units === '') {
-    throw new Error('A pack needs the number of units it breaks into');
+    throw new Refusal('INVALID', 'A pack needs the number of units it breaks into');
   }
 
   linkChildProduct(db, childId, parentId, units);
@@ -175,6 +176,7 @@ export function productRoutes(db) {
     try {
       importProducts(db, csv);
     } catch (error) {
+      if (!isRefusalOrConstraint(error)) throw error;
       return showImport(response, { csv, error: error.message, status: 400 });
     }
 
@@ -189,6 +191,7 @@ export function productRoutes(db) {
         applyBarcode(db, id, request.body);
       })();
     } catch (error) {
+      if (!isRefusalOrConstraint(error)) throw error;
       return renderForm(response, {
         product: { ...BLANK_PRODUCT, ...request.body },
         action: '/products',
@@ -234,6 +237,7 @@ export function productRoutes(db) {
     try {
       fields = { ...fieldsFromForm(request.body), sell_by: 'EACH' };
     } catch (error) {
+      if (!isRefusal(error)) throw error;
       return response.status(400).render('products/quick-add', {
         barcode,
         existing,
@@ -356,6 +360,7 @@ export function productRoutes(db) {
         applyBarcode(db, id, request.body);
       })();
     } catch (error) {
+      if (!isRefusalOrConstraint(error)) throw error;
       const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
       return renderForm(response, {
         product,

@@ -1,9 +1,10 @@
 import { lineTotalFor } from './cart.js';
 import { recordReversal } from './credit.js';
+import { Refusal } from './refusal.js';
 
 function requiredReason(reason) {
   const text = String(reason ?? '').trim();
-  if (text === '') throw new Error('A reason is required.');
+  if (text === '') throw new Refusal('INVALID', 'A reason is required.');
   return text;
 }
 
@@ -40,7 +41,7 @@ export function returnSale(db, { saleId, items, reason, userId, refundMethod, no
   const sale = db.prepare('SELECT * FROM sales WHERE id = ?').get(saleId);
   if (!sale) throw new Error('Not found');
   if (sale.status === 'VOID') {
-    throw new Error('A voided sale cannot be returned.');
+    throw new Refusal('INVALID', 'A voided sale cannot be returned.');
   }
 
   return db.transaction(() => {
@@ -50,16 +51,16 @@ export function returnSale(db, { saleId, items, reason, userId, refundMethod, no
 
     for (const item of items ?? []) {
       if (!Number.isInteger(item.qty) || item.qty < 0) {
-        throw new Error('Quantity must be a whole number.');
+        throw new Refusal('INVALID', 'Quantity must be a whole number.');
       }
       if (item.qty === 0) continue;
 
       const line = lines.find((row) => String(row.id) === String(item.saleItemId));
-      if (!line) throw new Error('That line is not on this sale.');
+      if (!line) throw new Refusal('INVALID', 'That line is not on this sale.');
 
       const done = already[line.id] ?? 0;
       if (done + item.qty > line.qty) {
-        throw new Error('Cannot return more than was sold.');
+        throw new Refusal('INVALID', 'Cannot return more than was sold.');
       }
 
       requested.push({
@@ -70,7 +71,7 @@ export function returnSale(db, { saleId, items, reason, userId, refundMethod, no
     }
 
     if (requested.length === 0) {
-      throw new Error('Nothing to return.');
+      throw new Refusal('INVALID', 'Nothing to return.');
     }
 
     const paid = db
@@ -101,10 +102,10 @@ export function returnSale(db, { saleId, items, reason, userId, refundMethod, no
     // Card money can go back on the machine or out of the drawer, and only the
     // person at the counter knows which. Guessing puts the cash-up out.
     if (!creditOnly && paidByCard && refundMethod !== 'CASH' && refundMethod !== 'CARD') {
-      throw new Error('Choose whether the money goes back as cash or on the card.');
+      throw new Refusal('INVALID', 'Choose whether the money goes back as cash or on the card.');
     }
     if (refundMethod === 'CARD' && !paidByCard) {
-      throw new Error('Nothing on this sale was paid by card.');
+      throw new Refusal('INVALID', 'Nothing on this sale was paid by card.');
     }
     const method = creditOnly ? 'CREDIT' : paidByCard ? refundMethod : 'CASH';
     const when = now.toISOString();

@@ -41,8 +41,8 @@ export function decryptBackup(file, passphrase) {
   decipher.setAuthTag(tag);
   try {
     return Buffer.concat([decipher.update(file.subarray(at)), decipher.final()]);
-  } catch {
-    throw new Error('The passphrase is wrong or the file is damaged. Nothing was restored.');
+  } catch (error) {
+    throw new Error('The passphrase is wrong or the file is damaged. Nothing was restored.', { cause: error });
   }
 }
 
