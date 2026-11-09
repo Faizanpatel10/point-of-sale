@@ -95,7 +95,7 @@ export function tillRoutes(db, health) {
       return work();
     } catch (error) {
       restoreSale(snapshot);
-      console.error(error.message);
+      console.error(error);
       return showTill(request, response, { status: 500, error: t('till.couldNotSave') });
     }
   };

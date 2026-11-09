@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
 
-export function openTillBrowser(port, spawnFn = spawn) {
+export function openTillBrowser(port, spawnFn = spawn, log = console.error) {
   const child = spawnFn('cmd', ['/c', 'start', '', `http://127.0.0.1:${port}`], {
     detached: true,
     stdio: 'ignore',
   });
+  child.on('error', (error) => log(`Could not open the browser on the till page: ${error.message}`));
   child.unref();
 }
 

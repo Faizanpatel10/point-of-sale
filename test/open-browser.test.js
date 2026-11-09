@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { afterTillBind, openTillBrowser } from '../src/lib/open-browser.js';
 
 test('the till page is opened at the loopback address, not a blank tab', () => {
   const calls = [];
   const spawnFn = (command, args, options) => {
     calls.push({ command, args, options });
-    return { unref() {} };
+    return { on() {}, unref() {} };
   };
 
   openTillBrowser(3000, spawnFn);
@@ -14,6 +15,22 @@ test('the till page is opened at the loopback address, not a blank tab', () => {
   assert.equal(calls.length, 1);
   assert.equal(calls[0].command, 'cmd');
   assert.deepEqual(calls[0].args, ['/c', 'start', '', 'http://127.0.0.1:3000']);
+});
+
+// stdio is ignored so the till's console stays clean, but a browser that
+// fails to start must still say so, and must not take the till down with an
+// unhandled 'error' event.
+test('a browser that fails to start is logged, not thrown', () => {
+  const child = new EventEmitter();
+  child.unref = () => {};
+  const logs = [];
+
+  openTillBrowser(3000, () => child, (message) => logs.push(message));
+  child.emit('error', new Error('spawn cmd ENOENT'));
+
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /browser/i);
+  assert.match(logs[0], /spawn cmd ENOENT/);
 });
 
 test('a second start still opens the browser when asked', () => {

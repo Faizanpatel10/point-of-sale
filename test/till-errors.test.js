@@ -85,6 +85,35 @@ test('a database error while taking payment keeps the sale on the till', async (
   }
 });
 
+// The cashier sees a sentence. The console has to keep the whole error, stack
+// included, or a disk fault during trading cannot be traced afterwards.
+test('a failed payment and a broken page both log the full error, not just its message', async (t) => {
+  const { db } = shop();
+  const { server, base, cookie } = await startApp(db);
+  const logged = t.mock.method(console, 'error', () => {});
+
+  try {
+    await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
+    db.exec(`CREATE TRIGGER refuse_sales BEFORE INSERT ON sales BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`);
+    await post(base, '/till/pay', { method: 'CASH', amount: '17.50' }, cookie);
+
+    db.pragma('foreign_keys = OFF');
+    db.exec('DROP TABLE products');
+    await fetch(`${base}/products`, { headers: { cookie } });
+
+    const errors = logged.mock.calls.map((call) => call.arguments[0]);
+    assert.equal(errors.length, 2);
+    for (const error of errors) {
+      assert.ok(error instanceof Error, `logged ${typeof error}, not the error itself`);
+      assert.match(error.stack, /\n\s+at /);
+    }
+  } finally {
+    server.close();
+    await once(server, 'close');
+    db.close();
+  }
+});
+
 test('a broken products page is a sentence, not a stack, and the till still answers', async () => {
   const { db } = shop();
   const { server, base, cookie } = await startApp(db);

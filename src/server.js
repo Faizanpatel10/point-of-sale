@@ -150,7 +150,7 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // A thrown database error used to dump a stack onto the till PC. The live
   // cart is still in memory; this page is only what they see instead of a crash.
   app.use((error, request, response, next) => {
-    console.error(error.message);
+    console.error(error);
     if (response.headersSent) return next(error);
     return response.status(500).render('error', { t });
   });
