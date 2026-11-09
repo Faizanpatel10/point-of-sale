@@ -357,9 +357,9 @@ test('hold parks the sale and recall brings it back', async () => {
     await post(base, '/till/hold', {}, cookie);
     let html = await page(base);
     assert.doesNotMatch(html, /Brown bread<\/td>/, 'the cart is clear for the next customer');
-    assert.match(await morePage(base), /\/till\/recall\/0/, 'and the held sale is offered back on More');
+    assert.match(await morePage(base), /\/till\/recall\/1"/, 'and the held sale is offered back on More');
 
-    await post(base, '/till/recall/0', {}, cookie);
+    await post(base, '/till/recall/1', {}, cookie);
     html = await page(base);
     assert.match(html, /Brown bread/);
     assert.match(html, /id="total"[\s\S]{0,80}?R17\.50/);
@@ -378,7 +378,7 @@ test('recall refuses to land on top of a live sale', async () => {
     await post(base, '/till/hold', {}, cookie);
     await post(base, '/till/add', { product_id: String(hamper) });
 
-    const refused = await post(base, '/till/recall/0', {}, cookie);
+    const refused = await post(base, '/till/recall/1', {}, cookie);
 
     assert.equal(refused.status, 400);
     assert.match(await page(base), /Hamper/, 'the live sale is untouched');

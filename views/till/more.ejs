@@ -96,7 +96,7 @@
 
       <% if (parked.length > 0) { %>
         <ul>
-          <% parked.forEach(function (held, index) { %>
+          <% parked.forEach(function (held) { %>
             <% if (held.damaged) { %>
               <li>
                 <p role="alert"><%= t('till.heldDamagedPrefix') %> <%= held.id %> <%= t('till.heldDamaged') %></p>
@@ -107,7 +107,7 @@
             <% const count = held.cart.length; %>
             <% const names = held.cart.map(function (line) { return line.description; }).join(', '); %>
             <li>
-              <form method="post" action="/till/recall/<%= index %>">
+              <form method="post" action="/till/recall/<%= held.id %>">
                 <button type="submit" class="quiet"><%= t('till.recall') %> — <%= count %> <%= count === 1 ? t('till.item') : t('till.items') %>: <%= names %></button>
               </form>
             </li>

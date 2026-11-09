@@ -26,8 +26,13 @@ export function holdSale(db, { cart, payments, adjustments, tenderedCents, userI
     ).lastInsertRowid;
 }
 
-export function takeHeld(db, index) {
-  const held = listHeld(db)[index];
+export function findHeld(db, id) {
+  const row = db.prepare('SELECT id, payload FROM held_sales WHERE id = ?').get(id);
+  return row ? readHeld(row) : null;
+}
+
+export function takeHeld(db, id) {
+  const held = findHeld(db, id);
   if (!held) return null;
 
   db.prepare('DELETE FROM held_sales WHERE id = ?').run(held.id);

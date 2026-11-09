@@ -181,10 +181,10 @@ test('a held sale is recalled from More', async () => {
     await post(base, '/till/enter', { entry: '6001111111111' });
     await post(base, '/till/hold', {}, cookie);
 
-    assert.match(await more(base), /\/till\/recall\/0/, 'the held sale is offered on More');
+    assert.match(await more(base), /\/till\/recall\/1"/, 'the held sale is offered on More');
     assert.doesNotMatch(await till(base), /\/till\/recall\//, 'and not on the till');
 
-    await post(base, '/till/recall/0', {}, cookie);
+    await post(base, '/till/recall/1', {}, cookie);
     assert.match(await till(base), /Brown bread/, 'and it comes back to the cart');
   } finally {
     await stopApp(server, db);

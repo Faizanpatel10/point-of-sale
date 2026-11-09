@@ -9,7 +9,7 @@ import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/mone
 import { getSession, userFromRequest } from '../lib/session.js';
 import { findCustomerByName, wouldExceedLimit } from '../lib/credit.js';
 import { currentOpenShift } from '../lib/shifts.js';
-import { holdSale, listHeld, takeHeld } from '../lib/held.js';
+import { findHeld, holdSale, listHeld, takeHeld } from '../lib/held.js';
 import { recordAudit } from '../lib/audit.js';
 import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
@@ -631,9 +631,9 @@ export function tillRoutes(db, health) {
     return response.redirect('/till');
   }));
 
-  router.post('/recall/:index', (request, response) => {
-    const index = Number.parseInt(request.params.index, 10);
-    const held = listHeld(db)[index];
+  router.post('/recall/:id', (request, response) => {
+    const id = Number.parseInt(request.params.id, 10);
+    const held = findHeld(db, id);
     if (!held) return response.redirect('/till');
     if (held.damaged) {
       return showTill(request, response, { status: 400, error: `${t('till.heldDamagedPrefix')} ${held.id} ${t('till.heldDamaged')}` });
@@ -644,7 +644,7 @@ export function tillRoutes(db, health) {
       return showTill(request, response, { status: 400, error: t('till.holdFirst') });
     }
 
-    const taken = takeHeld(db, index);
+    const taken = takeHeld(db, id);
     ({ cart, payments, adjustments, tenderedCents } = taken);
     return response.redirect('/till');
   });

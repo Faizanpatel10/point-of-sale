@@ -27,7 +27,7 @@ test('a held sale is still there after the till process is gone', () => {
   const { db, cashier } = shop();
   const cart = addLine([], BREAD, 1);
 
-  holdSale(db, {
+  const id = holdSale(db, {
     cart,
     payments: [],
     adjustments: [],
@@ -39,7 +39,7 @@ test('a held sale is still there after the till process is gone', () => {
   assert.equal(listHeld(db)[0].cart[0].description, 'Brown bread');
   assert.equal(listHeld(db)[0].cart[0].line_total_cents, 1750);
 
-  const taken = takeHeld(db, 0);
+  const taken = takeHeld(db, id);
   assert.equal(taken.cart[0].description, 'Brown bread');
   assert.equal(listHeld(db).length, 0);
   db.close();
@@ -104,15 +104,41 @@ test('holding, restarting the till, and recalling still brings the sale back', a
   try {
     const more = await (await fetch(`${second.base}/till/more`, { headers: { cookie: second.cookie } })).text();
     assert.match(more, /Brown bread/, 'the parked customer is still on More');
-    assert.match(more, /\/till\/recall\/0/);
+    assert.match(more, /\/till\/recall\/1"/);
 
-    await post(second.base, '/till/recall/0', {}, second.cookie);
+    await post(second.base, '/till/recall/1', {}, second.cookie);
     const till = await (await fetch(`${second.base}/till`, { headers: { cookie: second.cookie } })).text();
     assert.match(till, /Brown bread/);
     assert.match(till, /id="total"[\s\S]{0,80}?R17\.50/);
   } finally {
     second.server.close();
     await once(second.server, 'close');
+    db.close();
+  }
+});
+
+test('a recall button brings back its own customer even after the list has moved', async () => {
+  const { db } = shop();
+  const { server, base, cookie } = await startApp(db);
+  const more = async () => (await fetch(`${base}/till/more`, { headers: { cookie } })).text();
+  const recallLinks = (html) => [...html.matchAll(/\/till\/recall\/\d+/g)].map((match) => match[0]);
+
+  try {
+    await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
+    await post(base, '/till/hold', {}, cookie);
+    await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
+    await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
+    await post(base, '/till/hold', {}, cookie);
+
+    const [firstCustomer, secondCustomer] = recallLinks(await more());
+    await post(base, firstCustomer, {}, cookie);
+    await post(base, '/till/hold', {}, cookie);
+
+    await post(base, secondCustomer, {}, cookie);
+    const till = await (await fetch(`${base}/till`, { headers: { cookie } })).text();
+    assert.match(till, /id="total"[\s\S]{0,80}?R35\.00/, 'the two-loaf customer, not the one-loaf one');
+  } finally {
+    await stopServer(server);
     db.close();
   }
 });
@@ -129,7 +155,7 @@ test('a damaged held sale is shown as damaged, kept, and never recalled', async 
     assert.ok(more.includes(`Held sale ${id} cannot be read`), 'the damaged one is named on More');
     assert.ok(more.includes('{&#34;cart&#34;: [cut off'), 'with what was written, so it can be rung up again');
 
-    const refused = await post(base, '/till/recall/0', {}, cookie);
+    const refused = await post(base, `/till/recall/${id}`, {}, cookie);
     assert.equal(refused.status, 400);
     assert.ok((await refused.text()).includes(`Held sale ${id} cannot be read`));
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM held_sales').get().n, 1, 'and it is not thrown away');
