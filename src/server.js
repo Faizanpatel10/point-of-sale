@@ -76,7 +76,11 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // from the internet at the moment it is needed.
   app.use(express.static('public'));
 
-  app.get('/health', (request, response) => response.json({ ok: true }));
+  // Answers only if the database does. The fuller checks are on /checks.
+  app.get('/health', (request, response) => {
+    db.prepare('SELECT 1').get();
+    return response.json({ ok: true });
+  });
 
   // The address bar on the till PC will be typed as the site itself, not
   // /login. There is no home page; the day starts by signing in.

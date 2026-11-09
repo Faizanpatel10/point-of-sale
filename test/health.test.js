@@ -8,6 +8,7 @@ import { migrate } from '../src/lib/migrate.js';
 import { createUser } from '../src/lib/users.js';
 import { recordAudit } from '../src/lib/audit.js';
 import { healthChecks } from '../src/lib/health.js';
+import { startBackupSchedule } from '../src/lib/backup.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 const GB = 1024 * 1024 * 1024;
@@ -90,6 +91,43 @@ test('a missing backup folder is red, not a crash', () => {
   const { db, backupDir, plentyOfDisk, done } = setUp();
   const result = healthChecks({ db, backupDir: join(backupDir, 'gone'), dataDir: backupDir, now: NOW, statfs: plentyOfDisk });
   assert.equal(check(result, 'backup').ok, false);
+  done();
+});
+
+// "No backup" was shown for any folder trouble at all. A folder that exists
+// but cannot be read needs a different fix from one never created.
+test('a backup folder that cannot be read says why, not just "no backup"', () => {
+  const { db, backupDir, plentyOfDisk, done } = setUp();
+  const notAFolder = join(backupDir, 'backups');
+  writeFileSync(notAFolder, 'a file where the folder should be');
+
+  const unreadable = check(healthChecks({ db, backupDir: notAFolder, dataDir: backupDir, now: NOW, statfs: plentyOfDisk }), 'backup');
+  assert.equal(unreadable.ok, false);
+  assert.match(unreadable.readError, /ENOTDIR|not a directory/);
+
+  const missing = check(healthChecks({ db, backupDir: join(backupDir, 'gone'), dataDir: backupDir, now: NOW, statfs: plentyOfDisk }), 'backup');
+  assert.equal(missing.readError, null, 'a folder not made yet is simply no backup');
+  done();
+});
+
+// The light used to wait until the last good backup was two hours old. The
+// first failed one is when somebody should hear about it.
+test('a failed scheduled backup turns the light red at once, and the next good one clears it', () => {
+  const { db, backupDir, plentyOfDisk, done } = setUp();
+  backupAt(backupDir, 'pos-2026-08-22-1330.db', new Date('2026-08-22T11:30:00.000Z'));
+  const run = () => check(healthChecks({ db, backupDir, dataDir: backupDir, now: NOW, statfs: plentyOfDisk }), 'backup');
+  assert.equal(run().ok, true, 'fresh to begin with');
+
+  const broken = openDatabase(':memory:');
+  broken.close();
+  startBackupSchedule(broken, backupDir, { onError: () => {} })();
+
+  assert.equal(run().ok, false);
+  assert.match(run().failure.message, /not open/);
+  assert.match(run().failure.at, /^\d{4}-\d{2}-\d{2}T/);
+
+  startBackupSchedule(db, backupDir, { onError: () => {} })();
+  assert.equal(run().failure, null);
   done();
 });
 

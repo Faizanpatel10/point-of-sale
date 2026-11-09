@@ -20,6 +20,12 @@
           <p>
             <%= check.lastAt === null ? t('health.backupNone') : t('health.backupLast') + ' ' + formatWhen(check.lastAt) %>
           </p>
+          <% if (check.failure) { %>
+            <p><%= t('health.backupFailed') %> <%= formatWhen(check.failure.at) %>: <%= check.failure.message %></p>
+          <% } %>
+          <% if (check.readError) { %>
+            <p><%= t('health.backupUnreadable') %> <%= check.readError %></p>
+          <% } %>
           <% if (!check.ok) { %><p><%= t('health.backupFix') %></p><% } %>
         <% } else if (check.key === 'usb') { %>
           <p>

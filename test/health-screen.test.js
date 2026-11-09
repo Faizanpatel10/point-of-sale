@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createUser } from '../src/lib/users.js';
-import { backupFileName } from '../src/lib/backup.js';
+import { backupFileName, startBackupSchedule } from '../src/lib/backup.js';
 import { recordAudit } from '../src/lib/audit.js';
 import { createApp } from '../src/server.js';
 
@@ -55,6 +55,51 @@ test('with no backup the till shows a red light that leads to what is wrong', as
     assert.match(checks, /Clock/);
   } finally {
     await stop();
+  }
+});
+
+test('the checks page says when the last backup failed and why', async () => {
+  const { db, base, cookie, backupDir, stop } = await startApp();
+
+  try {
+    const broken = openDatabase(':memory:');
+    broken.close();
+    startBackupSchedule(broken, backupDir, { onError: () => {} })();
+
+    const checks = await page(base, '/checks', cookie);
+    assert.match(checks, /The last backup failed at/);
+    assert.match(checks, /not open/);
+    startBackupSchedule(db, backupDir, { onError: () => {} })();
+  } finally {
+    await stop();
+  }
+});
+
+test('the checks page says when the backup folder cannot be read', async () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  const dir = mkdtempSync(join(tmpdir(), 'pos-health-screen-'));
+  const notAFolder = join(dir, 'backups');
+  writeFileSync(notAFolder, 'a file where the folder should be');
+  const server = createApp(db, { backupDir: notAFolder, dataDir: dir }).listen(0);
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const login = await fetch(`${base}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ name: 'Suraya', pin: '1111' }),
+      redirect: 'manual',
+    });
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
+    assert.match(await page(base, '/checks', cookie), /The backup folder cannot be read:/);
+  } finally {
+    server.close();
+    await once(server, 'close');
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

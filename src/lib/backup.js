@@ -30,6 +30,13 @@ export function backupDatabase(db, directory, now = new Date()) {
   return vacuumInto(db, join(directory, backupFileName(now)));
 }
 
+// The last scheduled backup that failed, per backup folder, until the next
+// one succeeds. The health light reads it, so a failure shows the same hour
+// rather than once the last good backup is two hours old.
+const failures = new Map();
+
+export const lastBackupFailure = (directory) => failures.get(directory) ?? null;
+
 // A backup the shop has to remember to take is not a backup. One goes out as
 // the till opens and one an hour after that, for as long as it stays open.
 export function startBackupSchedule(db, directory, { everyMs = HOURLY, onError = console.error } = {}) {
@@ -38,12 +45,12 @@ export function startBackupSchedule(db, directory, { everyMs = HOURLY, onError =
       // The name is per minute, so a restart inside the same minute wants a
       // file that already exists. VACUUM INTO will not write over one, and it
       // would hold the same data anyway.
-      if (existsSync(join(directory, backupFileName(new Date())))) return;
-
-      backupDatabase(db, directory);
+      if (!existsSync(join(directory, backupFileName(new Date())))) backupDatabase(db, directory);
+      failures.delete(directory);
     } catch (error) {
       // A full disk, a folder gone read-only, a USB stick pulled out. None of
       // that may stop a cashier taking money for bread.
+      failures.set(directory, { at: new Date().toISOString(), message: error.message });
       onError(error);
     }
   };

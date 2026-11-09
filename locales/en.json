@@ -395,6 +395,8 @@
   "health.backup": "Backup",
   "health.backupNone": "No backup has been taken.",
   "health.backupLast": "Last backup:",
+  "health.backupFailed": "The last backup failed at",
+  "health.backupUnreadable": "The backup folder cannot be read:",
   "health.backupFix": "The till takes a backup every hour while it is open. Close the till program and start it again; if this stays red, tell the owner.",
   "health.usb": "USB copy",
   "health.usbNone": "The shop has never been copied to the USB drive.",
