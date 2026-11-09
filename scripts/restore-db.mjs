@@ -3,8 +3,10 @@
 // Close the till first. A file being used by the running app cannot be replaced,
 // and Windows will refuse rather than half-replace it.
 //
-// A sealed USB copy (.db.enc) asks for the owner's passphrase:
+// A sealed copy (.db.enc) asks for its passphrase: the owner's USB passphrase
+// for a stick copy, or BACKUP_PASSPHRASE from .env for an hourly one:
 //   npm run restore-db E:\spaza-backups\pos-2026-08-22-1805.db.enc
+//   npm run restore-db backups/pos-2026-08-22-1510.db.enc
 import 'dotenv/config';
 import { createInterface } from 'node:readline';
 import { restoreDatabase } from '../src/lib/restore.js';
@@ -12,7 +14,7 @@ import { restoreDatabase } from '../src/lib/restore.js';
 // Typing is not echoed: the passphrase opens every USB copy the shop has.
 // readline has no option for this, so its output is silenced while reading.
 async function askPassphrase() {
-  process.stdout.write('Passphrase for the USB backup: ');
+  process.stdout.write('Passphrase for the backup: ');
   const reader = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
   reader._writeToOutput = () => {};
   const answer = await new Promise((resolve) => reader.question('', resolve));

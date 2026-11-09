@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
-import { backupFileName, startBackupSchedule } from '../src/lib/backup.js';
+import { backupFileName, startBackupSchedule, sealingPassphrase } from '../src/lib/backup.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 const HOUR = 60 * 60 * 1000;
@@ -97,6 +97,35 @@ test('starting twice in the same minute is not an error', () => {
   } finally {
     shop.clean();
   }
+});
+
+test('given the passphrase, every scheduled backup is sealed, and a second start that minute is still fine', () => {
+  const shop = workspace();
+  const problems = [];
+  const options = { passphrase: 'correct horse battery', onError: (error) => problems.push(error) };
+
+  try {
+    startBackupSchedule(shop.db, shop.backups, options)();
+    startBackupSchedule(shop.db, shop.backups, options)();
+
+    assert.deepEqual(problems, []);
+    assert.equal(shop.taken().length, 1);
+    assert.ok(shop.taken()[0].endsWith('.db.enc'));
+  } finally {
+    shop.clean();
+  }
+});
+
+test('a BACKUP_PASSPHRASE shorter than 12 characters is not used, and says so', () => {
+  const said = [];
+  assert.equal(sealingPassphrase('long enough phrase', (line) => said.push(line)), 'long enough phrase');
+  assert.equal(sealingPassphrase(undefined, (line) => said.push(line)), null);
+  assert.equal(sealingPassphrase('', (line) => said.push(line)), null);
+  assert.deepEqual(said, [], 'unset is the health light\'s to report, not the log\'s');
+
+  assert.equal(sealingPassphrase('short', (line) => said.push(line)), null);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /BACKUP_PASSPHRASE.*12 characters/);
 });
 
 // A full disk, a USB stick pulled out, a folder gone read-only. None of that is

@@ -405,6 +405,7 @@
   "health.backupLast": "Last backup:",
   "health.backupFailed": "The last backup failed at",
   "health.backupUnreadable": "The backup folder cannot be read:",
+  "health.backupUnencrypted": "The newest backup is not encrypted, so anyone who copies it can read every customer and PIN. Set BACKUP_PASSPHRASE (at least 12 characters) in the .env file and restart the till.",
   "health.backupFix": "The till takes a backup every hour while it is open. Close the till program and start it again; if this stays red, tell the owner.",
   "health.usb": "USB copy",
   "health.usbNone": "The shop has never been copied to the USB drive.",

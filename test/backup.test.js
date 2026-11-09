@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, existsSync, rmSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { backupFileName, backupDatabase } from '../src/lib/backup.js';
+import { decryptBackup } from '../src/lib/usb-backup.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 
@@ -13,6 +14,36 @@ function workspace() {
   const directory = mkdtempSync(join(tmpdir(), 'pos-backup-'));
   return { directory, clean: () => rmSync(directory, { recursive: true, force: true }) };
 }
+
+const PASSPHRASE = 'correct horse battery';
+
+// The hourly copies hold every customer's name, phone and debt, and every
+// PIN hash. Sealed, a copy lifted off the PC is useless without the passphrase.
+test('with a passphrase the backup is sealed, and nothing plain is left beside it', () => {
+  const { directory, clean } = workspace();
+
+  try {
+    const db = openDatabase(':memory:');
+    migrate(db, MIGRATIONS);
+    db.prepare('INSERT INTO categories (name) VALUES (?)').run('Thandi owes the shop');
+
+    const path = backupDatabase(db, join(directory, 'backups'), new Date(2026, 7, 3, 9, 5), PASSPHRASE);
+    db.close();
+
+    assert.equal(path, join(directory, 'backups', 'pos-2026-08-03-0905.db.enc'));
+    assert.deepEqual(readdirSync(join(directory, 'backups')), ['pos-2026-08-03-0905.db.enc']);
+    const sealed = readFileSync(path);
+    assert.equal(sealed.includes('Thandi owes the shop'), false, 'not readable without the passphrase');
+
+    const opened = join(directory, 'opened.db');
+    writeFileSync(opened, decryptBackup(sealed, PASSPHRASE));
+    const restored = openDatabase(opened);
+    assert.ok(restored.prepare("SELECT 1 FROM categories WHERE name = 'Thandi owes the shop'").get());
+    restored.close();
+  } finally {
+    clean();
+  }
+});
 
 test('the backup file is named for the minute it was taken', () => {
   // Single digit month, day, hour and minute: unpadded they would sort wrong

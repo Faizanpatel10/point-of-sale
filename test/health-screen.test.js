@@ -103,11 +103,22 @@ test('the checks page says when the backup folder cannot be read', async () => {
   }
 });
 
+test('the checks page says when the newest backup is not sealed, and how to fix it', async () => {
+  const { base, cookie, backupDir, stop } = await startApp();
+
+  try {
+    writeFileSync(join(backupDir, backupFileName(new Date())), '');
+    assert.match(await page(base, '/checks', cookie), /The newest backup is not encrypted/);
+  } finally {
+    await stop();
+  }
+});
+
 test('a fresh backup and a USB copy this week turn the light green', async () => {
   const { db, base, cookie, backupDir, stop } = await startApp();
 
   try {
-    writeFileSync(join(backupDir, backupFileName(new Date())), '');
+    writeFileSync(join(backupDir, `${backupFileName(new Date())}.enc`), '');
     const before = await page(base, '/till', cookie);
     assert.ok(before.includes('health-light--bad'), 'still red: no USB copy yet');
     assert.match(await page(base, '/checks', cookie), /USB copy/);

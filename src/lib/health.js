@@ -16,14 +16,18 @@ function newestBackup(backupDir) {
   try {
     names = readdirSync(backupDir);
   } catch (error) {
-    if (error.code === 'ENOENT') return { ms: null, readError: null };
-    return { ms: null, readError: error.message };
+    if (error.code === 'ENOENT') return { ms: null, readError: null, unencrypted: false };
+    return { ms: null, readError: error.message, unencrypted: false };
   }
-  // The names sort by time (pos-YYYY-MM-DD-HHmm.db), so only the newest is
-  // looked at. A year of hourly backups is thousands of files, and this runs
-  // every time the till screen is drawn.
-  const newest = names.filter((name) => name.startsWith('pos-') && name.endsWith('.db')).sort().at(-1);
-  return { ms: newest === undefined ? null : statSync(join(backupDir, newest)).mtimeMs, readError: null };
+  // The names sort by time (pos-YYYY-MM-DD-HHmm.db, sealed ones .db.enc), so
+  // only the newest is looked at. A year of hourly backups is thousands of
+  // files, and this runs every time the till screen is drawn.
+  const newest = names
+    .filter((name) => name.startsWith('pos-') && (name.endsWith('.db') || name.endsWith('.db.enc')))
+    .sort()
+    .at(-1);
+  if (newest === undefined) return { ms: null, readError: null, unencrypted: false };
+  return { ms: statSync(join(backupDir, newest)).mtimeMs, readError: null, unencrypted: newest.endsWith('.db') };
 }
 
 function latestRecorded(db) {
@@ -43,14 +47,15 @@ function latestRecorded(db) {
 // Everything here is read off this PC: no network, so it works with the
 // internet down and costs the till nothing to render.
 export function healthChecks({ db, backupDir, dataDir, now = new Date(), statfs = statfsSync }) {
-  const { ms: backupMs, readError } = newestBackup(backupDir);
+  const { ms: backupMs, readError, unencrypted } = newestBackup(backupDir);
   const failure = lastBackupFailure(backupDir);
   const backup = {
     key: 'backup',
-    ok: failure === null && backupMs !== null && now.getTime() - backupMs <= BACKUP_MAX_AGE_MS,
+    ok: failure === null && !unencrypted && backupMs !== null && now.getTime() - backupMs <= BACKUP_MAX_AGE_MS,
     lastAt: backupMs === null ? null : new Date(backupMs).toISOString(),
     readError,
     failure,
+    unencrypted,
   };
 
   // The hourly backups sit on this PC, so a stolen or burnt PC takes them

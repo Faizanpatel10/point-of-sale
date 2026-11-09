@@ -1,5 +1,7 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { encryptBackup, MIN_PASSPHRASE } from './usb-backup.js';
 
 const HOURLY = 60 * 60 * 1000;
 
@@ -24,10 +26,25 @@ export function vacuumInto(db, path) {
   return path;
 }
 
-export function backupDatabase(db, directory, now = new Date()) {
+// With a passphrase the copy is sealed the same way as a USB copy, and the
+// plain file exists only in a temporary folder for as long as sealing takes.
+// Without one it is written plain, and the health light says so.
+export function backupDatabase(db, directory, now = new Date(), passphrase = null) {
   mkdirSync(directory, { recursive: true });
+  const path = join(directory, backupFileName(now));
+  if (!passphrase) return vacuumInto(db, path);
 
-  return vacuumInto(db, join(directory, backupFileName(now)));
+  const work = mkdtempSync(join(tmpdir(), 'pos-backup-'));
+  let plain;
+  try {
+    plain = readFileSync(vacuumInto(db, join(work, 'plain.db')));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  const sealedPath = `${path}.enc`;
+  writeFileSync(`${sealedPath}.part`, encryptBackup(plain, passphrase));
+  renameSync(`${sealedPath}.part`, sealedPath);
+  return sealedPath;
 }
 
 // The last scheduled backup that failed, per backup folder, until the next
@@ -37,15 +54,28 @@ const failures = new Map();
 
 export const lastBackupFailure = (directory) => failures.get(directory) ?? null;
 
+// The passphrase from .env, if it is long enough to seal with. One that is set
+// but too short is not quietly used: the log says why it was set aside.
+export function sealingPassphrase(raw, log = console.error) {
+  const passphrase = String(raw ?? '');
+  if (passphrase === '') return null;
+  if (passphrase.length < MIN_PASSPHRASE) {
+    log(`BACKUP_PASSPHRASE is shorter than ${MIN_PASSPHRASE} characters, so backups are not being encrypted.`);
+    return null;
+  }
+  return passphrase;
+}
+
 // A backup the shop has to remember to take is not a backup. One goes out as
 // the till opens and one an hour after that, for as long as it stays open.
-export function startBackupSchedule(db, directory, { everyMs = HOURLY, onError = console.error } = {}) {
+export function startBackupSchedule(db, directory, { everyMs = HOURLY, onError = console.error, passphrase = null } = {}) {
   const take = () => {
     try {
       // The name is per minute, so a restart inside the same minute wants a
       // file that already exists. VACUUM INTO will not write over one, and it
       // would hold the same data anyway.
-      if (!existsSync(join(directory, backupFileName(new Date())))) backupDatabase(db, directory);
+      const name = join(directory, backupFileName(new Date()));
+      if (!existsSync(name) && !existsSync(`${name}.enc`)) backupDatabase(db, directory, new Date(), passphrase);
       failures.delete(directory);
     } catch (error) {
       // A full disk, a folder gone read-only, a USB stick pulled out. None of

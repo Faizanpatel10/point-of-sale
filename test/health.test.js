@@ -37,7 +37,7 @@ const check = (result, key) => result.checks.find((item) => item.key === key);
 
 test('all green: a fresh backup, room on the disk, and a clock that has not gone back', () => {
   const { db, user, backupDir, plentyOfDisk, done } = setUp();
-  backupAt(backupDir, 'pos-2026-08-22-1330.db', new Date('2026-08-22T11:30:00.000Z'));
+  backupAt(backupDir, 'pos-2026-08-22-1330.db.enc', new Date('2026-08-22T11:30:00.000Z'));
   recordAudit(db, { userId: user, action: 'PRICE', entity: 'product', now: '2026-08-22T11:59:00.000Z' });
   recordAudit(db, { userId: user, action: 'USB_BACKUP', entity: 'backup', now: '2026-08-20T18:00:00.000Z' });
 
@@ -61,12 +61,12 @@ test('the backup goes red when the newest one is over two hours old, or there ar
   assert.equal(check(run(), 'backup').ok, false, 'no backups at all');
   assert.equal(check(run(), 'backup').lastAt, null);
 
-  backupAt(backupDir, 'pos-2026-08-22-1130.db', new Date('2026-08-22T09:30:00.000Z'));
+  backupAt(backupDir, 'pos-2026-08-22-1130.db.enc', new Date('2026-08-22T09:30:00.000Z'));
   writeFileSync(join(backupDir, 'notes.txt'), 'not a backup');
   assert.equal(check(run(), 'backup').ok, false, '2.5 hours old; a stray file is not a backup');
   assert.equal(run().ok, false);
 
-  backupAt(backupDir, 'pos-2026-08-22-1200.db', new Date('2026-08-22T10:00:00.000Z'));
+  backupAt(backupDir, 'pos-2026-08-22-1200.db.enc', new Date('2026-08-22T10:00:00.000Z'));
   assert.equal(check(run(), 'backup').ok, true, 'exactly two hours is still fine');
   done();
 });
@@ -114,7 +114,7 @@ test('a backup folder that cannot be read says why, not just "no backup"', () =>
 // first failed one is when somebody should hear about it.
 test('a failed scheduled backup turns the light red at once, and the next good one clears it', () => {
   const { db, backupDir, plentyOfDisk, done } = setUp();
-  backupAt(backupDir, 'pos-2026-08-22-1330.db', new Date('2026-08-22T11:30:00.000Z'));
+  backupAt(backupDir, 'pos-2026-08-22-1330.db.enc', new Date('2026-08-22T11:30:00.000Z'));
   const run = () => check(healthChecks({ db, backupDir, dataDir: backupDir, now: NOW, statfs: plentyOfDisk }), 'backup');
   assert.equal(run().ok, true, 'fresh to begin with');
 
@@ -128,6 +128,21 @@ test('a failed scheduled backup turns the light red at once, and the next good o
 
   startBackupSchedule(db, backupDir, { onError: () => {} })();
   assert.equal(run().failure, null);
+  done();
+});
+
+test('a backup left unsealed keeps the light red until the passphrase is set', () => {
+  const { db, backupDir, plentyOfDisk, done } = setUp();
+  const run = () => check(healthChecks({ db, backupDir, dataDir: backupDir, now: NOW, statfs: plentyOfDisk }), 'backup');
+
+  backupAt(backupDir, 'pos-2026-08-22-1330.db', new Date('2026-08-22T11:30:00.000Z'));
+  assert.equal(run().ok, false, 'fresh, but anyone can read it');
+  assert.equal(run().unencrypted, true);
+
+  backupAt(backupDir, 'pos-2026-08-22-1340.db.enc', new Date('2026-08-22T11:40:00.000Z'));
+  assert.equal(run().ok, true, 'the newest one is sealed');
+  assert.equal(run().unencrypted, false);
+  assert.equal(run().lastAt, '2026-08-22T11:40:00.000Z');
   done();
 });
 

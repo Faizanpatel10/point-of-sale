@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import { openDatabase } from './lib/db.js';
 import { migrate } from './lib/migrate.js';
-import { startBackupSchedule } from './lib/backup.js';
+import { startBackupSchedule, sealingPassphrase } from './lib/backup.js';
 import { NOBODY, verifyPin } from './lib/pin.js';
 import { findUserByName } from './lib/users.js';
 import { createSession, destroySession, tokenFromRequest } from './lib/session.js';
@@ -165,7 +165,7 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
 if (import.meta.main) {
   const db = openDatabase(process.env.DB_PATH);
   migrate(db, 'migrations');
-  startBackupSchedule(db, 'backups');
+  startBackupSchedule(db, 'backups', { passphrase: sealingPassphrase(process.env.BACKUP_PASSPHRASE) });
   // Loopback only: the till browser runs on this PC. Listening on every
   // interface would put the catalogue and sales on the shop wifi.
   const port = process.env.PORT;

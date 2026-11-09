@@ -127,6 +127,28 @@ test('a sealed USB backup restores with the passphrase', () => {
   }
 });
 
+test('a sealed hourly backup restores with the BACKUP_PASSPHRASE it was sealed with', () => {
+  const it = shop();
+
+  try {
+    const db = openDatabase(it.livePath);
+    const sealed = backupDatabase(db, it.backups, new Date(2026, 7, 22, 9, 0), 'correct horse battery');
+    db.prepare('INSERT INTO categories (name) VALUES (?)').run('Mid-sale');
+    db.close();
+
+    const { integrity } = restoreDatabase({
+      backupPath: sealed,
+      passphrase: 'correct horse battery',
+      livePath: it.livePath,
+      safetyDirectory: it.backups,
+    });
+    assert.equal(integrity, 'ok');
+    assert.deepEqual(it.live(), ['Today', 'Yesterday']);
+  } finally {
+    it.clean();
+  }
+});
+
 test('a sealed backup with the wrong passphrase, or none, is refused and the shop keeps what it has', () => {
   const it = shop();
 
