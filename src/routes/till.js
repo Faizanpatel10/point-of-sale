@@ -2,7 +2,7 @@ import express from 'express';
 import { findByBarcode, searchByName, listTiles } from '../lib/products.js';
 import { addLine, changeQty, changePrice, removeLine, cartTotal, cartItemCount, lineTotalFor } from '../lib/cart.js';
 import { verifyManager, managerRefusal } from '../lib/users.js';
-import { paymentsTotal } from '../lib/payment.js';
+import { paymentsTotal, changeDue } from '../lib/payment.js';
 import { completeSale } from '../lib/sales.js';
 import { parseWeight } from '../lib/weight.js';
 import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/money.js';
@@ -107,7 +107,7 @@ export function tillRoutes(db, health) {
   // Runs after every payment and adjustment. The sale is recorded the moment
   // nothing is owed — completeSale enforces the balance again in the database
   // layer, so this cannot drift from that rule.
-  const settleIfPaid = (userId, changeCents) => {
+  const settleIfPaid = (userId, changeCents, cashTenderedCents = 0) => {
     if (cart.length === 0 || remaining() !== 0) return;
 
     const saleId = completeSale(db, { cart, payments, adjustments, userId });
@@ -119,6 +119,7 @@ export function tillRoutes(db, health) {
       saleId,
       number: sale_number,
       changeCents,
+      cashTenderedCents,
       totalCents: cartTotal(cart),
       itemCount: cartItemCount(cart),
       datetime,
@@ -175,6 +176,8 @@ export function tillRoutes(db, health) {
       totalCents: cartTotal(cart),
       itemCount: lastSale && cart.length === 0 ? lastSale.itemCount : cartItemCount(cart),
       remainingCents: remaining(),
+      exactCashCents: roundToFiveCents(remaining()),
+      adjustments,
       tenderedCents,
       parked: listHeld(db),
       lastSale,
@@ -513,9 +516,9 @@ export function tillRoutes(db, health) {
             authorised_by: userId,
           });
         }
-        const changeCents = tendered - roundedDue;
+        const changeCents = changeDue(tendered, roundedDue);
         tenderedCents = 0;
-        settleIfPaid(userId, changeCents);
+        settleIfPaid(userId, changeCents, tendered);
       } else {
         // A part payment toward a split, recorded exactly as handed over.
         // Only the amount that closes a sale rounds to the nearest 5c.

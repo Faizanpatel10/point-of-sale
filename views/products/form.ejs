@@ -29,6 +29,9 @@
           <span class="money-prefix" aria-hidden="true">R</span>
           <input id="product-price" class="money-box" name="price" value="<%= priceRands %>" inputmode="decimal" required />
         </span>
+        <% if (suggestion) { %>
+          <small><%= t('products.suggestedPrefix') %> <%= suggestion.markup %>% <%= t('products.suggestedSuffix') %> <%= suggestion.rands %></small>
+        <% } %>
       </p>
 
       <p>

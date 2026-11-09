@@ -81,7 +81,7 @@
     </section>
 
     <section>
-      <h2><%= t('till.payEft') %></h2>
+      <h2><%= t('till.otherPay') %>: <%= t('till.payEft') %></h2>
       <form method="post" action="/till/pay">
         <button type="submit" name="method" value="EFT"><%= t('till.payEft') %></button>
       </form>
@@ -95,6 +95,7 @@
       </form>
 
       <% if (parked.length > 0) { %>
+        <h3><%= t('till.held') %></h3>
         <ul>
           <% parked.forEach(function (held) { %>
             <% if (held.damaged) { %>
@@ -161,6 +162,14 @@
         <p><a href="/shift/open"><%= t('shift.open') %></a></p>
       </section>
     <% } %>
+
+    <%# The how-to lives here so the till shows only what is pressed in a sale. %>
+    <section>
+      <h2><%= t('till.helpTitle') %></h2>
+      <p><%= t('till.entryHelp') %></p>
+      <p><%= t('till.amountToPayHelp') %></p>
+      <p><%= t('till.tenderFirst') %></p>
+    </section>
 
     <section>
       <h2><%= t('account.title') %></h2>

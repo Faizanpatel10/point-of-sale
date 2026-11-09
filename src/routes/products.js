@@ -14,7 +14,7 @@ import {
   listBarcodes,
 } from '../lib/products.js';
 import { changeProductPrice } from '../lib/prices.js';
-import { formatRands, parseRands } from '../lib/money.js';
+import { formatRands, parseRands, addPercentage } from '../lib/money.js';
 import { importProducts } from '../lib/import-products.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
@@ -117,8 +117,22 @@ export function productRoutes(db) {
         product.units_per_parent
     );
 
+  // What the category's markup would make the shelf price, from the cost of
+  // one unit. Shown beside the price, never written into it: the owner always
+  // has the final say.
+  const suggestedPrice = (product) => {
+    if (!product.id || !product.category_id) return null;
+    const markup = db
+      .prepare('SELECT default_markup_pct FROM categories WHERE id = ?')
+      .get(product.category_id)?.default_markup_pct;
+    const unitCost = product.parent_product_id ? costPerChildUnit(db, product.id) : product.cost_cents;
+    if (markup == null || !(unitCost > 0)) return null;
+    return { markup, rands: formatRands(addPercentage(unitCost, markup)) };
+  };
+
   const renderForm = (response, { product, action, title, error = null, status = 200 }) =>
     response.status(status).render('products/form', {
+      suggestion: suggestedPrice(product),
       product,
       action,
       title,

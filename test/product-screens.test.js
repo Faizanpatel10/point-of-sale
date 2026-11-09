@@ -590,6 +590,29 @@ test('POST /products/:id/reactivate brings a product back', async () => {
   }
 });
 
+test('the edit form suggests a price at the category markup, without setting it', async () => {
+  const db = freshDatabase();
+  const category = db
+    .prepare("INSERT INTO categories (name, default_markup_pct) VALUES ('Groceries test', 25)")
+    .run().lastInsertRowid;
+  const priced = createProduct(db, {
+    name: 'Samp 1kg', sell_by: 'EACH', vat_code: 'ZER', price_cents: 2000, cost_cents: 1750, category_id: category,
+  });
+  const noCost = createProduct(db, { name: 'Salt', sell_by: 'EACH', vat_code: 'ZER', price_cents: 900, category_id: category });
+  const { server, base, cookie } = await startApp(db);
+
+  try {
+    const html = await (await get(base, `/products/${priced}/edit`, cookie)).text();
+    assert.ok(html.includes('Suggested at the 25% category markup: R21.88'), '1750c + 25% = 2187.5c, half up');
+    assert.match(html, /value="20\.00"/, 'the price itself is left as it is');
+
+    const blank = await (await get(base, `/products/${noCost}/edit`, cookie)).text();
+    assert.equal(blank.includes('Suggested at the'), false, 'no cost, no suggestion');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('GET /products/:id/edit prefills the form', async () => {
   const db = freshDatabase();
   const id = createProduct(db, {

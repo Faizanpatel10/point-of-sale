@@ -45,10 +45,11 @@
         above everything else because it is where the whole day is spent. %>
     <form method="post" action="/till/enter" id="entry-form">
       <label for="entry" class="box-label"><%= t('till.entry') %></label>
-      <input id="entry" name="entry" autocomplete="off" <%= asking ? '' : 'autofocus data-focus' %> />
+      <input id="entry" name="entry" autocomplete="off" placeholder="<%= t('till.barcode') %>" <%= asking ? '' : 'autofocus data-focus' %> />
     </form>
 
     <% if (search !== '') { %>
+      <p class="results-label"><%= t('till.search') %>: <%= search %></p>
       <ul class="results">
         <% results.forEach(function (product) { %>
           <li>
@@ -82,6 +83,7 @@
     <div class="layout">
       <section class="cart-pane">
         <%# settled is computed once above, so the pay pane can hide too. %>
+        <p class="total-label"><%= t('till.total') %></p>
         <p class="total<%= settled ? ' settled' : '' %>" id="total"><%= formatRands(totalCents) %></p>
 
         <% if (settled) { %>
@@ -96,7 +98,10 @@
           <p class="sale-when"><%= lastSale.when || '' %></p>
 
           <p class="change-label"><%= t('till.changeDue') %></p>
-          <p class="change" id="change"><%= formatRands(lastSale.changeCents) %></p>
+          <p class="change" id="change" aria-label="<%= t('till.change') %>"><%= formatRands(lastSale.changeCents) %></p>
+          <% if (lastSale.cashTenderedCents > 0) { %>
+            <p class="change-tendered" id="tendered"><%= t('till.tendered') %> <%= formatRands(lastSale.cashTenderedCents) %></p>
+          <% } %>
           <p class="change-sale">
             <a href="/sales/<%= lastSale.saleId %>/receipt?change=<%= lastSale.changeCents %>">
               <%= t('till.printReceipt') %>
@@ -209,6 +214,20 @@
               <% }); %>
             </tbody>
           </table>
+
+          <%# Stored positive as the amount not collected, so it shows as a
+              minus; a cash rounding that collected extra shows as a plus. %>
+          <% if (adjustments.length > 0) { %>
+            <p class="adjustments-label"><%= t('till.adjustments') %></p>
+            <ul class="adjustments">
+              <% adjustments.forEach(function (adjustment) { %>
+                <li>
+                  <%= { ROUNDING: t('till.roundDown'), DISCOUNT: t('till.discount'), GIVEAWAY: t('till.giveaway') }[adjustment.type] %>
+                  <%= (adjustment.amount_cents > 0 ? '-' : '+') + formatRands(Math.abs(adjustment.amount_cents)) %>
+                </li>
+              <% }); %>
+            </ul>
+          <% } %>
         <% } %>
       </section>
 
@@ -263,6 +282,7 @@
                   <input id="amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" />
                 </div>
                 <button type="button" id="clear-amount" class="quiet"><%= t('till.clearTender') %></button>
+                <button type="button" id="exact-amount" class="quiet" data-amount="<%= formatRands(exactCashCents).slice(1) %>"><%= t('till.exact') %></button>
               </div>
               <button type="submit" class="pay pay-cash" name="method" value="CASH"><%= t('till.payCash') %></button>
               <div class="pay-methods">
@@ -332,6 +352,14 @@
         if (clearAmount && amount) {
           clearAmount.addEventListener('click', function () {
             amount.value = '';
+            amount.focus();
+          });
+        }
+
+        var exactAmount = document.getElementById('exact-amount');
+        if (exactAmount && amount) {
+          exactAmount.addEventListener('click', function () {
+            amount.value = exactAmount.dataset.amount;
             amount.focus();
           });
         }
