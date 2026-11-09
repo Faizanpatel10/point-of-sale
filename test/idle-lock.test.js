@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { join } from 'node:path';
-import { createSession, getSession, destroySession, IDLE_LOCK_MS } from '../src/lib/session.js';
+import { createSession, getSession, destroySession, sessionCount, IDLE_LOCK_MS } from '../src/lib/session.js';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
@@ -24,6 +24,14 @@ test('the till locks after an hour with nobody touching it', () => {
   );
   assert.equal(getSession(token, start + 59 * MINUTE + 59 * MINUTE + 61 * MINUTE), null, 'an hour of nothing');
   assert.equal(getSession(token, start), null, 'and it stays locked; turning a clock back does not reopen it');
+});
+
+test('a session left past the lock is forgotten at the next sign-in, not kept for ever', () => {
+  createSession(8, Date.parse('2026-10-12T08:00:00.000Z'));
+  assert.ok(sessionCount() >= 1);
+
+  createSession(9, Date.parse('2100-01-01T00:00:00.000Z'));
+  assert.equal(sessionCount(), 1, 'only the one just made is left');
 });
 
 test('a half-rung sale is still there after the lock and signing back in', async () => {

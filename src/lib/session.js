@@ -9,11 +9,18 @@ const lastUsed = new Map();
 export const IDLE_LOCK_MS = 60 * 60 * 1000;
 
 export function createSession(userId, now = Date.now()) {
+  // Sessions nobody came back to would otherwise sit in memory until restart.
+  for (const [token, used] of lastUsed) {
+    if (now - used > IDLE_LOCK_MS) destroySession(token);
+  }
+
   const token = randomBytes(32).toString('hex');
   sessions.set(token, { userId });
   lastUsed.set(token, now);
   return token;
 }
+
+export const sessionCount = () => sessions.size;
 
 export function getSession(token, now = Date.now()) {
   const session = sessions.get(token);
