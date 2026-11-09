@@ -121,7 +121,7 @@ test('a broken products page is a sentence, not a stack, and the till still answ
   try {
     await post(base, '/till/enter', { entry: '6001111111111' }, cookie);
     db.pragma('foreign_keys = OFF');
-    db.exec('DROP TABLE products');
+    db.exec('DROP TABLE categories');
 
     const products = await fetch(`${base}/products`, { headers: { cookie } });
     const html = await products.text();

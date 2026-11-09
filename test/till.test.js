@@ -228,12 +228,35 @@ test('the tile grid keeps its set order on the grid screen', async () => {
   }
 });
 
-test('the till itself no longer carries the grid', async () => {
+test('the till carries the tile grid in its set order, and one tap rings a tile up', async () => {
+  const { db, cigarette, tomatoes } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await (await get(base, '/till')).text();
+    const grid = html.slice(html.indexOf('class="tiles"'));
+    assert.ok(html.includes('class="tiles"'), 'the grid is on the till');
+    assert.ok(grid.includes(`name="product_id" value="${cigarette}"`));
+    assert.ok(grid.includes(`name="product_id" value="${tomatoes}"`));
+    assert.ok(grid.indexOf('Single cigarette') < grid.indexOf('Tomatoes'), 'tile_order decides the order');
+    assert.equal(grid.includes('Brown bread'), false, 'only products put on the grid');
+
+    await post(base, '/till/add', { product_id: String(cigarette) });
+    assert.match(await (await get(base, '/till')).text(), /id="total"[\s\S]{0,80}?R3\.50/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('the products list leads a manager to the tile editor', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
   try {
-    assert.doesNotMatch(await (await get(base, '/till')).text(), /Single cigarette/);
+    const login = await post(base, '/login', { name: 'Nomsa', pin: '2648' }, '');
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
+    assert.ok((await (await get(base, '/products', cookie)).text()).includes('href="/products/tiles"'));
+    assert.equal((await (await get(base, '/products')).text()).includes('href="/products/tiles"'), false, 'not a cashier');
   } finally {
     await stopApp(server, db);
   }

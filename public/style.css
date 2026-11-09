@@ -282,7 +282,7 @@ form.inline label {
 /* Till layout ------------------------------------------------------- */
 
 /* Two panes: the sale on the left, what to do about it on the right. The
-   tile grid is gone — the one input box replaced it. */
+   tile grid sits above both, under the one input box. */
 body.till {
   max-width: none;
 }

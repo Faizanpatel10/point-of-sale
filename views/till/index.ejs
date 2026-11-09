@@ -63,6 +63,22 @@
       </ul>
     <% } %>
 
+    <%# Things with no barcode — loose sweets, single cigarettes, the baker's
+        bread — one tap each. The order is set on the tile editor. %>
+    <% if (tiles.length > 0 && !settled) { %>
+      <div class="tiles">
+        <% tiles.forEach(function (product) { %>
+          <form method="post" action="/till/add">
+            <input type="hidden" name="product_id" value="<%= product.id %>" />
+            <button type="submit">
+              <%= product.name %><br />
+              <%= formatRands(product.price_cents) %><%= product.sell_by === 'WEIGHT' ? ' / kg' : '' %>
+            </button>
+          </form>
+        <% }); %>
+      </div>
+    <% } %>
+
     <div class="layout">
       <section class="cart-pane">
         <%# settled is computed once above, so the pay pane can hide too. %>

@@ -118,7 +118,7 @@ test('the rarely-used controls are not on the till', async () => {
   }
 });
 
-test('the keypad and the tile grid are gone, the Amount box stays', async () => {
+test('the keypad is gone, the Amount box stays', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
@@ -127,8 +127,6 @@ test('the keypad and the tile grid are gone, the Amount box stays', async () => 
 
     assert.doesNotMatch(html, /class="keypad"/, 'twelve buttons removed');
     assert.doesNotMatch(html, /data-key=/);
-    assert.doesNotMatch(html, /class="tiles"/, 'the one box replaced the grid');
-    assert.doesNotMatch(html, /Single cigarette/, 'no tiled product on the till');
 
     // Still needed: this is how a cashier tenders R25 in mixed cash.
     assert.match(html, /id="amount"/);

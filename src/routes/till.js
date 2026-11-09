@@ -1,5 +1,5 @@
 import express from 'express';
-import { findByBarcode, searchByName } from '../lib/products.js';
+import { findByBarcode, searchByName, listTiles } from '../lib/products.js';
 import { addLine, changeQty, changePrice, removeLine, cartTotal, cartItemCount, lineTotalFor } from '../lib/cart.js';
 import { verifyManager, managerRefusal } from '../lib/users.js';
 import { paymentsTotal } from '../lib/payment.js';
@@ -171,6 +171,7 @@ export function tillRoutes(db, health) {
       isOwner: userFromRequest(db, request)?.role === 'owner',
       canReport: ['owner', 'manager'].includes(userFromRequest(db, request)?.role),
       results: search === '' ? [] : searchByName(db, search),
+      tiles: listTiles(db),
       totalCents: cartTotal(cart),
       itemCount: lastSale && cart.length === 0 ? lastSale.itemCount : cartItemCount(cart),
       remainingCents: remaining(),
