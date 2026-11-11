@@ -1,4 +1,5 @@
 import { Refusal } from './refusal.js';
+import { t } from './strings.js';
 
 const DEFAULTS = {
   name_gu: null,
@@ -31,7 +32,10 @@ export function createProduct(db, fields) {
   return result.lastInsertRowid;
 }
 
+// The till only reads an all-digit entry as a barcode, so anything else saved
+// here could never be scanned.
 export function addBarcode(db, productId, barcode) {
+  if (!/^\d{1,20}$/.test(String(barcode ?? ''))) throw new Refusal('INVALID', t('products.barcodeBad'));
   const result = db
     .prepare('INSERT INTO product_barcodes (product_id, barcode) VALUES (?, ?)')
     .run(productId, barcode);
@@ -83,8 +87,18 @@ export function linkChildProduct(db, childId, parentId, unitsPerParent) {
 
   // One level only, enforced from both ends: the parent may not itself be a
   // broken unit, and a product that already has children may not become one.
+  // A divisor in costPerChildUnit: zero or text would make the unit cost
+  // infinite or NaN.
+  if (!/^[1-9]\d{0,5}$/.test(String(unitsPerParent ?? ''))) {
+    throw new Refusal('INVALID', t('products.unitsBad'));
+  }
+
+  const child = db.prepare('SELECT sell_by FROM products WHERE id = ?').get(childId);
+  if (child?.sell_by === 'WEIGHT') throw new Refusal('INVALID', t('products.weighedNoPack'));
+
   const parent = db.prepare('SELECT parent_product_id FROM products WHERE id = ?').get(parentId);
-  if (parent?.parent_product_id != null) {
+  if (!parent) throw new Refusal('INVALID', t('products.parentMissing'));
+  if (parent.parent_product_id != null) {
     throw new Refusal('INVALID', 'Pack breaking is one level deep: that pack is already a broken unit');
   }
 
@@ -97,7 +111,7 @@ export function linkChildProduct(db, childId, parentId, unitsPerParent) {
 
   return db
     .prepare('UPDATE products SET parent_product_id = ?, units_per_parent = ? WHERE id = ?')
-    .run(parentId, unitsPerParent, childId).changes;
+    .run(parentId, Number(unitsPerParent), childId).changes;
 }
 
 // Cost of one broken-out unit, in whole cents.

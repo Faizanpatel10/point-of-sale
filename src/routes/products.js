@@ -35,10 +35,14 @@ const VAT_CODES = ['STD', 'ZER', 'EXE'];
 function fieldsFromForm(body) {
   const vatCode = String(body.vat_code ?? '');
   if (!VAT_CODES.includes(vatCode)) throw new Refusal('INVALID', t('products.vatNeeded'));
+  const name = String(body.name ?? '').trim();
+  if (name === '') throw new Refusal('INVALID', t('products.nameNeeded'));
+  const sellBy = String(body.sell_by ?? 'EACH');
+  if (sellBy !== 'EACH' && sellBy !== 'WEIGHT') throw new Refusal('INVALID', t('products.sellByNeeded'));
 
   return {
-    name: body.name,
-    sell_by: body.sell_by ?? 'EACH',
+    name,
+    sell_by: sellBy,
     vat_code: vatCode,
     // Left as the submitted string: the column has INTEGER affinity, so SQLite
     // stores it as a number without any conversion here.
@@ -299,10 +303,23 @@ export function productRoutes(db) {
 
     // One transaction: a product without its barcode would be invisible to the
     // scan that created it.
-    db.transaction(() => {
-      const id = createProduct(db, fields);
-      addBarcode(db, id, barcode);
-    })();
+    try {
+      db.transaction(() => {
+        const id = createProduct(db, fields);
+        addBarcode(db, id, barcode);
+      })();
+    } catch (error) {
+      if (!isRefusal(error)) throw error;
+      return response.status(400).render('products/quick-add', {
+        barcode,
+        existing,
+        returnTo: request.body.return === 'till' ? 'till' : '',
+        error: error.message,
+        values: request.body,
+        formatRands,
+        t,
+      });
+    }
 
     return response.redirect(returnPath(request.body.return, barcode));
   });

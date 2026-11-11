@@ -1,6 +1,6 @@
 import { parseRands } from './money.js';
 import { createProduct, addBarcode, findAnyByBarcode } from './products.js';
-import { Refusal } from './refusal.js';
+import { Refusal, isRefusal } from './refusal.js';
 
 const VAT = new Set(['STD', 'ZER', 'EXE']);
 const SELL_BY = new Set(['EACH', 'WEIGHT']);
@@ -173,7 +173,12 @@ export function importProducts(db, csvText) {
       created += 1;
 
       for (const barcode of codes) {
-        addBarcode(db, id, barcode);
+        try {
+          addBarcode(db, id, barcode);
+        } catch (error) {
+          if (!isRefusal(error)) throw error;
+          throw new Refusal('INVALID', `Line ${line}: ${error.message}`);
+        }
         barcodes += 1;
       }
     }
