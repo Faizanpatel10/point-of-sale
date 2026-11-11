@@ -323,7 +323,7 @@ export function productRoutes(db) {
     const positions = Object.entries(request.body).filter(([key]) => key.startsWith('order_'));
     const unreadable = positions.some(([, value]) => {
       const position = String(value).trim();
-      return position !== '' && !/^[1-9]\d*$/.test(position);
+      return position !== '' && !/^[1-9]\d{0,3}$/.test(position);
     });
     if (unreadable) return showTiles(response, { error: t('tiles.badPosition'), status: 400 });
 

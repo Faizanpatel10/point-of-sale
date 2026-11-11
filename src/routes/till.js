@@ -287,7 +287,13 @@ export function tillRoutes(db, health) {
     // gives an exact figure. A barcode cannot contain a point, so this form
     // never needs the catalogue asked first.
     if (/^\d+(\.\d{1,2})?$/.test(entry)) {
-      const cents = parseRands(entry);
+      let cents;
+      try {
+        cents = parseRands(entry);
+      } catch (error) {
+        if (!isRefusal(error, 'BAD_AMOUNT')) throw error;
+        return showTill(request, response, { status: 400, error: t('till.badAmount') });
+      }
       // Zero is a mis-key, not a giveaway. Those go through the giveaway
       // button, which records a reason and who allowed it.
       if (cents > 0) cart = addLine(cart, OPEN_PRICE_ITEM(cents), 1);
@@ -332,8 +338,9 @@ export function tillRoutes(db, health) {
 
     // Digits only, checked before parsing. parseInt reads "2.9" as 2 and would
     // quietly charge for two of something the cashier meant three of; grams
-    // would round the same way. Anything else leaves the sale as it was.
-    if (Number.isInteger(index) && /^\d+$/.test(typed)) {
+    // would round the same way. Six digits at most, so the line total stays an
+    // exact integer. Anything else leaves the sale as it was.
+    if (Number.isInteger(index) && /^\d{1,6}$/.test(typed)) {
       cart = changeQty(cart, index, Number.parseInt(typed, 10));
     }
 

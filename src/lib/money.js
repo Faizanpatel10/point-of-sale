@@ -1,6 +1,8 @@
 import { Refusal } from './refusal.js';
 
-const RANDS_PATTERN = /^R?\d+(\.\d{1,2})?$/;
+// At most R9,999,999.99. Times the largest quantity the till accepts (six
+// digits) that stays inside the range where JavaScript integers are exact.
+const RANDS_PATTERN = /^R?\d{1,7}(\.\d{1,2})?$/;
 
 export function parseRands(input) {
   if (!RANDS_PATTERN.test(input)) {

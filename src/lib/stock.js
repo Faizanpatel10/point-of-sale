@@ -25,14 +25,14 @@ function requiredReason(reason) {
 }
 
 function positiveQty(qty) {
-  if (!Number.isInteger(qty) || qty <= 0) {
+  if (!Number.isSafeInteger(qty) || qty <= 0) {
     throw new Refusal('INVALID', 'Quantity must be a whole number greater than zero.');
   }
   return qty;
 }
 
 function wholeQty(qty) {
-  if (!Number.isInteger(qty) || qty < 0) {
+  if (!Number.isSafeInteger(qty) || qty < 0) {
     throw new Refusal('INVALID', 'Quantity must be a whole number.');
   }
   return qty;
@@ -108,7 +108,7 @@ export function listStock(db, search = '') {
 }
 
 export function setReorderLevel(db, { productId, level }) {
-  if (level !== null && (!Number.isInteger(level) || level < 0)) {
+  if (level !== null && (!Number.isSafeInteger(level) || level < 0)) {
     throw new Refusal('INVALID', 'A reorder level must be a whole number.');
   }
   db.prepare('UPDATE products SET reorder_level = ? WHERE id = ?').run(level, productId);

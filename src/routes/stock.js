@@ -19,7 +19,7 @@ import { Refusal, isRefusal, isRefusalOrConstraint } from '../lib/refusal.js';
 
 function parseUnits(typed) {
   const raw = String(typed ?? '').trim();
-  if (!/^\d+$/.test(raw)) {
+  if (!/^\d{1,6}$/.test(raw)) {
     throw new Refusal('BAD_QTY', 'bad-qty');
   }
   return Number(raw);
