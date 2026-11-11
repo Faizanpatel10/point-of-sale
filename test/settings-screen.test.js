@@ -186,7 +186,7 @@ test('what the owner saves is what the receipt prints', async () => {
 
     assert.match(receipt, /Mad Mo Spaza/);
     assert.match(receipt, /12 Main Rd, Azaadville/);
-    assert.match(receipt, /VAT No: 4123456789/);
+    assert.doesNotMatch(receipt, /VAT/, 'a payment receipt shows no VAT');
     const totalLine = receipt.split('\n').find((line) => line.includes('TOTAL'));
     assert.equal(totalLine.trim().length, 48, 'and it printed at 80mm width');
   } finally {

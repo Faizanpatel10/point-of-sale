@@ -159,7 +159,7 @@ test('the printer bytes are ESC/POS: initialise, text, feed, cut', () => {
   assert.ok(bytes.includes(Buffer.from('Sale 0001')), 'the receipt text is in the middle');
 });
 
-test('the receipt carries the address and VAT number for a tax invoice', () => {
+test('the payment receipt carries the address but not the VAT number', () => {
   const { db, userId, bread } = shop();
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('shop_name', 'Mad Mo Spaza');
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('shop_address', '12 Main Rd, Azaadville');
@@ -168,7 +168,7 @@ test('the receipt carries the address and VAT number for a tax invoice', () => {
   const text = receiptText(receiptData(db, breadSale(db, userId, bread)));
 
   assert.match(text, /12 Main Rd, Azaadville/);
-  assert.match(text, /VAT No: 4123456789/);
+  assert.doesNotMatch(text, /VAT/);
 });
 
 test('the paper width comes from settings, not a number in the code', () => {

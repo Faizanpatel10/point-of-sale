@@ -8,7 +8,6 @@ import { vatInPriceCents } from './vat.js';
 const TYPE_LABELS = { ROUNDING: 'Rounding', DISCOUNT: 'Discount', GIVEAWAY: 'Giveaway' };
 const METHOD_LABELS = { CASH: 'Cash', CARD: 'Card', EFT: 'EFT', CREDIT: 'Credit' };
 const VAT_LABELS = { STD: 'VAT 15%', ZER: 'Zero-rated', EXE: 'Exempt' };
-const ABRIDGED_INVOICE_ABOVE_CENTS = 5000;
 
 export function receiptData(db, saleId) {
   const sale = db
@@ -100,15 +99,13 @@ export function receiptText(data, { width = data.widthColumns ?? 32, changeCents
   };
 
   const out = [centre(data.shopName)];
-  // The supplier's address and VAT number belong on a tax invoice, so they sit
-  // at the top where SARS and the customer both expect them.
   if (data.shopAddress) out.push(...wrap(data.shopAddress, width).map(centre));
-  if (data.vatNumber) out.push(centre(`VAT No: ${data.vatNumber}`));
+  // The shop pays the VAT out of its prices and never charges it to the
+  // customer, so only the full tax invoice a buyer needs shows any VAT.
+  if (data.invoice && data.vatNumber) out.push(centre(`VAT No: ${data.vatNumber}`));
   out.push(divider);
-  // Above R50 every slip is at least an abridged tax invoice; at R50 or less
-  // it is a till slip, which still shows the VAT.
-  if (data.invoice || data.totalCents > ABRIDGED_INVOICE_ABOVE_CENTS) out.push(centre('TAX INVOICE'));
   if (data.invoice) {
+    out.push(centre('TAX INVOICE'));
     out.push(...wrap(`Customer: ${data.invoice.name}`, width));
     out.push(...wrap(data.invoice.address, width));
     if (data.invoice.vatNumber) out.push(`Customer VAT No: ${data.invoice.vatNumber}`);
@@ -138,8 +135,10 @@ export function receiptText(data, { width = data.widthColumns ?? 32, changeCents
 
   out.push(divider);
   out.push(row('TOTAL', formatRands(data.totalCents)));
-  const vatCents = sumCents(data.lines.map((line) => vatInPriceCents(line.line_total_cents, line.vat_code)));
-  out.push(row('VAT included', formatRands(vatCents)));
+  if (data.invoice) {
+    const vatCents = sumCents(data.lines.map((line) => vatInPriceCents(line.line_total_cents, line.vat_code)));
+    out.push(row('VAT included', formatRands(vatCents)));
+  }
   for (const adjustment of data.adjustments) {
     out.push(row(TYPE_LABELS[adjustment.type], signedRands(adjustment.amount_cents)));
   }

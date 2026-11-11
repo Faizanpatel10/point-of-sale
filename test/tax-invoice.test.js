@@ -132,34 +132,32 @@ test('a sale of R5,000 or less prints no customer block', () => {
   db.close();
 });
 
-// The spec's three tiers: R50 or less is a till slip showing the VAT, up to
-// R5,000 an abridged tax invoice, above that the full one.
+// The shop pays the VAT out of its own prices and never charges it to the
+// customer, so the owner decided a payment receipt says nothing about VAT.
+// Only the full tax invoice above R5,000, which a buyer needs, shows it.
 const slipFor = (product) => {
   const { db, userId } = shop();
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('vat_number', '4123456789');
   const saleId = completeSale(db, { cart: addLine([], product, 1), payments: [cash(product.price_cents)], userId });
   const lines = receiptText(receiptData(db, saleId), { width: 32 }).split('\n');
   db.close();
   return lines;
 };
 
-test('a slip of R50 or less shows the VAT charged but is not headed Tax Invoice', () => {
-  const lines = slipFor({ ...FRIDGE, name: 'Airtime', price_cents: 2300 });
-  assert.ok(lines.includes('VAT included'.padEnd(32 - 'R3.00'.length) + 'R3.00'));
-  assert.ok(!lines.some((line) => line.includes('TAX INVOICE')));
+test('a payment receipt of R5,000 or less says nothing about VAT', () => {
+  for (const price_cents of [2300, 11500, 500000]) {
+    const lines = slipFor({ ...FRIDGE, name: 'Paraffin 5L', price_cents });
+    assert.ok(!lines.some((line) => line.includes('VAT')), `${price_cents} cents:\n${lines.join('\n')}`);
+    assert.ok(!lines.some((line) => line.includes('TAX INVOICE')), `${price_cents} cents`);
+  }
 });
 
-test('a slip over R50 is an abridged tax invoice: headed Tax Invoice, with the VAT', () => {
-  const lines = slipFor({ ...FRIDGE, name: 'Paraffin 5L', price_cents: 11500 });
-  assert.ok(lines.some((line) => line.trim() === 'TAX INVOICE'));
-  assert.ok(lines.includes('VAT included'.padEnd(32 - 'R15.00'.length) + 'R15.00'));
-  assert.ok(!lines.some((line) => line.includes('Customer')), 'no customer block below R5,000');
-  assert.ok(!lines.some((line) => line.trim().startsWith('VAT 15%')), 'no VAT under each line below R5,000');
-});
-
-test('the full tax invoice is headed Tax Invoice once', () => {
+test('the full tax invoice is headed Tax Invoice once and carries the shop VAT number', () => {
   const { db, userId } = shop();
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('vat_number', '4123456789');
   const lines = bigSaleReceipt(db, userId).split('\n');
   assert.equal(lines.filter((line) => line.trim() === 'TAX INVOICE').length, 1);
+  assert.ok(lines.some((line) => line.trim() === 'VAT No: 4123456789'));
   db.close();
 });
 
