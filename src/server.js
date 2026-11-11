@@ -33,6 +33,20 @@ import { listenLoopback } from './lib/listen.js';
 import { afterTillBind } from './lib/open-browser.js';
 
 const LOCAL_HOSTNAMES = ['127.0.0.1', 'localhost'];
+const MAX_FIELD_LENGTH = 1000;
+
+// Inline scripts and styles are the views' own; nothing is loaded from
+// anywhere but this PC.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "form-action 'self'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
 
 export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // Each test boots a fresh app; the attempt count must not leak between them.
@@ -51,20 +65,40 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // default 100kb body, and the till never posts anything that size.
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
+  // Every screen reads fields as text. Express 5 leaves the body undefined for
+  // anything that is not a form, and makes a field posted twice an array.
+  // Only the catalogue import is allowed to be long.
+  app.use((request, response, next) => {
+    request.body ??= {};
+    for (const [key, value] of Object.entries(request.body)) {
+      if (Array.isArray(value)) request.body[key] = value[value.length - 1];
+      if (key !== 'csv' && String(request.body[key]).length > MAX_FIELD_LENGTH) {
+        return response.status(400).type('text').send(t('security.fieldTooLong'));
+      }
+    }
+    return next();
+  });
+
   // Loopback binding keeps other machines out, but a web page open on this PC
   // can still reach 127.0.0.1: by pointing its own domain at it (caught by
   // the Host check) or by posting a form at it (caught by the Origin check;
-  // same-site cookies do not cover another port on this PC).
+  // same-site cookies do not cover another port on this PC). A GET has no
+  // Origin, so the browser's Sec-Fetch-Site covers those: /till/added changes
+  // the sale. Scripts on this PC send no such header and are let through.
   app.use((request, response, next) => {
     response.set({
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "frame-ancestors 'none'",
+      'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+      'Referrer-Policy': 'same-origin',
     });
 
     const host = request.headers.host ?? '';
     if (!LOCAL_HOSTNAMES.includes(request.hostname)) {
       return response.status(403).type('text').send(t('security.foreignHost'));
+    }
+    if (['cross-site', 'same-site'].includes(request.headers['sec-fetch-site'])) {
+      return response.status(403).type('text').send(t('security.foreignSite'));
     }
     const origin = request.headers.origin;
     if (!['GET', 'HEAD'].includes(request.method) && origin !== undefined && origin !== `http://${host}`) {
@@ -75,6 +109,13 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   // Served from the shop's own machine. Nothing in this system is fetched
   // from the internet at the moment it is needed.
   app.use(express.static('public'));
+
+  // After the static files, so only pages get it. One PC, several people:
+  // Back after a sign-out must not show the last customer's page.
+  app.use((request, response, next) => {
+    response.set('Cache-Control', 'no-store');
+    next();
+  });
 
   // Answers only if the database does. The fuller checks are on /checks.
   app.get('/health', (request, response) => {

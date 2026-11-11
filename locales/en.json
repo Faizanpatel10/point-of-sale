@@ -119,6 +119,8 @@
   "login.locked": "Too many wrong PINs. Wait a minute, then try again.",
   "security.foreignHost": "This till only answers to this PC. Open it at http://127.0.0.1.",
   "security.foreignOrigin": "That form did not come from the till, so nothing was done.",
+  "security.foreignSite": "That request did not come from the till, so nothing was done.",
+  "security.fieldTooLong": "Something typed was far too long, so nothing was done.",
   "products.title": "Products",
   "products.search": "Search",
   "products.searchPlaceholder": "Name",

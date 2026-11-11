@@ -54,7 +54,7 @@ test('pages say nothing about the server and cannot be framed by another site', 
     assert.equal(headers['x-powered-by'], undefined);
     assert.equal(headers['x-content-type-options'], 'nosniff');
     assert.equal(headers['x-frame-options'], 'DENY');
-    assert.equal(headers['content-security-policy'], "frame-ancestors 'none'");
+    assert.ok(headers['content-security-policy'].includes("frame-ancestors 'none'"));
   } finally {
     await stopApp(server, db);
   }
@@ -110,3 +110,110 @@ test('a form posted from another origin is refused before it does anything', asy
     await stopApp(server, db);
   }
 });
+
+const HOST = (port) => ({ host: `127.0.0.1:${port}` });
+
+// Nothing in this system is fetched from elsewhere, so the browser can be told
+// to refuse anything that is: an injected script tag, a form aimed off the PC.
+test('the browser is told to load and post to this PC only', async () => {
+  const db = shop();
+  const { server, port } = await startApp(db);
+
+  try {
+    const { headers } = await send(port, { headers: HOST(port) });
+    const policy = headers['content-security-policy'];
+    for (const rule of ["default-src 'self'", "form-action 'self'", "base-uri 'none'", "object-src 'none'"]) {
+      assert.ok(policy.includes(rule), rule);
+    }
+    assert.equal(headers['referrer-policy'], 'same-origin');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// One PC, several people. Back after somebody signs out must not bring a
+// customer's page or a receipt out of the browser cache.
+test('pages are not kept in the browser cache, the stylesheet may be', async () => {
+  const db = shop();
+  const { server, port } = await startApp(db);
+
+  try {
+    assert.equal((await send(port, { headers: HOST(port) })).headers['cache-control'], 'no-store');
+    assert.notEqual((await send(port, { path: '/style.css', headers: HOST(port) })).headers['cache-control'], 'no-store');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// Same-site cookies still travel from a page served on another port of this
+// PC, and a GET has no Origin to check. The browser's own Sec-Fetch-Site says
+// where the request came from.
+test('a request started by another site or port is refused, even a GET', async () => {
+  const db = shop();
+  const { server, port } = await startApp(db);
+
+  try {
+    for (const site of ['cross-site', 'same-site']) {
+      const refused = await send(port, { path: '/health', headers: { ...HOST(port), 'sec-fetch-site': site } });
+      assert.equal(refused.status, 403, site);
+    }
+    for (const site of ['same-origin', 'none']) {
+      const allowed = await send(port, { path: '/health', headers: { ...HOST(port), 'sec-fetch-site': site } });
+      assert.equal(allowed.status, 200, site);
+    }
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a post that is not a form is refused like a wrong PIN, not a crash', async () => {
+  const db = shop();
+  const { server, port } = await startApp(db);
+
+  try {
+    const response = await send(port, {
+      method: 'POST',
+      headers: { ...HOST(port), 'content-type': 'application/json' },
+      body: '{"name":"Suraya","pin":"1357"}',
+    });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.location, '/login?failed=1');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// A double tap or Enter plus the button posts a field twice. Every screen reads
+// fields as text, so the last one typed is the one that counts.
+test('a field posted twice counts once, as the last value', async () => {
+  const db = shop();
+  const { server, port } = await startApp(db);
+
+  try {
+    const response = await send(port, {
+      method: 'POST',
+      headers: { ...HOST(port), 'content-type': FORM },
+      body: 'name=Nobody&name=Suraya&pin=1357',
+    });
+    assert.equal(response.headers.location, '/till');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('an absurdly long field is refused before any screen sees it', async () => {
+  const db = shop();
+  const { server, port } = await startApp(db);
+
+  try {
+    const response = await send(port, {
+      method: 'POST',
+      headers: { ...HOST(port), 'content-type': FORM },
+      body: `name=${'A'.repeat(5000)}&pin=1357`,
+    });
+    assert.equal(response.status, 400);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
