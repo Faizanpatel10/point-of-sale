@@ -129,7 +129,37 @@ test('a sale of R5,000 or less prints no customer block', () => {
   const text = receiptText(receiptData(db, saleId));
 
   assert.ok(!text.includes('Customer:'));
-  assert.ok(!text.includes('VAT included'));
+  db.close();
+});
+
+// The spec's three tiers: R50 or less is a till slip showing the VAT, up to
+// R5,000 an abridged tax invoice, above that the full one.
+const slipFor = (product) => {
+  const { db, userId } = shop();
+  const saleId = completeSale(db, { cart: addLine([], product, 1), payments: [cash(product.price_cents)], userId });
+  const lines = receiptText(receiptData(db, saleId), { width: 32 }).split('\n');
+  db.close();
+  return lines;
+};
+
+test('a slip of R50 or less shows the VAT charged but is not headed Tax Invoice', () => {
+  const lines = slipFor({ ...FRIDGE, name: 'Airtime', price_cents: 2300 });
+  assert.ok(lines.includes('VAT included'.padEnd(32 - 'R3.00'.length) + 'R3.00'));
+  assert.ok(!lines.some((line) => line.includes('TAX INVOICE')));
+});
+
+test('a slip over R50 is an abridged tax invoice: headed Tax Invoice, with the VAT', () => {
+  const lines = slipFor({ ...FRIDGE, name: 'Paraffin 5L', price_cents: 11500 });
+  assert.ok(lines.some((line) => line.trim() === 'TAX INVOICE'));
+  assert.ok(lines.includes('VAT included'.padEnd(32 - 'R15.00'.length) + 'R15.00'));
+  assert.ok(!lines.some((line) => line.includes('Customer')), 'no customer block below R5,000');
+  assert.ok(!lines.some((line) => line.trim().startsWith('VAT 15%')), 'no VAT under each line below R5,000');
+});
+
+test('the full tax invoice is headed Tax Invoice once', () => {
+  const { db, userId } = shop();
+  const lines = bigSaleReceipt(db, userId).split('\n');
+  assert.equal(lines.filter((line) => line.trim() === 'TAX INVOICE').length, 1);
   db.close();
 });
 
