@@ -15,7 +15,7 @@ const DEFAULTS = {
 
 export function createProduct(db, fields) {
   if (fields.sell_by === 'WEIGHT' && fields.parent_product_id != null) {
-    throw new Refusal('INVALID', 'A weighed product cannot be broken out of a pack');
+    throw new Refusal('INVALID', t('products.weighedNoPack'));
   }
 
   const result = db
@@ -82,7 +82,7 @@ export function linkChildProduct(db, childId, parentId, unitsPerParent) {
   // Compared as strings: ids arrive from a form as text and from the database
   // as numbers, and 3 !== '3' would let a product be its own parent.
   if (String(childId) === String(parentId)) {
-    throw new Refusal('INVALID', 'A product cannot be broken out of itself');
+    throw new Refusal('INVALID', t('products.selfParent'));
   }
 
   // One level only, enforced from both ends: the parent may not itself be a
@@ -99,14 +99,14 @@ export function linkChildProduct(db, childId, parentId, unitsPerParent) {
   const parent = db.prepare('SELECT parent_product_id FROM products WHERE id = ?').get(parentId);
   if (!parent) throw new Refusal('INVALID', t('products.parentMissing'));
   if (parent.parent_product_id != null) {
-    throw new Refusal('INVALID', 'Pack breaking is one level deep: that pack is already a broken unit');
+    throw new Refusal('INVALID', t('products.packIsUnit'));
   }
 
   const children = db
     .prepare('SELECT COUNT(*) AS n FROM products WHERE parent_product_id = ?')
     .get(childId).n;
   if (children > 0) {
-    throw new Refusal('INVALID', 'Pack breaking is one level deep: that product is already broken into units');
+    throw new Refusal('INVALID', t('products.hasUnits'));
   }
 
   return db

@@ -1,6 +1,10 @@
 import { parseRands } from './money.js';
 import { createProduct, addBarcode, findAnyByBarcode } from './products.js';
 import { Refusal, isRefusal } from './refusal.js';
+import { t } from './strings.js';
+
+// t() takes no parameters, so the line number is put in front here.
+const lineMessage = (line, text) => `${t('import.line')} ${line}: ${text}`;
 
 const VAT = new Set(['STD', 'ZER', 'EXE']);
 const SELL_BY = new Set(['EACH', 'WEIGHT']);
@@ -50,7 +54,7 @@ function parseCsv(text) {
   }
 
   if (quoted) {
-    throw new Refusal('INVALID', 'The list has a quote that never closes.');
+    throw new Refusal('INVALID', t('import.quoteOpen'));
   }
 
   if (field !== '' || row.length > 0) {
@@ -84,7 +88,7 @@ function columnIndex(header, name) {
 export function importProducts(db, csvText) {
   const rows = parseCsv(String(csvText ?? ''));
   if (rows.length === 0) {
-    throw new Refusal('INVALID', 'The list is empty.');
+    throw new Refusal('INVALID', t('import.empty'));
   }
 
   const header = rows[0].map((name) => String(name).trim().toLowerCase());
@@ -93,7 +97,7 @@ export function importProducts(db, csvText) {
   const vatCol = columnIndex(header, 'vat');
 
   if (nameCol === null || priceCol === null || vatCol === null) {
-    throw new Refusal('INVALID', 'The first line must name the columns name, price and vat.');
+    throw new Refusal('INVALID', t('import.columns'));
   }
 
   const barcodeCol = columnIndex(header, 'barcode');
@@ -113,25 +117,26 @@ export function importProducts(db, csvText) {
       const row = rows[i];
       const name = cell(row, nameCol);
       if (name === '') {
-        throw new Refusal('INVALID', `Line ${line}: a product needs a name.`);
+        throw new Refusal('INVALID', lineMessage(line, t('import.nameNeeded')));
       }
 
       const vat = cell(row, vatCol).toUpperCase();
       if (!VAT.has(vat)) {
-        throw new Refusal('INVALID', `Line ${line}: VAT must be STD, ZER, or EXE — it is never guessed.`);
+        throw new Refusal('INVALID', lineMessage(line, t('import.vatNeeded')));
       }
 
       let priceCents;
       try {
         priceCents = parseRands(cell(row, priceCol));
       } catch (error) {
-        throw new Refusal('INVALID', `Line ${line}: ${error.message}`);
+        if (!isRefusal(error)) throw error;
+        throw new Refusal('INVALID', lineMessage(line, t('import.badPrice')));
       }
 
       const sellByRaw = cell(row, sellByCol).toUpperCase();
       const sellBy = sellByRaw === '' ? 'EACH' : sellByRaw;
       if (!SELL_BY.has(sellBy)) {
-        throw new Refusal('INVALID', `Line ${line}: sold by must be EACH or WEIGHT.`);
+        throw new Refusal('INVALID', lineMessage(line, t('import.sellBy')));
       }
 
       let costCents = 0;
@@ -140,7 +145,8 @@ export function importProducts(db, csvText) {
         try {
           costCents = parseRands(costRaw);
         } catch (error) {
-          throw new Refusal('INVALID', `Line ${line}: ${error.message}`);
+          if (!isRefusal(error)) throw error;
+          throw new Refusal('INVALID', lineMessage(line, t('import.badCost')));
         }
       }
 
@@ -149,7 +155,7 @@ export function importProducts(db, csvText) {
       if (categoryName !== '') {
         const category = categoryOf.get(categoryName);
         if (!category) {
-          throw new Refusal('INVALID', `Line ${line}: no category named "${categoryName}".`);
+          throw new Refusal('INVALID', lineMessage(line, `${t('import.noCategory')} "${categoryName}".`));
         }
         categoryId = category.id;
       }
@@ -157,7 +163,7 @@ export function importProducts(db, csvText) {
       const codes = barcodesIn(cell(row, barcodeCol));
       for (const barcode of codes) {
         if (seen.has(barcode) || findAnyByBarcode(db, barcode)) {
-          throw new Refusal('INVALID', `Line ${line}: barcode ${barcode} is already in the shop.`);
+          throw new Refusal('INVALID', lineMessage(line, `${t('import.barcodeTaken')} ${barcode}`));
         }
         seen.add(barcode);
       }
@@ -177,7 +183,7 @@ export function importProducts(db, csvText) {
           addBarcode(db, id, barcode);
         } catch (error) {
           if (!isRefusal(error)) throw error;
-          throw new Refusal('INVALID', `Line ${line}: ${error.message}`);
+          throw new Refusal('INVALID', lineMessage(line, error.message));
         }
         barcodes += 1;
       }

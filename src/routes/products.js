@@ -18,7 +18,7 @@ import { formatRands, parseRands, addPercentage } from '../lib/money.js';
 import { importProducts } from '../lib/import-products.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
-import { Refusal, isRefusal, isRefusalOrConstraint } from '../lib/refusal.js';
+import { Refusal, isRefusal, isRefusalOrConstraint, refusalMessage } from '../lib/refusal.js';
 
 const BLANK_PRODUCT = {
   name: '',
@@ -91,7 +91,7 @@ function applyParentLink(db, childId, body) {
 
   const units = String(body.units_per_parent ?? '').trim();
   if (units === '') {
-    throw new Refusal('INVALID', 'A pack needs the number of units it breaks into');
+    throw new Refusal('INVALID', t('products.unitsNeeded'));
   }
 
   linkChildProduct(db, childId, parentId, units);
@@ -204,7 +204,7 @@ export function productRoutes(db) {
       importProducts(db, csv);
     } catch (error) {
       if (!isRefusalOrConstraint(error)) throw error;
-      return showImport(response, { csv, error: error.message, status: 400 });
+      return showImport(response, { csv, error: refusalMessage(error), status: 400 });
     }
 
     return response.redirect('/products');
@@ -223,7 +223,7 @@ export function productRoutes(db) {
         product: { ...BLANK_PRODUCT, ...request.body },
         action: '/products',
         title: t('products.newTitle'),
-        error: error.message,
+        error: refusalMessage(error),
         status: 400,
       });
     }
@@ -406,7 +406,7 @@ export function productRoutes(db) {
         product,
         action: `/products/${id}`,
         title: t('products.editTitle'),
-        error: error.message,
+        error: refusalMessage(error),
         status: 400,
       });
     }

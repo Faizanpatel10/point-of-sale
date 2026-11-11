@@ -1,7 +1,7 @@
 import express from 'express';
 import { openShift, closeShift, currentOpenShift, expectedCash, expectedCard, recordCashDrop, whoDidWhat } from '../lib/shifts.js';
 import { verifyManager, managerRefusal } from '../lib/users.js';
-import { isRefusalOrConstraint } from '../lib/refusal.js';
+import { isRefusalOrConstraint, refusalMessage } from '../lib/refusal.js';
 import { formatRands, parseRands } from '../lib/money.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
@@ -39,7 +39,7 @@ export function shiftRoutes(db) {
       openShift(db, { userId: user.id, openingFloatCents });
     } catch (error) {
       if (!isRefusalOrConstraint(error)) throw error;
-      return response.status(400).render('shift/open', { error: error.message, t });
+      return response.status(400).render('shift/open', { error: refusalMessage(error), t });
     }
 
     return response.redirect('/till');
@@ -89,7 +89,7 @@ export function shiftRoutes(db) {
       closed = closeShift(db, { countedCashCents, countedCardCents, userId: userFromRequest(db, request).id });
     } catch (error) {
       if (!isRefusalOrConstraint(error)) throw error;
-      return showClose(request, response, { error: error.message, status: 400 });
+      return showClose(request, response, { error: refusalMessage(error), status: 400 });
     }
 
     return response.redirect(`/shift/${closed.id}`);

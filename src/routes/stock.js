@@ -15,7 +15,7 @@ import {
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
-import { Refusal, isRefusal, isRefusalOrConstraint } from '../lib/refusal.js';
+import { Refusal, isRefusal, isRefusalOrConstraint, refusalMessage } from '../lib/refusal.js';
 
 function parseUnits(typed) {
   const raw = String(typed ?? '').trim();
@@ -106,7 +106,7 @@ export function stockRoutes(db) {
       }
     } catch (error) {
       if (!isRefusalOrConstraint(error)) throw error;
-      const message = isRefusal(error, 'BAD_QTY') ? t('stock.badQty') : error.message;
+      const message = isRefusal(error, 'BAD_QTY') ? t('stock.badQty') : refusalMessage(error);
       return showProduct(response, { product, user, error: message, status: 400 });
     }
 

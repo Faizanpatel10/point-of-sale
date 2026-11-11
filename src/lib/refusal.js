@@ -1,3 +1,5 @@
+import { t } from './strings.js';
+
 // A refusal a screen expects and has words for, like a name already taken,
 // as opposed to a failure nobody planned for. Screens catch only these, so a
 // disk error or a bug reaches the error page instead of posing as a typo.
@@ -15,3 +17,7 @@ export const isRefusal = (error, code) => error instanceof Refusal && (code === 
 // A read-only or failing disk has a different code and is not one of these.
 export const isRefusalOrConstraint = (error) =>
   isRefusal(error) || String(error?.code ?? '').startsWith('SQLITE_CONSTRAINT');
+
+// What a screen shows for one of those. A constraint's own text names tables
+// and columns, which means nothing at the counter.
+export const refusalMessage = (error) => (isRefusal(error) ? error.message : t('errors.notSaved'));

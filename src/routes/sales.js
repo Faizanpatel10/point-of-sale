@@ -3,7 +3,7 @@ import { receiptData, receiptText, receiptEscPos } from '../lib/receipt.js';
 import { formatRands } from '../lib/money.js';
 import { parseWeight } from '../lib/weight.js';
 import { verifyManager, managerRefusal } from '../lib/users.js';
-import { Refusal, isRefusal, isRefusalOrConstraint } from '../lib/refusal.js';
+import { Refusal, isRefusal, isRefusalOrConstraint, refusalMessage } from '../lib/refusal.js';
 import { voidSale } from '../lib/sales.js';
 import { returnSale, returnedQty } from '../lib/returns.js';
 import { formatStockQty } from '../lib/stock.js';
@@ -143,7 +143,7 @@ export function salesRoutes(db) {
       returnSale(db, { saleId: sale.id, items, reason, userId: managerId, refundMethod: refundMethod || undefined });
     } catch (error) {
       if (!isRefusalOrConstraint(error)) throw error;
-      return showReturn(response, { sale, error: error.message, status: 400 });
+      return showReturn(response, { sale, error: refusalMessage(error), status: 400 });
     }
 
     return response.redirect(`/sales/${sale.id}/receipt`);
