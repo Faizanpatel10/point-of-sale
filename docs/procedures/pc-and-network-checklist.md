@@ -12,9 +12,8 @@ On a new or replacement PC:
 - [ ] Copy the till software folder onto the PC (from the developer's copy of the code).
 - [ ] In a PowerShell window in that folder: `npm install`
 - [ ] Copy `.env.example` to `.env`. It holds `PORT=3000` and `DB_PATH=./data/pos.db`. Never put `.env` in the code repository.
-- [ ] In `.env`, set `BACKUP_PASSPHRASE=` to a passphrase of at least 12 characters. Write it down and keep it at home with the USB passphrase: without it the hourly backups cannot be restored. Until it is set the light stays red.
-- [ ] Either restore the shop's data (see the [incident plan](incident-plan.md)), **or**, for a brand-new shop, create the owner:
-      `npm run add-user -- "Ayesha" 4917 owner` (with the real name and a PIN that is not obvious).
+- [ ] Either restore the shop's data (see the [incident plan](incident-plan.md)), **or**, for a brand-new shop, start the till and fill in the **setup** page it opens on: the owner's real name, a PIN that is not obvious, and the hourly-backup passphrase (at least 12 characters). The page only appears while the till has nobody in it.
+- [ ] The hourly-backup passphrase is set: on the setup page, or for a restored shop by the owner under **Hourly backups** on the **USB backup** screen. Write it down and keep it at home with the USB passphrase: without it the hourly backups cannot be restored. Until it is set the light stays red.
 - [ ] `npm run install-autostart`. The till now starts when anyone signs in to Windows.
 - [ ] Restart the PC. The till should open in the browser by itself. Sign in. The light on the top bar stays red until the first USB copy is made, then goes green.
 

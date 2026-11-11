@@ -105,7 +105,7 @@ Date: __________   Who: __________
 - [ ] Yes / [ ] No — Tap **Cash** twice quickly on one sale → **one** sale, not two (**Past sales**).
 - [ ] Yes / [ ] No — Cash total of a messy cent amount (e.g. open-price `17.48`) rounds to nearest 5c and shows a **rounding** line. Card must not round (section 8).
 - [ ] Yes / [ ] No — **Print receipt** → English, shop name / address / VAT number, sale number, cashier, lines, total, payments, change. **VOID** not shown.
-- [ ] Yes / [ ] No — Receipt for a sale over R50 (and under R5,000) says **TAX INVOICE** and shows **VAT included** after the total. A sale of R50 or less shows **VAT included** but no TAX INVOICE.
+- [ ] Yes / [ ] No — Receipt for a sale over R50 (and under R5,000), and one of R50 or less: neither says **TAX INVOICE**, **VAT included** or the shop's VAT number.
 - [ ] Yes / [ ] No — Sale over R5,000 (Coke, qty `160`) → pay buttons replaced by **Tax invoice: customer details**. Name only → refused.
 - [ ] Yes / [ ] No — Name, address, VAT number → **Save details** → till shows **Tax invoice for:** the name. Pay. Receipt says **TAX INVOICE**, shows the customer, **VAT 15%** under the Coke line and **VAT included** after the total.
 - [ ] Yes / [ ] No — Two people: Carol scans bread, Sipho signs in and scans Coke → Sipho sees only Coke. Carol signs back in → only her bread.
@@ -322,6 +322,9 @@ Write the numbers. Example day: float 500, cash sale 17.50, card sale 32.00, cas
 - [ ] Yes / [ ] No — Restore the `.enc` with the **right** passphrase (hidden while typing) → restores.
 - [ ] Yes / [ ] No — Wrong passphrase → refused. Live data unchanged.
 - [ ] Yes / [ ] No — Restore a file that is not there → refused. Shop untouched.
+- [ ] Yes / [ ] No — A brand-new copy (no `data` folder, no `BACKUP_PASSPHRASE`) opens on **Set up the till**. Different PINs, an obvious PIN, different or short passphrases → each refused, nobody made.
+- [ ] Yes / [ ] No — Fill it in properly → sign-in screen, the owner signs in. `/setup` now goes to sign-in.
+- [ ] Yes / [ ] No — No `BACKUP_PASSPHRASE`: owner → **USB backup** → **Hourly backups**, a 12+ character passphrase twice → **Done**. The next hourly backup is `.db.enc`. Opening the screen again says it **cannot be changed here**.
 
 ---
 

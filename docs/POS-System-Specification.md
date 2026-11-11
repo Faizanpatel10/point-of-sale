@@ -4,7 +4,7 @@
 
 *1.1 adds what was decided and built for access control, credit, closing the day, stock reordering, the health light and USB backups, and links the shop's written procedures (§17).*
 
-*1.2 records that there is no card surcharge, that stock has no column of its own, the full tax invoice above R5,000, one sale per signed-in person, product changes for managers and owners only, sealed hourly backups, and the USB copy as a weekly target. Later in November: "Tax Invoice" and VAT on ordinary slips, whole-number money enforced by the database, and a sealed before-restore copy.*
+*1.2 records that there is no card surcharge, that stock has no column of its own, the full tax invoice above R5,000, one sale per signed-in person, product changes for managers and owners only, sealed hourly backups, and the USB copy as a weekly target. Later in November: "Tax Invoice" and VAT on ordinary slips, whole-number money enforced by the database, and a sealed before-restore copy. Later still: the owner decided ordinary receipts show no VAT at all (§8.6), a first-run setup page (§8.9), and the hourly-backup passphrase set from the till (§8.13).*
 
 ---
 
@@ -329,8 +329,8 @@ An abridged tax invoice must show: the words "Tax Invoice", the shop's name, add
 **As built:**
 - **Full tax invoice (over R5,000):** the slip prints **TAX INVOICE**, the customer's name, address and VAT number (when given), and under each line its VAT: 15/115 of the line total for standard-rated goods, rounded to the nearest cent, or "Zero-rated" / "Exempt" at R0.00. A **VAT included** total follows the sale total.
 - **For the accountant to check:** the VAT on the full invoice is worked out from the line totals before any discount or rounding on the sale, so on a discounted sale it is slightly higher than the VAT in what was actually paid.
-- **Abridged tax invoice (over R50, up to R5,000):** the slip prints **TAX INVOICE** under the shop's details and a **VAT included** total after the sale total. No customer block and no VAT under each line.
-- **Till slip (R50 or less):** no "Tax Invoice" heading, but the **VAT included** total is printed.
+- **Payment receipt (R5,000 or less):** no VAT wording at all — no "Tax Invoice" heading, no **VAT included** total, and no shop VAT number. The owner's decision: the shop pays the VAT out of its prices and does not show it to the customer. VAT is still worked out per line and kept on every sale, so the VAT figures are not affected.
+- **For the accountant to confirm:** this departs from the tiers in the table above, which ask for an abridged tax invoice ("Tax Invoice", the VAT number and the VAT) on sales over R50. Until the accountant agrees, a customer who asks for a tax invoice on a sale of R5,000 or less cannot be given one from the till.
 - **Not yet built:** the output/input VAT and VAT201 figures (Phase 7).
 
 ### 8.7 Receipts
@@ -381,6 +381,7 @@ Login is a 4-digit PIN. Every sale, adjustment, price change and stock movement 
 | The prices screen, product import, settings, people and PINs, USB backup | | | ✓ |
 
 **As built: accounts and PINs**
+- **First run:** while the database has no people at all, the sign-in screen sends you to a **setup** page. It asks for the owner's name and PIN (twice), and the hourly-backup passphrase (twice) if `.env` does not have one yet. Once anyone exists, the page is closed for good and refuses any attempt to use it.
 - Everyone has their own name and PIN. Two people cannot share a name.
 - A PIN is at least 4 digits. Obvious ones are refused: all the same (1111), a run (1234, 4321), a repeated pair (1212). PINs are stored hashed, never in plain text, and are never written to the audit log.
 - Five wrong PINs in a row lock sign-in for a minute.
@@ -429,7 +430,7 @@ Read-only, on the owner's phone. Shows: today's takings, payment split, adjustme
 **A backup that has never been restored is not a backup.** Once a month, restore the cloud snapshot onto a different machine and confirm yesterday's sales are in it. Put it in the calendar.
 
 **As built:**
-- **Hourly snapshots** go to the `backups` folder while the till is open (SQLite `VACUUM INTO`, safe while selling). With `BACKUP_PASSPHRASE` (at least 12 characters) set in `.env`, each one is sealed exactly like a USB copy and saved as `.db.enc`; restore asks for that passphrase. Without it the snapshot is still taken, unsealed, and the health light stays red until the passphrase is set. Snapshots taken before sealing was switched on stay on disk unsealed until someone removes them.
+- **Hourly snapshots** go to the `backups` folder while the till is open (SQLite `VACUUM INTO`, safe while selling). With `BACKUP_PASSPHRASE` (at least 12 characters) set in `.env`, each one is sealed exactly like a USB copy and saved as `.db.enc`; restore asks for that passphrase. Without it the snapshot is still taken, unsealed, and the health light stays red until the passphrase is set. The owner sets it on the first-run setup page or under **Hourly backups** on the **USB backup** screen; the till writes it into `.env` and uses it from the next snapshot, without a restart. It can be set there only once: changing it later means editing `.env` by hand, because older backups still need the old one. Snapshots taken before sealing was switched on stay on disk unsealed until someone removes them.
 - **USB copy**: the owner's **USB backup** screen writes one file to `spaza-backups` on the drive, sealed with AES-256-GCM under a key made from the owner's passphrase (scrypt). The passphrase is at least 12 characters and is never stored: a lost passphrase means those copies cannot be opened. A wrong passphrase or a damaged file is refused, never restored. Target: at least weekly; the health light goes red after seven days.
 - **Restore**: `npm run restore-db <file>` with the till closed. It checks the backup is sound before touching anything, keeps a `before-restore` copy of what it replaces (sealed as `.db.enc` when `BACKUP_PASSPHRASE` is set), and asks for the passphrase for a USB copy. The monthly restore test is in the [incident plan](procedures/incident-plan.md).
 - **Not yet built:** the encrypted cloud snapshot (Phase 6). Until then the USB copy is the only one that leaves the building.

@@ -199,7 +199,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 7.7 | No shop name | (Test copy) clear the shop name in Settings | Receipt says SET SHOP NAME IN SETTINGS, never blank. Put it back | |
 | 7.8 | Long address | 80-character address | Wraps onto the next line, no words cut | |
 | 7.9 | Paper width | Settings: 58 mm, then 80 mm | Lines fit the paper each time (live PC) | |
-| 7.10 | Tax invoice wording | A receipt over R50 and up to R5,000, then one of R50 or less | Over R50: **TAX INVOICE** under the shop's details and **VAT included** after the total, no customer block. R50 or less: **VAT included** but no TAX INVOICE heading | |
+| 7.10 | No VAT on a payment receipt | A receipt over R50 and up to R5,000, then one of R50 or less | Neither says **TAX INVOICE**, **VAT included** or the shop's VAT number. No customer block | |
 | 7.11 | Over R5,000 asks first | Scan Coke, set the line to qty `160` (R5,120.00) | The pay buttons are replaced by **Tax invoice: customer details**. Pressing nothing else takes money | |
 | 7.12 | Name without address | Fill in a name only, **Save details** | Refused; the form stays | |
 | 7.13 | Full tax invoice | Name `Test Buyer`, an address, VAT number `4123456789`, **Save details**, then pay by cash, print | Till shows "Tax invoice for: Test Buyer". Receipt: **TAX INVOICE**, the customer name, address and VAT number; under the Coke line **VAT 15%  R667.83**; after the total **VAT included  R667.83** | |
@@ -382,6 +382,12 @@ After sections 4–12, Mandla → **Audit log**. Each of these is there, with th
 | 15.13 | File not there | Restore a name that doesn't exist | Refused, shop untouched | |
 | 15.14 | Undo a restore | Restore the `before-restore-….db` from 15.9 | Back to where you were | |
 | 15.15 | Other PC | Monthly restore test from the [incident plan](procedures/incident-plan.md), on a laptop | Yesterday's sales and credit balances are there | |
+| 15.16 | First-run setup | A second copy of the test folder with no `data` folder and no `BACKUP_PASSPHRASE` line in its `.env`. Start it and open it | Opens on **Set up the till**: owner's name, PIN twice, backup passphrase twice | |
+| 15.17 | Setup refuses mistakes | Two different PINs; then `1234`; then two different passphrases; then an 8-character passphrase | Each refused, nobody made, nothing written to `.env` | |
+| 15.18 | Setup done | Name, a good PIN twice, a 12+ character passphrase twice | Sign-in screen. The owner signs in. `.env` now has a `BACKUP_PASSPHRASE` line; the next hourly backup is a `.db.enc` | |
+| 15.19 | Setup closed | Open `/setup` again | Goes to the sign-in screen. Nobody new can be made there | |
+| 15.20 | Passphrase from the till | On the copy from 0.1, remove the `BACKUP_PASSPHRASE` line and restart. Olivia → **USB backup** → **Hourly backups**: a short one, then two that differ, then a good one | Short and different refused. Good: "Done. Every hourly backup from now on is locked…". No restart needed: the next hourly backup is a `.db.enc` | |
+| 15.21 | Set only once | Open **USB backup** again; and as Mandla | Olivia sees "It cannot be changed here". Mandla cannot open the screen | |
 
 ---
 
@@ -452,7 +458,7 @@ These are not built yet, or are known problems. Test them so the list stays hone
 | ID | What | Where it comes from | ✓ fixed |
 |---|---|---|---|
 | 20.1 | Sales above R5,000 must ask for customer details and print a full tax invoice | Spec §8.6, CLAUDE.md. **Fixed: tests 7.11–7.14** | ✓ |
-| 20.2 | Receipts over R50 and up to R5,000 must say "Tax Invoice" and show the VAT | Spec §8.6. **Fixed: test 7.10** | ✓ |
+| 20.2 | Receipts over R50 and up to R5,000 must say "Tax Invoice" and show the VAT | Spec §8.6. Built, then reversed by the owner: payment receipts show no VAT (test 7.10). **The accountant has to confirm this is allowed** | |
 | 20.3 | Quick-add pre-selects VAT **STD** for a new product: a guessed classification | **Fixed: test 4.13** | ✓ |
 | 20.4 | Managers can change shelf prices on the product form, though the Prices screen is owner only | Test 3.9 | |
 | 20.5 | Gujarati and Hindi: only English exists | Spec §11 | |
