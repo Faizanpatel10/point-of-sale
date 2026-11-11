@@ -117,6 +117,22 @@ test('a line quantity of seven digits leaves the line as it was', async () => {
   }
 });
 
+test('repricing a heavy weighed line past what can be priced exactly is refused, not a crash', async () => {
+  const { db } = shop();
+  const sacks = createProduct(db, { name: 'Maize sacks', sell_by: 'WEIGHT', vat_code: 'ZER', price_cents: 100 });
+  const { server, base, cookie } = await startApp(db, 'Suraya', '1111');
+
+  try {
+    await post(base, '/till/add', { product_id: String(sacks), weight: '9999.999' }, cookie);
+    const before = await tillTotal(base, cookie);
+    const response = await post(base, '/till/line/0/price', { price: '9999999.99' }, cookie);
+    assert.equal(response.status, 400);
+    assert.equal(await tillTotal(base, cookie), before, 'the line is as it was');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('a stock quantity of seven digits is refused', async () => {
   const { db, bread } = shop();
   const { server, base, cookie } = await startApp(db, 'Nomsa', '2222');

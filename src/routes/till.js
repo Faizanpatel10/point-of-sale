@@ -366,6 +366,14 @@ export function tillRoutes(db, health) {
     if (priceCents <= 0) return showTill(request, response, { status: 400, error: t('till.badAmount') });
 
     const line = cart[index];
+    try {
+      lineTotalFor(line.sell_by, priceCents, line.qty);
+    } catch (error) {
+      // A heavy weighed line at an enormous price is past what can be priced
+      // to the exact cent.
+      if (!isRefusal(error, 'BAD_QTY')) throw error;
+      return showTill(request, response, { status: 400, error: t('till.badAmount') });
+    }
     // Measured against what the shelf said, not against the last override.
     // Otherwise the same reduction could be taken in small steps until it slid
     // under the threshold, and the whole control would be decorative.
