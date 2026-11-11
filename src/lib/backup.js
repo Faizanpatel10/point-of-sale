@@ -2,6 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encryptBackup, MIN_PASSPHRASE } from './usb-backup.js';
+import { setEnvValue } from './env-file.js';
+import { Refusal } from './refusal.js';
+import { t } from './strings.js';
 
 const HOURLY = 60 * 60 * 1000;
 
@@ -66,16 +69,29 @@ export function sealingPassphrase(raw, log = console.error) {
   return passphrase;
 }
 
+export const backupPassphraseSet = () => sealingPassphrase(process.env.BACKUP_PASSPHRASE, () => {}) !== null;
+
+// Set once, from the setup page or the Backup screen. Never replaced: every
+// backup sealed so far opens only with the passphrase it was sealed with.
+export function saveBackupPassphrase(envPath, passphrase) {
+  if (backupPassphraseSet()) throw new Refusal('ALREADY_SET', t('backupPass.locked'));
+  if (passphrase.length < MIN_PASSPHRASE) throw new Refusal('SHORT', t('usb.short'));
+  setEnvValue(envPath, 'BACKUP_PASSPHRASE', passphrase);
+  process.env.BACKUP_PASSPHRASE = passphrase;
+}
+
 // A backup the shop has to remember to take is not a backup. One goes out as
 // the till opens and one an hour after that, for as long as it stays open.
-export function startBackupSchedule(db, directory, { everyMs = HOURLY, onError = console.error, passphrase = null } = {}) {
+// The passphrase is asked for at every backup, so one set while the till is
+// open is used from the next backup on.
+export function startBackupSchedule(db, directory, { everyMs = HOURLY, onError = console.error, passphrase = () => null } = {}) {
   const take = () => {
     try {
       // The name is per minute, so a restart inside the same minute wants a
       // file that already exists. VACUUM INTO will not write over one, and it
       // would hold the same data anyway.
       const name = join(directory, backupFileName(new Date()));
-      if (!existsSync(name) && !existsSync(`${name}.enc`)) backupDatabase(db, directory, new Date(), passphrase);
+      if (!existsSync(name) && !existsSync(`${name}.enc`)) backupDatabase(db, directory, new Date(), passphrase());
       failures.delete(directory);
     } catch (error) {
       // A full disk, a folder gone read-only, a USB stick pulled out. None of

@@ -102,7 +102,7 @@ test('starting twice in the same minute is not an error', () => {
 test('given the passphrase, every scheduled backup is sealed, and a second start that minute is still fine', () => {
   const shop = workspace();
   const problems = [];
-  const options = { passphrase: 'correct horse battery', onError: (error) => problems.push(error) };
+  const options = { passphrase: () => 'correct horse battery', onError: (error) => problems.push(error) };
 
   try {
     startBackupSchedule(shop.db, shop.backups, options)();

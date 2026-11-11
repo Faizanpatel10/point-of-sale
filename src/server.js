@@ -25,6 +25,7 @@ import { auditRoutes } from './routes/audit.js';
 import { userRoutes, accountRoutes } from './routes/users.js';
 import { checksRoutes } from './routes/checks.js';
 import { backupRoutes } from './routes/backup.js';
+import { setupRoutes } from './routes/setup.js';
 import { healthChecks } from './lib/health.js';
 import { t } from './lib/strings.js';
 import { formatRands } from './lib/money.js';
@@ -48,7 +49,7 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
+export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = '.env' } = {}) {
   // Each test boots a fresh app; the attempt count must not leak between them.
   // In the shop there is one createApp call for the life of the process.
   resetLoginThrottle();
@@ -141,15 +142,17 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
   app.use('/audit', auditRoutes(db));
   app.use('/users', userRoutes(db));
   app.use('/account', accountRoutes(db));
-  app.use('/backup', backupRoutes(db));
+  app.use('/backup', backupRoutes(db, { envPath }));
+  app.use('/setup', setupRoutes(db, { envPath }));
 
-  app.get('/login', (request, response) =>
-    response.render('login', {
+  app.get('/login', (request, response) => {
+    if (!db.prepare('SELECT 1 FROM users').get()) return response.redirect('/setup');
+    return response.render('login', {
       failed: request.query.failed === '1',
       locked: request.query.locked === '1',
       t,
-    })
-  );
+    });
+  });
 
   app.post('/login', (request, response) => {
     // Every request at the till comes from loopback, so the address alone
@@ -206,7 +209,7 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.' } = {}) {
 if (import.meta.main) {
   const db = openDatabase(process.env.DB_PATH);
   migrate(db, 'migrations');
-  startBackupSchedule(db, 'backups', { passphrase: sealingPassphrase(process.env.BACKUP_PASSPHRASE) });
+  startBackupSchedule(db, 'backups', { passphrase: () => sealingPassphrase(process.env.BACKUP_PASSPHRASE) });
   // Loopback only: the till browser runs on this PC. Listening on every
   // interface would put the catalogue and sales on the shop wifi.
   const port = process.env.PORT;

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('setup.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1><%= t('setup.title') %></h1>
+    <p><%= t('setup.help') %></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <form method="post" action="/setup">
+      <p>
+        <label>
+          <%= t('setup.ownerName') %>
+          <input name="name" value="<%= name %>" autocomplete="off" autofocus required />
+        </label>
+      </p>
+      <p>
+        <label>
+          <%= t('setup.pin') %>
+          <input type="password" name="pin" inputmode="numeric" autocomplete="off" required />
+        </label>
+      </p>
+      <p>
+        <label>
+          <%= t('setup.pinAgain') %>
+          <input type="password" name="pin_again" inputmode="numeric" autocomplete="off" required />
+        </label>
+      </p>
+
+      <% if (askPassphrase) { %>
+        <p><strong><%= t('backupPass.warning') %></strong></p>
+        <p>
+          <label>
+            <%= t('setup.passphrase') %>
+            <input type="password" name="passphrase" autocomplete="off" minlength="<%= minLength %>" required />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('setup.passphraseAgain') %>
+            <input type="password" name="passphrase_again" autocomplete="off" required />
+          </label>
+        </p>
+      <% } else { %>
+        <p><%= t('setup.passphraseKept') %></p>
+      <% } %>
+
+      <button type="submit"><%= t('setup.button') %></button>
+    </form>
+  </body>
+</html>

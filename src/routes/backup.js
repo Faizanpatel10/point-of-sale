@@ -1,12 +1,14 @@
 import express from 'express';
 import { existsSync } from 'node:fs';
 import { MIN_PASSPHRASE, writeUsbBackup } from '../lib/usb-backup.js';
+import { backupPassphraseSet, saveBackupPassphrase } from '../lib/backup.js';
 import { userFromRequest } from '../lib/session.js';
+import { isRefusal } from '../lib/refusal.js';
 import { t } from '../lib/strings.js';
 
 // The copy that leaves the building. Owner only: it is the whole shop on a
 // stick, and the passphrase that seals it is theirs.
-export function backupRoutes(db) {
+export function backupRoutes(db, { envPath = '.env' } = {}) {
   const router = express.Router();
 
   const ownerOr = (request, response) => {
@@ -22,8 +24,20 @@ export function backupRoutes(db) {
     return user;
   };
 
-  const show = (response, { error = null, status = 200, folder = '', written = null } = {}) =>
-    response.status(status).render('backup', { error, folder, written, minLength: MIN_PASSPHRASE, t });
+  const show = (
+    response,
+    { error = null, status = 200, folder = '', written = null, passError = null, passSaved = false } = {}
+  ) =>
+    response.status(status).render('backup', {
+      error,
+      folder,
+      written,
+      passError,
+      passSaved,
+      passphraseSet: backupPassphraseSet(),
+      minLength: MIN_PASSPHRASE,
+      t,
+    });
 
   router.get('/', (request, response) => {
     if (!ownerOr(request, response)) return undefined;
@@ -44,6 +58,23 @@ export function backupRoutes(db) {
 
     const written = writeUsbBackup(db, { targetDir: folder, passphrase, userId: user.id });
     return show(response, { folder, written });
+  });
+
+  // The passphrase for the hourly backups on this PC, for a shop set up before
+  // the setup page asked for one.
+  router.post('/passphrase', (request, response) => {
+    if (!ownerOr(request, response)) return undefined;
+
+    const passphrase = String(request.body.backup_passphrase ?? '');
+    const refuse = (passError) => show(response, { passError, status: 400 });
+    if (passphrase !== String(request.body.backup_passphrase_again ?? '')) return refuse(t('setup.passphraseMismatch'));
+    try {
+      saveBackupPassphrase(envPath, passphrase);
+    } catch (error) {
+      if (!isRefusal(error)) throw error;
+      return refuse(error.message);
+    }
+    return show(response, { passSaved: true });
   });
 
   return router;

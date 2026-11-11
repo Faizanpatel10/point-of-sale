@@ -44,5 +44,33 @@
         <button type="submit"><%= t('usb.button') %></button>
       </form>
     <% } %>
+
+    <h2><%= t('backupPass.title') %></h2>
+    <% if (passError) { %>
+      <p role="alert"><%= passError %></p>
+    <% } %>
+    <% if (passSaved) { %>
+      <p class="total"><%= t('backupPass.done') %></p>
+    <% } else if (passphraseSet) { %>
+      <p><%= t('backupPass.locked') %></p>
+    <% } else { %>
+      <p><%= t('backupPass.help') %></p>
+      <p><strong><%= t('backupPass.warning') %></strong></p>
+      <form method="post" action="/backup/passphrase">
+        <p>
+          <label>
+            <%= t('usb.passphrase') %>
+            <input type="password" name="backup_passphrase" autocomplete="off" minlength="<%= minLength %>" required />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('usb.passphraseAgain') %>
+            <input type="password" name="backup_passphrase_again" autocomplete="off" required />
+          </label>
+        </p>
+        <button type="submit"><%= t('backupPass.button') %></button>
+      </form>
+    <% } %>
   </body>
 </html>

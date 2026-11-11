@@ -9,7 +9,7 @@ import { t } from '../lib/strings.js';
 const ROLES = ['cashier', 'manager', 'owner'];
 
 // The message for a PIN someone has just chosen, or null if it will do.
-function newPinError(pin, again) {
+export function newPinError(pin, again) {
   const problem = pinProblem(pin);
   if (problem === 'short') return t('pin.short');
   if (problem === 'obvious') return t('pin.obvious');
