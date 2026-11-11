@@ -2,6 +2,7 @@ import express from 'express';
 import { getSettings, saveSettings, PAPER_SIZES } from '../lib/settings.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
+import { isVatNumber } from '../lib/vat.js';
 
 // What the shop is called, where it is, and its VAT number are what a tax
 // invoice is built from. Changing them is an owner's decision, not something
@@ -54,6 +55,16 @@ export function settingsRoutes(db) {
       return showForm(response, {
         settings: { ...getSettings(db), ...submitted },
         error: t('settings.badPaper'),
+        status: 400,
+      });
+    }
+
+    // Printed on every tax invoice, so a mistyped number is refused here
+    // rather than discovered by SARS.
+    if (submitted.vat_number !== '' && !isVatNumber(submitted.vat_number)) {
+      return showForm(response, {
+        settings: { ...getSettings(db), ...submitted },
+        error: t('settings.badVatNumber'),
         status: 400,
       });
     }

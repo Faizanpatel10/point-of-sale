@@ -43,6 +43,9 @@
                   <%= entry.before.credit_limit_cents == null ? t('credit.noLimit') : formatRands(entry.before.credit_limit_cents) %>
                   →
                   <%= entry.after.credit_limit_cents == null ? t('credit.noLimit') : formatRands(entry.after.credit_limit_cents) %>
+                <% } else if (entry.action === 'CUSTOMER_DETAILS') { %>
+                  <%= entry.before.name %><% if (entry.after.name !== entry.before.name) { %> → <%= entry.after.name %><% } %>:
+                  <%= entry.after.changed.map(function (field) { return t('audit.field_' + field); }).join(', ') %>
                 <% } else if (entry.action === 'CASH_UP') { %>
                   <%= t('shift.counted') %> <%= formatRands(entry.after.counted_cash_cents) %>,
                   <%= t('shift.expected') %> <%= formatRands(entry.after.expected_cash_cents) %>,

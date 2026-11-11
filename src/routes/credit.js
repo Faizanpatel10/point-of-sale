@@ -186,6 +186,7 @@ export function creditRoutes(db) {
       // page instead of starting a second one for the same person.
       customerId = findOrCreateCustomer(db, { name, phone, address, creditLimitCents });
     } catch (error) {
+      if (isRefusal(error, 'BAD_PHONE')) return showForm(400, t('credit.badPhone'));
       if (!isRefusal(error, 'NAME_NEEDED')) throw error;
       return showForm(400, t('credit.nameNeeded'));
     }
@@ -349,6 +350,9 @@ export function creditRoutes(db) {
         userId: user.id,
       });
     } catch (err) {
+      if (isRefusal(err, 'BAD_PHONE')) {
+        return showCustomer(response, { customer, user, error: t('credit.badPhone'), status: 400 });
+      }
       if (!isRefusal(err, 'NAME_TAKEN') && !isRefusal(err, 'NAME_NEEDED')) throw err;
       const error = isRefusal(err, 'NAME_TAKEN') ? t('credit.nameTaken') : t('credit.nameNeeded');
       return showCustomer(response, { customer, user, error, status: 400 });

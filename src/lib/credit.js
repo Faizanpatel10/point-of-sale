@@ -9,12 +9,26 @@ import { Refusal } from './refusal.js';
 // statement reads like the paper page did, and a test holds the two to
 // agreement.
 
+// Digits with the spaces, dashes and leading plus people type, and enough
+// digits to be callable. Loose on purpose: some customers have numbers from
+// across the border.
+export function isPhone(text) {
+  const value = String(text ?? '');
+  const digits = value.replace(/\D/g, '').length;
+  return /^\+?[\d -]+$/.test(value) && digits >= 9 && digits <= 15;
+}
+
+function checkedPhone(phone) {
+  if (phone !== null && !isPhone(phone)) throw new Refusal('BAD_PHONE', 'That is not a phone number');
+  return phone;
+}
+
 export function findOrCreateCustomer(db, { name, phone = null, address = null, creditLimitCents = null }) {
   const trimmed = String(name ?? '').trim();
   // Credit written against nobody is money the shop can never collect.
   if (trimmed === '') throw new Refusal('NAME_NEEDED', 'A credit sale needs a customer name');
 
-  const cleanPhone = String(phone ?? '').trim() || null;
+  const cleanPhone = checkedPhone(String(phone ?? '').trim() || null);
   const cleanAddress = String(address ?? '').trim() || null;
   // COLLATE NOCASE on the column, so this finds "thandi" for "Thandi".
   const existing = db.prepare('SELECT id, phone, address, active FROM customers WHERE name = ?').get(trimmed);
@@ -198,13 +212,16 @@ export function findCustomerByName(db, name) {
 }
 
 export function setCustomerDetails(db, customerId, { name, phone, address, creditLimitCents, userId }) {
-  const before = db.prepare('SELECT name, credit_limit_cents FROM customers WHERE id = ?').get(customerId);
+  const before = db.prepare('SELECT name, phone, address, credit_limit_cents FROM customers WHERE id = ?').get(customerId);
   const nextName = name === undefined ? before.name : String(name).trim();
   if (nextName === '') throw new Refusal('NAME_NEEDED', 'A customer needs a name');
   if (name !== undefined) {
     const taken = db.prepare('SELECT id FROM customers WHERE name = ? AND id != ?').get(nextName, customerId);
     if (taken) throw new Refusal('NAME_TAKEN', 'That name is already in the book');
   }
+  // Only a number being written is checked: one saved before this rule
+  // existed must not stop the limit or the address being changed.
+  if (phone !== before.phone) checkedPhone(phone);
   db.prepare(
     `UPDATE customers
         SET name = ?, phone = ?, address = ?, credit_limit_cents = ?
@@ -219,6 +236,26 @@ export function setCustomerDetails(db, customerId, { name, phone, address, credi
       entityId: customerId,
       before: { credit_limit_cents: before.credit_limit_cents },
       after: { name: before.name, credit_limit_cents: creditLimitCents },
+    });
+  }
+
+  // Which fields changed, never their values: the audit log is read by every
+  // manager, and a phone number or address in it is personal data (POPIA).
+  const changed = [
+    ['name', nextName, before.name],
+    ['phone', phone, before.phone],
+    ['address', address, before.address],
+  ]
+    .filter(([, next, previous]) => next !== previous)
+    .map(([field]) => field);
+  if (userId != null && changed.length > 0) {
+    recordAudit(db, {
+      userId,
+      action: 'CUSTOMER_DETAILS',
+      entity: 'customer',
+      entityId: customerId,
+      before: { name: before.name },
+      after: { name: nextName, changed },
     });
   }
 }

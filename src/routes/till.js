@@ -7,13 +7,14 @@ import { completeSale, TAX_INVOICE_ABOVE_CENTS } from '../lib/sales.js';
 import { parseWeight } from '../lib/weight.js';
 import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/money.js';
 import { getSession, userFromRequest } from '../lib/session.js';
-import { findCustomerByName, wouldExceedLimit } from '../lib/credit.js';
+import { findCustomerByName, wouldExceedLimit, isPhone } from '../lib/credit.js';
 import { currentOpenShift } from '../lib/shifts.js';
 import { findHeld, holdSale, listHeld, takeHeld } from '../lib/held.js';
 import { recordAudit } from '../lib/audit.js';
 import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
 import { isRefusal } from '../lib/refusal.js';
+import { isVatNumber } from '../lib/vat.js';
 
 const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
 
@@ -439,7 +440,11 @@ export function tillRoutes(db, health) {
     if (name === '' || address === '') {
       return showTill(request, response, { status: 400, error: t('till.invoiceNeeded') });
     }
-    invoice = { name, address, vatNumber: String(request.body.invoice_vat_number ?? '').trim() };
+    const vatNumber = String(request.body.invoice_vat_number ?? '').trim();
+    if (vatNumber !== '' && !isVatNumber(vatNumber)) {
+      return showTill(request, response, { status: 400, error: t('till.badVatNumber') });
+    }
+    invoice = { name, address, vatNumber };
     return response.redirect('/till');
   });
 
@@ -469,6 +474,15 @@ export function tillRoutes(db, health) {
       }
 
       const typedAmount = String(request.body.amount || request.body.credit_amount || '').trim();
+      const customerPhone = String(request.body.customer_phone ?? '').trim() || null;
+      if (customerPhone !== null && !isPhone(customerPhone)) {
+        return showTill(request, response, {
+          status: 400,
+          error: t('credit.badPhone'),
+          needCustomer: true,
+          creditAmount: typedAmount,
+        });
+      }
       let amountCents;
       try {
         amountCents = typedAmount === '' ? remaining() : parseRands(typedAmount);
@@ -521,7 +535,7 @@ export function tillRoutes(db, health) {
         method: 'CREDIT',
         amount_cents: amountCents,
         customer_name: customerName,
-        customer_phone: String(request.body.customer_phone ?? '').trim() || null,
+        customer_phone: customerPhone,
         over_limit_by: overLimitBy,
       });
       settleIfPaid(userId, 0);

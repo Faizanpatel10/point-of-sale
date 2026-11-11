@@ -3,6 +3,7 @@ import { isBalanced } from './payment.js';
 import { findOrCreateCustomer, recordCharge, recordReversal, customerBalance, wouldExceedLimit } from './credit.js';
 import { recordAudit } from './audit.js';
 import { Refusal } from './refusal.js';
+import { isVatNumber } from './vat.js';
 
 // Above this a sale needs a full tax invoice: the buyer's name and address,
 // and their VAT number if they are a vendor.
@@ -39,7 +40,10 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, inv
     address: needsInvoice ? String(invoice?.address ?? '').trim() || null : null,
     vatNumber: needsInvoice ? String(invoice?.vatNumber ?? '').trim() || null : null,
   };
-  if (needsInvoice && (buyer.name === null || buyer.address === null)) {
+  if (
+    needsInvoice &&
+    (buyer.name === null || buyer.address === null || (buyer.vatNumber !== null && !isVatNumber(buyer.vatNumber)))
+  ) {
     throw new Refusal('INVOICE_DETAILS', 'A sale over R5,000 needs the customer name and address for a full tax invoice');
   }
 
