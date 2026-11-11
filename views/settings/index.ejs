@@ -8,6 +8,7 @@
   </head>
   <body>
     <h1><%= t('settings.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
     <p><%= t('settings.intro') %></p>
 
     <% if (error) { %>
@@ -54,7 +55,5 @@
 
       <button type="submit"><%= t('settings.save') %></button>
     </form>
-
-    <p><a href="/till"><%= t('till.back') %></a></p>
   </body>
 </html>

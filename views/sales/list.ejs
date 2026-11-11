@@ -23,7 +23,7 @@
     <% if (sales.length === 0) { %>
       <p><%= t('sales.none') %></p>
     <% } else { %>
-      <table>
+      <div class="table-scroll"><table>
         <thead>
           <tr>
             <th><%= t('sales.number') %></th>
@@ -51,7 +51,7 @@
             </tr>
           <% }); %>
         </tbody>
-      </table>
+      </table></div>
     <% } %>
   </body>
 </html>

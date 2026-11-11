@@ -56,8 +56,10 @@ a {
 
 /* Forms ------------------------------------------------------------- */
 
+/* A whole line, not shrink-to-fit: the field inside a label takes the
+   label's width, so a short label made a short box. */
 label {
-  display: inline-block;
+  display: block;
   font-weight: 600;
   margin-bottom: 0.25rem;
 }
@@ -73,6 +75,7 @@ input[type="text"],
 input[type="search"],
 input[type="password"],
 input[type="number"],
+input[type="date"],
 input:not([type]),
 select {
   display: block;
@@ -156,6 +159,12 @@ button.quiet:hover {
 }
 
 /* Tables ------------------------------------------------------------ */
+
+/* A table wider than the screen scrolls inside this box, so the rest of the
+   page never slides sideways with it. */
+.table-scroll {
+  overflow-x: auto;
+}
 
 table {
   border-collapse: collapse;
@@ -459,12 +468,30 @@ a.pay {
    top where it is seen without being hunted for. */
 .till-nav {
   display: flex;
-  gap: 1.2rem;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
   padding-bottom: 0.8rem;
   margin-bottom: var(--gap);
   border-bottom: 1px solid var(--line);
   font-weight: 600;
   align-items: center;
+}
+
+.till-nav a {
+  white-space: nowrap;
+}
+
+/* Selling, stock, running the shop: each group wraps as one piece, with a
+   rule between groups so the bar reads as three short lists, not one long. */
+.nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
+}
+
+.nav-group + .nav-group {
+  padding-left: 1.2rem;
+  border-left: 1px solid var(--line);
 }
 
 .shop-clock {
@@ -517,11 +544,11 @@ a.pay {
 
 .cart {
   table-layout: fixed;
+  min-width: 36rem;
 }
 
-.cart th:nth-child(2),
-.cart td:nth-child(2) {
-  width: 5rem;
+.cart .qty-col {
+  width: 7rem;
 }
 
 .cart th.amount,
@@ -690,4 +717,34 @@ a.pay {
 .price {
   width: 100%;
   text-align: right;
+}
+
+/* A phone, a tablet, or the till window made narrow. The panes stack with
+   the sale first, and a table too wide for the screen scrolls inside itself
+   so the rest of the page stays put. */
+@media (max-width: 900px) {
+  body {
+    padding: var(--gap);
+  }
+
+  h1 {
+    font-size: 1.5rem;
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  }
+
+  .cart .money-field--inline {
+    min-width: 7rem;
+  }
+
+  .nav-group + .nav-group {
+    padding-left: 0;
+    border-left: 0;
+  }
 }

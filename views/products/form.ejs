@@ -8,6 +8,7 @@
   </head>
   <body>
     <h1><%= title %></h1>
+    <p><a href="/products">← <%= t('products.title') %></a></p>
 
     <% if (error) { %>
       <p role="alert"><%= error %></p>
@@ -153,7 +154,5 @@
         sync();
       })();
     </script>
-
-    <p><a href="/products"><%= t('products.title') %></a></p>
   </body>
 </html>

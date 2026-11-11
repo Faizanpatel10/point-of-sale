@@ -8,6 +8,7 @@
   </head>
   <body>
     <h1><%= product.name %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
     <p><%= formatRands(product.price_cents) %> <%= t('till.perKg') %></p>
 
     <form method="post" action="/till/add">
@@ -21,7 +22,5 @@
       </p>
       <button type="submit"><%= t('till.add') %></button>
     </form>
-
-    <p><a href="/till"><%= t('till.back') %></a></p>
   </body>
 </html>

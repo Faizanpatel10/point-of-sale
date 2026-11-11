@@ -130,7 +130,7 @@
     <% if (entries.length === 0) { %>
       <p><%= t('credit.nothingYet') %></p>
     <% } else { %>
-      <table>
+      <div class="table-scroll"><table>
         <thead>
           <tr>
             <th><%= t('credit.date') %></th>
@@ -165,7 +165,7 @@
             </tr>
           <% }); %>
         </tbody>
-      </table>
+      </table></div>
     <% } %>
   </body>
 </html>

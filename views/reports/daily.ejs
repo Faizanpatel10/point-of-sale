@@ -26,7 +26,7 @@
       <p><%= t('reports.refunds') %> <%= formatRands(report.refundsCents) %></p>
 
       <h2><%= t('reports.payments') %></h2>
-      <table>
+      <div class="table-scroll"><table>
         <tbody>
           <tr>
             <td><%= t('reports.cashToday') %></td>
@@ -45,10 +45,10 @@
             <td class="amount"><%= formatRands(report.payments.CREDIT) %></td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
 
       <h2><%= t('reports.adjustments') %></h2>
-      <table>
+      <div class="table-scroll"><table>
         <tbody>
           <tr>
             <td><%= t('till.roundDown') %></td>
@@ -63,13 +63,13 @@
             <td class="amount"><%= formatRands(report.adjustments.GIVEAWAY) %></td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
 
       <h2><%= t('reports.cashUp') %></h2>
       <% if (report.shifts.length === 0) { %>
         <p><%= t('reports.noShift') %></p>
       <% } else { %>
-        <table>
+        <div class="table-scroll"><table>
           <thead>
             <tr>
               <th><%= t('shift.expected') %></th>
@@ -90,14 +90,14 @@
               </tr>
             <% }); %>
           </tbody>
-        </table>
+        </table></div>
       <% } %>
 
       <h2><%= t('reports.topSellers') %></h2>
       <% if (report.topSellers.length === 0) { %>
         <p><%= t('reports.noneSold') %></p>
       <% } else { %>
-        <table>
+        <div class="table-scroll"><table>
           <thead>
             <tr>
               <th><%= t('products.name') %></th>
@@ -112,7 +112,7 @@
               </tr>
             <% }); %>
           </tbody>
-        </table>
+        </table></div>
       <% } %>
     <% } %>
   </body>

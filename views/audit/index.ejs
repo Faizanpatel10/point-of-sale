@@ -13,7 +13,7 @@
     <% if (entries.length === 0) { %>
       <p><%= t('audit.none') %></p>
     <% } else { %>
-      <table>
+      <div class="table-scroll"><table>
         <thead>
           <tr>
             <th><%= t('audit.when') %></th>
@@ -83,7 +83,7 @@
             </tr>
           <% }) %>
         </tbody>
-      </table>
+      </table></div>
     <% } %>
   </body>
 </html>

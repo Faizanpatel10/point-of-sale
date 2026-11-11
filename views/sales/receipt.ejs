@@ -17,7 +17,7 @@
     </p>
 
     <p class="no-print">
-      <a href="/till"><%= t('till.back') %></a> —
+      <a href="/till">← <%= t('till.back') %></a> —
       <a href="/sales"><%= t('sales.title') %></a>
       <% if (status !== 'VOID') { %>
         — <a href="/sales/<%= saleId %>/return"><%= t('sales.return') %></a>

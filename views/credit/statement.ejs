@@ -23,7 +23,7 @@
       <%= t('credit.printedOn') %> <%= printedOn %>
     </p>
 
-    <table>
+    <div class="table-scroll"><table>
       <thead>
         <tr>
           <th><%= t('credit.date') %></th>
@@ -45,10 +45,10 @@
           </tr>
         <% }); %>
       </tbody>
-    </table>
+    </table></div>
 
     <p class="total"><%= t('credit.owes') %> <%= formatRands(balanceCents) %></p>
-    <table>
+    <div class="table-scroll"><table>
       <tr>
         <th><%= t('credit.days0to7') %></th>
         <th><%= t('credit.days8to30') %></th>
@@ -61,6 +61,6 @@
         <td class="amount"><%= formatRands(ageing.days31to60) %></td>
         <td class="amount"><%= formatRands(ageing.over60) %></td>
       </tr>
-    </table>
+    </table></div>
   </body>
 </html>

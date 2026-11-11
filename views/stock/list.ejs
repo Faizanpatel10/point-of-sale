@@ -20,7 +20,7 @@
     <% if (products.length === 0) { %>
       <p><%= t('stock.none') %></p>
     <% } else { %>
-      <table>
+      <div class="table-scroll"><table>
         <thead>
           <tr>
             <th><%= t('products.name') %></th>
@@ -35,7 +35,7 @@
             </tr>
           <% }); %>
         </tbody>
-      </table>
+      </table></div>
     <% } %>
   </body>
 </html>

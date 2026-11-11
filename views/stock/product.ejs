@@ -119,7 +119,7 @@
       <% if (movements.length === 0) { %>
         <p><%= t('stock.noMovements') %></p>
       <% } else { %>
-        <table>
+        <div class="table-scroll"><table>
           <thead>
             <tr>
               <th><%= t('sales.when') %></th>
@@ -140,7 +140,7 @@
               </tr>
             <% }); %>
           </tbody>
-        </table>
+        </table></div>
       <% } %>
     </section>
   </body>

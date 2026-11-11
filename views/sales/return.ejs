@@ -17,7 +17,7 @@
     <p><%= t('sales.returnHelp') %></p>
 
     <form method="post" action="/sales/<%= sale.id %>/return">
-      <table>
+      <div class="table-scroll"><table>
         <thead>
           <tr>
             <th><%= t('products.name') %></th>
@@ -41,7 +41,7 @@
             </tr>
           <% }); %>
         </tbody>
-      </table>
+      </table></div>
 
       <% if (paidByCard) { %>
         <fieldset>

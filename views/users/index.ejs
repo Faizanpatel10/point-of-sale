@@ -14,7 +14,7 @@
       <p role="alert"><%= error %></p>
     <% } %>
 
-    <table>
+    <div class="table-scroll"><table>
       <thead>
         <tr>
           <th><%= t('users.name') %></th>
@@ -60,7 +60,7 @@
           </tr>
         <% }); %>
       </tbody>
-    </table>
+    </table></div>
 
     <h2><%= t('users.add') %></h2>
     <form method="post" action="/users" class="credit-action">

@@ -245,7 +245,7 @@ test('the money box is marked out by more than its label', async () => {
 
     // Heavier border than an ordinary field, and a tint behind it. The chrome
     // is on the wrapper so the R can sit beside the digits instead of over them.
-    const ordinary = Number.parseFloat(declaration(css, 'input[type="text"],\ninput[type="search"],\ninput[type="password"],\ninput[type="number"],\ninput:not([type]),\nselect', 'border').split('px')[0]);
+    const ordinary = Number.parseFloat(declaration(css, 'input[type="text"],\ninput[type="search"],\ninput[type="password"],\ninput[type="number"],\ninput[type="date"],\ninput:not([type]),\nselect', 'border').split('px')[0]);
     const money = Number.parseFloat(declaration(css, '.money-field', 'border').split('px')[0]);
     assert.ok(money > ordinary, `money border ${money}px must beat the ordinary ${ordinary}px`);
 

@@ -8,6 +8,7 @@
   </head>
   <body>
     <h1><%= t('tiles.title') %></h1>
+    <p><a href="/products">← <%= t('products.title') %></a></p>
 
     <% if (error) { %>
       <p role="alert"><%= error %></p>
@@ -28,7 +29,7 @@
     <p><%= t('tiles.positionHelp') %></p>
 
     <form method="post" action="/products/tiles">
-      <table>
+      <div class="table-scroll"><table>
         <thead>
           <tr>
             <th><%= t('products.name') %></th>
@@ -50,11 +51,9 @@
             </tr>
           <% }); %>
         </tbody>
-      </table>
+      </table></div>
 
       <button type="submit"><%= t('tiles.save') %></button>
     </form>
-
-    <p><a href="/products"><%= t('products.title') %></a></p>
   </body>
 </html>

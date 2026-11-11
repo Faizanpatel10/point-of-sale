@@ -8,6 +8,7 @@
   </head>
   <body>
     <h1><%= t('quickAdd.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
     <% const selectedVat = values ? String(values.vat_code || '') : existing ? existing.vat_code : ''; %>
 
     <% if (error) { %>

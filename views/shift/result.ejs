@@ -22,7 +22,7 @@
       <% } %>
 
       <h2><%= t('who.title') %></h2>
-      <table>
+      <div class="table-scroll"><table>
         <thead>
           <tr>
             <th><%= t('who.name') %></th>
@@ -49,7 +49,7 @@
             </tr>
           <% }); %>
         </tbody>
-      </table>
+      </table></div>
     <% } else { %>
       <p class="total"><%= t('shift.counted') %> <%= formatRands(shift.counted_cash_cents) %></p>
       <p><%= t('shift.blindDone') %></p>
