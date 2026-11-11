@@ -17,7 +17,7 @@ const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 const run = (root, dbPath, input, ...args) =>
   spawnSync(process.execPath, [SCRIPT, ...args], {
     cwd: root,
-    env: { ...process.env, DB_PATH: dbPath },
+    env: { ...process.env, DB_PATH: dbPath, BACKUP_PASSPHRASE: 'correct horse battery' },
     input,
     encoding: 'utf8',
   });
@@ -43,6 +43,8 @@ test('the restore script asks for the passphrase of a sealed USB backup', () => 
     const right = run(root, dbPath, 'brown bread at seven\n', sealed);
     assert.equal(right.status, 0, right.stderr);
     assert.doesNotMatch(right.stdout, /brown bread/, 'the passphrase is not printed back');
+    const savedLine = right.stdout.split('\n').find((line) => line.startsWith('What was there before')) ?? '';
+    assert.ok(savedLine.trim().endsWith('.db.enc'), `sealed with BACKUP_PASSPHRASE: ${savedLine}`);
 
     const restored = openDatabase(dbPath);
     assert.equal(restored.prepare("SELECT COUNT(*) AS n FROM categories WHERE name = 'After the backup'").get().n, 0);

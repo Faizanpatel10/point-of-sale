@@ -127,6 +127,39 @@ test('a sealed USB backup restores with the passphrase', () => {
   }
 });
 
+// The safety copy holds every sale and customer just as an hourly backup does,
+// so when backups are sealed it is sealed too, with the same passphrase.
+test('with a sealing passphrase the safety copy is sealed, and restores with it', () => {
+  const it = shop();
+
+  try {
+    const { safetyCopy } = restoreDatabase({
+      backupPath: it.backupPath,
+      livePath: it.livePath,
+      safetyDirectory: it.backups,
+      sealWith: 'correct horse battery',
+    });
+
+    assert.ok(safetyCopy.endsWith('.db.enc'), safetyCopy);
+    assert.ok(existsSync(safetyCopy));
+    assert.equal(
+      readdirSync(it.backups).some((name) => name.startsWith('before-restore') && name.endsWith('.db')),
+      false,
+      'no plain copy left beside it'
+    );
+
+    restoreDatabase({
+      backupPath: safetyCopy,
+      passphrase: 'correct horse battery',
+      livePath: it.livePath,
+      safetyDirectory: join(it.root, 'second'),
+    });
+    assert.deepEqual(it.live(), ['Today', 'Yesterday'], 'the undone sales come back from it');
+  } finally {
+    it.clean();
+  }
+});
+
 test('a sealed hourly backup restores with the BACKUP_PASSPHRASE it was sealed with', () => {
   const it = shop();
 

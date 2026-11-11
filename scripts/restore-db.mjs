@@ -10,6 +10,7 @@
 import 'dotenv/config';
 import { createInterface } from 'node:readline';
 import { restoreDatabase } from '../src/lib/restore.js';
+import { sealingPassphrase } from '../src/lib/backup.js';
 
 // Typing is not echoed: the passphrase opens every USB copy the shop has.
 // readline has no option for this, so its output is silenced while reading.
@@ -41,6 +42,7 @@ try {
     passphrase,
     livePath,
     safetyDirectory: 'backups',
+    sealWith: sealingPassphrase(process.env.BACKUP_PASSPHRASE),
   });
 
   console.log(`Restored ${livePath} from ${restoredFrom}`);

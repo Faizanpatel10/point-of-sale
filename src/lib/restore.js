@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from './db.js';
 import { vacuumInto } from './backup.js';
-import { decryptBackup } from './usb-backup.js';
+import { decryptBackup, encryptBackup } from './usb-backup.js';
 
 const pad = (value) => String(value).padStart(2, '0');
 
@@ -35,11 +35,14 @@ function integrityOf(path) {
 // cannot cost the shop what it still has. Then what is about to be replaced is
 // copied out, because the file chosen under pressure at closing time is not
 // always the right one. Only then is anything overwritten.
-export function restoreDatabase({ backupPath, passphrase, livePath, safetyDirectory, now = new Date() }) {
+//
+// sealWith is BACKUP_PASSPHRASE: the safety copy holds the same sales and
+// customers as an hourly backup, so it is sealed whenever those are.
+export function restoreDatabase({ backupPath, passphrase, livePath, safetyDirectory, sealWith = null, now = new Date() }) {
   if (!existsSync(backupPath)) {
     throw new Error(`There is no backup at ${backupPath}`);
   }
-  if (!backupPath.endsWith('.enc')) return restorePlain({ backupPath, livePath, safetyDirectory, now });
+  if (!backupPath.endsWith('.enc')) return restorePlain({ backupPath, livePath, safetyDirectory, sealWith, now });
 
   // A sealed USB copy is opened into a temporary file on this PC, restored
   // from exactly as a plain backup is, and the opened copy removed after.
@@ -47,13 +50,28 @@ export function restoreDatabase({ backupPath, passphrase, livePath, safetyDirect
   try {
     const plainPath = join(work, 'restore-plain.db');
     writeFileSync(plainPath, decryptBackup(readFileSync(backupPath), passphrase));
-    return { ...restorePlain({ backupPath: plainPath, livePath, safetyDirectory, now }), restoredFrom: backupPath };
+    return { ...restorePlain({ backupPath: plainPath, livePath, safetyDirectory, sealWith, now }), restoredFrom: backupPath };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
-function restorePlain({ backupPath, livePath, safetyDirectory, now }) {
+// The plain copy only ever exists in a temporary folder when it is sealed.
+function copyOut(live, safetyDirectory, now, sealWith) {
+  const path = join(safetyDirectory, safetyFileName(now));
+  if (!sealWith) return vacuumInto(live, path);
+
+  const work = mkdtempSync(join(tmpdir(), 'pos-safety-'));
+  try {
+    const plain = readFileSync(vacuumInto(live, join(work, 'plain.db')));
+    writeFileSync(`${path}.enc`, encryptBackup(plain, sealWith));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  return `${path}.enc`;
+}
+
+function restorePlain({ backupPath, livePath, safetyDirectory, sealWith, now }) {
   const backupIntegrity = integrityOf(backupPath);
   if (backupIntegrity !== 'ok') {
     throw new Error(`That backup is damaged and was not used: ${backupIntegrity}`);
@@ -64,7 +82,7 @@ function restorePlain({ backupPath, livePath, safetyDirectory, now }) {
     mkdirSync(safetyDirectory, { recursive: true });
     const live = openDatabase(livePath);
     try {
-      safetyCopy = vacuumInto(live, join(safetyDirectory, safetyFileName(now)));
+      safetyCopy = copyOut(live, safetyDirectory, now, sealWith);
     } finally {
       live.close();
     }
