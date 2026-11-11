@@ -4,7 +4,7 @@
 
 *1.1 adds what was decided and built for access control, credit, closing the day, stock reordering, the health light and USB backups, and links the shop's written procedures (§17).*
 
-*1.2 records that there is no card surcharge, that stock has no column of its own, the full tax invoice above R5,000, one sale per signed-in person, product changes for managers and owners only, sealed hourly backups, and the USB copy as a weekly target.*
+*1.2 records that there is no card surcharge, that stock has no column of its own, the full tax invoice above R5,000, one sale per signed-in person, product changes for managers and owners only, sealed hourly backups, and the USB copy as a weekly target. Later in November: "Tax Invoice" and VAT on ordinary slips, whole-number money enforced by the database, and a sealed before-restore copy.*
 
 ---
 
@@ -197,6 +197,8 @@ The UPS is the single most important item on this list. Everything else is a con
 
 **`stock_movements` records everything, including giveaways and write-offs.** Stock level is not a number you edit; it is the sum of its movements. This means you can always answer "why does the system think I have 12 loaves?" — which you cannot do today.
 
+**As built:** every money and quantity column refuses anything but a whole number (migration 028), so a fraction of a cent cannot be stored even by a code path that forgot to check.
+
 ---
 
 ## 8. Modules
@@ -327,7 +329,9 @@ An abridged tax invoice must show: the words "Tax Invoice", the shop's name, add
 **As built:**
 - **Full tax invoice (over R5,000):** the slip prints **TAX INVOICE**, the customer's name, address and VAT number (when given), and under each line its VAT: 15/115 of the line total for standard-rated goods, rounded to the nearest cent, or "Zero-rated" / "Exempt" at R0.00. A **VAT included** total follows the sale total.
 - **For the accountant to check:** the VAT on the full invoice is worked out from the line totals before any discount or rounding on the sale, so on a discounted sale it is slightly higher than the VAT in what was actually paid.
-- **Not yet built:** the words "Tax Invoice" and the VAT amount on ordinary slips (R5,000 and under), and the output/input VAT and VAT201 figures (Phase 7).
+- **Abridged tax invoice (over R50, up to R5,000):** the slip prints **TAX INVOICE** under the shop's details and a **VAT included** total after the sale total. No customer block and no VAT under each line.
+- **Till slip (R50 or less):** no "Tax Invoice" heading, but the **VAT included** total is printed.
+- **Not yet built:** the output/input VAT and VAT201 figures (Phase 7).
 
 ### 8.7 Receipts
 
@@ -427,7 +431,7 @@ Read-only, on the owner's phone. Shows: today's takings, payment split, adjustme
 **As built:**
 - **Hourly snapshots** go to the `backups` folder while the till is open (SQLite `VACUUM INTO`, safe while selling). With `BACKUP_PASSPHRASE` (at least 12 characters) set in `.env`, each one is sealed exactly like a USB copy and saved as `.db.enc`; restore asks for that passphrase. Without it the snapshot is still taken, unsealed, and the health light stays red until the passphrase is set. Snapshots taken before sealing was switched on stay on disk unsealed until someone removes them.
 - **USB copy**: the owner's **USB backup** screen writes one file to `spaza-backups` on the drive, sealed with AES-256-GCM under a key made from the owner's passphrase (scrypt). The passphrase is at least 12 characters and is never stored: a lost passphrase means those copies cannot be opened. A wrong passphrase or a damaged file is refused, never restored. Target: at least weekly; the health light goes red after seven days.
-- **Restore**: `npm run restore-db <file>` with the till closed. It checks the backup is sound before touching anything, keeps a `before-restore` copy of what it replaces, and asks for the passphrase for a USB copy. The monthly restore test is in the [incident plan](procedures/incident-plan.md).
+- **Restore**: `npm run restore-db <file>` with the till closed. It checks the backup is sound before touching anything, keeps a `before-restore` copy of what it replaces (sealed as `.db.enc` when `BACKUP_PASSPHRASE` is set), and asks for the passphrase for a USB copy. The monthly restore test is in the [incident plan](procedures/incident-plan.md).
 - **Not yet built:** the encrypted cloud snapshot (Phase 6). Until then the USB copy is the only one that leaves the building.
 - **At rest on the PC** the database is protected by Windows BitLocker / Device encryption, not by the till ([checklist](procedures/pc-and-network-checklist.md)).
 

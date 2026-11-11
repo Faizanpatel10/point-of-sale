@@ -199,7 +199,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 7.7 | No shop name | (Test copy) clear the shop name in Settings | Receipt says SET SHOP NAME IN SETTINGS, never blank. Put it back | |
 | 7.8 | Long address | 80-character address | Wraps onto the next line, no words cut | |
 | 7.9 | Paper width | Settings: 58 mm, then 80 mm | Lines fit the paper each time (live PC) | |
-| 7.10 | Tax invoice wording | Any receipt over R50 and up to R5,000 | **Known gap:** no "Tax Invoice" heading or VAT amount yet (§20) | |
+| 7.10 | Tax invoice wording | A receipt over R50 and up to R5,000, then one of R50 or less | Over R50: **TAX INVOICE** under the shop's details and **VAT included** after the total, no customer block. R50 or less: **VAT included** but no TAX INVOICE heading | |
 | 7.11 | Over R5,000 asks first | Scan Coke, set the line to qty `160` (R5,120.00) | The pay buttons are replaced by **Tax invoice: customer details**. Pressing nothing else takes money | |
 | 7.12 | Name without address | Fill in a name only, **Save details** | Refused; the form stays | |
 | 7.13 | Full tax invoice | Name `Test Buyer`, an address, VAT number `4123456789`, **Save details**, then pay by cash, print | Till shows "Tax invoice for: Test Buyer". Receipt: **TAX INVOICE**, the customer name, address and VAT number; under the Coke line **VAT 15%  R667.83**; after the total **VAT included  R667.83** | |
@@ -452,7 +452,7 @@ These are not built yet, or are known problems. Test them so the list stays hone
 | ID | What | Where it comes from | ✓ fixed |
 |---|---|---|---|
 | 20.1 | Sales above R5,000 must ask for customer details and print a full tax invoice | Spec §8.6, CLAUDE.md. **Fixed: tests 7.11–7.14** | ✓ |
-| 20.2 | Receipts over R50 and up to R5,000 must say "Tax Invoice" and show the VAT | Spec §8.6; Phase 7 | |
+| 20.2 | Receipts over R50 and up to R5,000 must say "Tax Invoice" and show the VAT | Spec §8.6. **Fixed: test 7.10** | ✓ |
 | 20.3 | Quick-add pre-selects VAT **STD** for a new product: a guessed classification | **Fixed: test 4.13** | ✓ |
 | 20.4 | Managers can change shelf prices on the product form, though the Prices screen is owner only | Test 3.9 | |
 | 20.5 | Gujarati and Hindi: only English exists | Spec §11 | |
