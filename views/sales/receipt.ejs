@@ -12,6 +12,14 @@
         gets — the page never shows a layout the paper cannot reproduce. %>
     <pre class="receipt"><%= text %></pre>
 
+    <% if (refunds.length > 0) { %>
+      <ul class="no-print returned">
+        <% refunds.forEach(function (refund) { %>
+          <li><%= t('sales.returned') %> <%= formatWhen(refund.datetime) %>: <%= formatRands(refund.amount_cents) %> <%= t({ CASH: 'sales.refundCash', CARD: 'sales.refundCard', CREDIT: 'sales.refundCredit' }[refund.method]) %></li>
+        <% }); %>
+      </ul>
+    <% } %>
+
     <p class="no-print">
       <button type="button" onclick="window.print()"><%= t('receipt.print') %></button>
       <a href="/sales/<%= saleId %>/receipt.escpos"><%= t('receipt.printerFile') %></a>

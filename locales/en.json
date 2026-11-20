@@ -100,6 +100,8 @@
   "sales.refundHow": "This sale was paid by card. How does the money go back?",
   "sales.refundCash": "Cash from the drawer",
   "sales.refundCard": "Back on the card machine",
+  "sales.refundCredit": "Off the customer's account",
+  "sales.returned": "Returned",
   "sales.refundMethodNeeded": "Choose whether the money goes back as cash or on the card.",
   "sales.sold": "Still sold",
   "sales.comingBack": "Coming back",

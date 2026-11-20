@@ -195,10 +195,17 @@ export function salesRoutes(db) {
     const data = receiptData(db, request.params.id);
     if (!data) return response.status(404).send('Not found');
 
+    // The till splits a refund between the drawer and the account itself, so
+    // the person handing the money back has to be shown how much is cash.
+    const refunds = db
+      .prepare('SELECT datetime, amount_cents, method FROM refunds WHERE sale_id = ? ORDER BY id')
+      .all(request.params.id);
+
     return response.render('sales/receipt', {
       text: receiptText(data, { changeCents: changeFrom(request) }),
       saleId: request.params.id,
       status: data.status,
+      refunds,
       t,
     });
   });

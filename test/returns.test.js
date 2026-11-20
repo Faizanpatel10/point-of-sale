@@ -467,6 +467,45 @@ test('the return screen asks cash or card only when the sale was paid by card', 
   }
 });
 
+// The till decides how a return on a part-credit sale is split. Without the
+// figures on screen the person at the drawer can only guess how much cash to
+// hand back, and a wrong guess is a cash-up difference under their name.
+test('after a return the sale page says how much went back, and how', async () => {
+  const fixture = shop();
+  const saleId = completeSale(fixture.db, {
+    cart: addLine([], fixture.bread, 2),
+    payments: [
+      { method: 'CASH', amount_cents: 1500 },
+      { method: 'CREDIT', amount_cents: 2000, customer_name: 'Thandi' },
+    ],
+    userId: fixture.cashier,
+  });
+  const [line] = linesOf(fixture.db, saleId);
+  const { server, base } = await startApp(fixture.db);
+
+  try {
+    const cookie = await signIn(base, 'Suraya', '1111');
+    const receipt = async () => (await fetch(`${base}/sales/${saleId}/receipt`, { headers: { cookie } })).text();
+    assert.ok(!(await receipt()).includes('Returned'), 'nothing has come back yet');
+
+    const accepted = await post(
+      base,
+      `/sales/${saleId}/return`,
+      { [`qty_${line.id}`]: '2', reason: 'Stale', manager_name: 'Mo', manager_pin: '9999' },
+      cookie
+    );
+    assert.equal(accepted.status, 302);
+
+    const page = await receipt();
+    assert.ok(page.includes('Returned'));
+    assert.ok(page.includes('R15.00 Cash from the drawer'), 'the cash to hand back');
+    assert.ok(page.includes('R20.00 Off the customer'), 'and what came off the account instead');
+    assert.ok(page.includes('class="no-print returned"'), 'on the screen only, not on the paper');
+  } finally {
+    await stopApp(server, fixture.db);
+  }
+});
+
 test('a return is not open to someone who has not signed in', async () => {
   const fixture = shop();
   const saleId = sell(fixture, 1);
