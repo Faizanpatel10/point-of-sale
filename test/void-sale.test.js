@@ -6,6 +6,7 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
+import { openShift } from '../src/lib/shifts.js';
 import { addLine } from '../src/lib/cart.js';
 import { completeSale, voidSale } from '../src/lib/sales.js';
 import { stockLevel } from '../src/lib/stock.js';
@@ -18,6 +19,8 @@ function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
   const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  // The till takes no money with no shift open.
+  openShift(db, { userId: db.prepare("SELECT id FROM users WHERE name = 'Suraya'").get().id, openingFloatCents: 0 });
   const manager = createUser(db, { name: 'Mo', pin: '9999', role: 'manager' });
   const bread = { name: 'Brown bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 };
   bread.id = createProduct(db, bread);

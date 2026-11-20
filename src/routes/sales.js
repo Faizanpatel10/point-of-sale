@@ -183,7 +183,9 @@ export function salesRoutes(db) {
     // The UPDATE inside voidSale is the gate. A SELECT of VOID here would
     // miss two callers who both still saw COMPLETE.
     if (!voidSale(db, { saleId: sale.id, reason, userId: managerId })) {
-      return response.status(400).render('sales/void-refused', { sale, message: t('sales.alreadyVoid'), t });
+      const returned = db.prepare('SELECT 1 FROM refunds WHERE sale_id = ?').get(sale.id);
+      const message = returned ? t('sales.voidAfterReturn') : t('sales.alreadyVoid');
+      return response.status(400).render('sales/void-refused', { sale, message, t });
     }
 
     return response.redirect(`/sales/${sale.id}/receipt`);

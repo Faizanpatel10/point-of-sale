@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createUser } from '../src/lib/users.js';
+import { openShift } from '../src/lib/shifts.js';
 import { findOrCreateCustomer, recordCharge } from '../src/lib/credit.js';
 import { createApp } from '../src/server.js';
 
@@ -14,6 +15,8 @@ function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
   const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  // The till takes no money with no shift open.
+  openShift(db, { userId: db.prepare("SELECT id FROM users WHERE name = 'Suraya'").get().id, openingFloatCents: 0 });
   createUser(db, { name: 'Nomsa', pin: '2222', role: 'manager' });
   return { db, cashier };
 }
@@ -111,7 +114,8 @@ test('a customer can be added with no phone number', async () => {
       name: 'Sipho',
       phone: null,
       address: null,
-      credit_limit_cents: null,
+      // Opened by a cashier: no credit until a manager sets a limit.
+      credit_limit_cents: 0,
     });
   } finally {
     await stopApp(server, db);
@@ -223,7 +227,7 @@ test('a customer page can rewrite name, phone and address', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    const cookie = await signIn(base);
+    const cookie = await signIn(base, 'Nomsa', '2222');
     const page = await get(base, `/credit/${customer}`, cookie);
     assert.ok(page.includes(`action="/credit/${customer}/details"`));
     assert.match(page, /name="name"/);
@@ -316,7 +320,7 @@ test('a customer added here can then be charged at the till', async () => {
 
   try {
     const cookie = await signIn(base);
-    await post(base, '/credit', { name: 'Thandi', phone: '0821234567' }, cookie);
+    await post(base, '/credit', { name: 'Thandi', phone: '0821234567' }, await signIn(base, 'Nomsa', '2222'));
 
     await post(base, '/till/enter', { entry: '45' }, cookie);
     await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);

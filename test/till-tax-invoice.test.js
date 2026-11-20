@@ -6,12 +6,15 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
+import { openShift } from '../src/lib/shifts.js';
 import { createApp } from '../src/server.js';
 
 async function bigSale(run) {
   const db = openDatabase(':memory:');
   migrate(db, join(import.meta.dirname, '..', 'migrations'));
   createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  // The till takes no money with no shift open.
+  openShift(db, { userId: db.prepare("SELECT id FROM users WHERE name = 'Suraya'").get().id, openingFloatCents: 0 });
   const freezer = createProduct(db, { name: 'Chest freezer', sell_by: 'EACH', vat_code: 'STD', price_cents: 500001 });
   addBarcode(db, freezer, '6003333333333');
   const server = createApp(db).listen(0);

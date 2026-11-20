@@ -41,9 +41,13 @@ test('the PIN is never stored in plain text', () => {
 
   createUser(db, { name: 'Ayesha', pin: '4917', role: 'cashier' });
 
+  // A random hex hash contains "4917" somewhere about once in 500 runs, so
+  // the check is that what is stored is a hash, not that it avoids four digits.
   const row = db.prepare('SELECT pin_hash, pin_salt FROM users').get();
-  assert.doesNotMatch(row.pin_hash, /4917/);
-  assert.doesNotMatch(row.pin_salt, /4917/);
+  assert.notEqual(row.pin_hash, '4917');
+  assert.notEqual(row.pin_salt, '4917');
+  assert.equal(row.pin_hash.length, 128);
+  assert.equal([...row.pin_hash].every((ch) => '0123456789abcdef'.includes(ch)), true);
   db.close();
 });
 

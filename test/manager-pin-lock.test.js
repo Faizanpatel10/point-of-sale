@@ -10,6 +10,7 @@ import { resetLoginThrottle } from '../src/lib/login-throttle.js';
 import { addLine } from '../src/lib/cart.js';
 import { completeSale } from '../src/lib/sales.js';
 import { findOrCreateCustomer } from '../src/lib/credit.js';
+import { openShift } from '../src/lib/shifts.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -136,6 +137,7 @@ test('a return stops after five wrong manager PINs and says why', async () => {
 
 test('a discount over the threshold stops after five wrong manager PINs and says why', async () => {
   const fixture = shop();
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 0 });
   const { server, post } = await startApp(fixture.db);
 
   try {
@@ -168,6 +170,7 @@ test('a price cut over the threshold stops after five wrong manager PINs and say
 
 test('credit past the limit stops after five wrong manager PINs and says why', async () => {
   const fixture = shop();
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 0 });
   findOrCreateCustomer(fixture.db, { name: 'Thandi', creditLimitCents: 1000 });
   const { server, post } = await startApp(fixture.db);
 

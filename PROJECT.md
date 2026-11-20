@@ -56,7 +56,7 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 ```
 npm install
 cp .env.example .env     # PORT, DB_PATH, BACKUP_PASSPHRASE; .env is gitignored
-npm run add-user -- "Ayesha" 4917 owner
+npm run add-user -- "Ayesha" owner   # asks for the PIN, never on the command line
 npm run dev              # http://localhost:3000
 npm test                 # node:test, no watch mode
 npm run backup-db        # writes backups/pos-YYYY-MM-DD-HHmm.db.enc (or .db with no passphrase)

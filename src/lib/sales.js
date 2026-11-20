@@ -25,6 +25,13 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
   if (!isBalanced(totalCents, payments, adjustments)) {
     throw new Error('A sale cannot be completed until payments and adjustments balance the total');
   }
+  // A negative part can balance any total while taking cash out of the drawer.
+  if (payments.some((payment) => !(payment.amount_cents > 0))) {
+    throw new Error('Every payment must be more than nothing');
+  }
+  if (adjustments.some((adjustment) => adjustment.type !== 'ROUNDING' && !(adjustment.amount_cents > 0))) {
+    throw new Error('A discount or giveaway must be more than nothing');
+  }
 
   const write = db.transaction(() => {
     const saleNumber = nextSaleNumber(db);
@@ -121,6 +128,16 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
             now,
           });
         }
+        if (payment.new_account_by != null) {
+          recordAudit(db, {
+            userId: payment.new_account_by,
+            action: 'CREDIT_NEW_ACCOUNT',
+            entity: 'sale',
+            entityId: saleId,
+            after: { sale_number: saleNumber, name: payment.customer_name, amount_cents: payment.amount_cents },
+            now,
+          });
+        }
         recordCharge(db, {
           customerId,
           amountCents: payment.amount_cents,
@@ -172,6 +189,10 @@ export function voidSale(db, { saleId, reason, userId, now = new Date() }) {
   if (!sale) return false;
 
   return db.transaction(() => {
+    // Goods already brought back were already paid out. A void on top would
+    // pay them out again and put the same stock back twice.
+    if (db.prepare('SELECT 1 FROM refunds WHERE sale_id = ?').get(sale.id)) return false;
+
     const updated = db
       .prepare(
         `UPDATE sales SET status = 'VOID', void_reason = ?, voided_by = ?, voided_at = ?

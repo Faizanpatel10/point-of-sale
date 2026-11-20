@@ -56,6 +56,11 @@ export function verifyManager(db, name, pin) {
   const pinMatches = verifyPin(String(pin ?? ''), manager?.pin_hash ?? NOBODY.hash, manager?.pin_salt ?? NOBODY.salt);
   if (!manager || !pinMatches) {
     recordFailure(managerKey(trimmed));
+    // Someone guessing a manager's PIN at the till shows up on the audit log
+    // under that manager, so they can see it was not them. Never the PIN.
+    if (manager) {
+      recordAudit(db, { userId: manager.id, action: 'MANAGER_PIN_WRONG', entity: 'user', entityId: manager.id, after: { name: trimmed } });
+    }
     return null;
   }
 

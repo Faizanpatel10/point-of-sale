@@ -26,8 +26,13 @@ function newestBackup(backupDir) {
     .filter((name) => name.startsWith('pos-') && (name.endsWith('.db') || name.endsWith('.db.enc')))
     .sort()
     .at(-1);
-  if (newest === undefined) return { ms: null, readError: null, unencrypted: false };
-  return { ms: statSync(join(backupDir, newest)).mtimeMs, readError: null, unencrypted: newest.endsWith('.db') };
+  // Any plain copy is the whole database for anyone who opens the folder,
+  // however old, and nothing deletes it. Only a person removing it clears this.
+  const unencrypted = names.some(
+    (name) => (name.startsWith('pos-') || name.startsWith('before-restore-')) && name.endsWith('.db')
+  );
+  if (newest === undefined) return { ms: null, readError: null, unencrypted };
+  return { ms: statSync(join(backupDir, newest)).mtimeMs, readError: null, unencrypted };
 }
 
 function latestRecorded(db) {

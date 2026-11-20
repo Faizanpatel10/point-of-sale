@@ -301,11 +301,14 @@ test('an unknown name takes as long to refuse as a real name with a wrong PIN', 
     });
     return Number(process.hrtime.bigint() - started);
   };
-  const fastest = async (name) => Math.min(await timed(name), await timed(name), await timed(name));
-
   try {
-    const real = await fastest('Ayesha');
-    const unknown = await fastest('Nobody');
+    // Taken in turn, so a busy moment on the machine slows both alike.
+    let real = Infinity;
+    let unknown = Infinity;
+    for (let round = 0; round < 5; round++) {
+      real = Math.min(real, await timed('Ayesha'));
+      unknown = Math.min(unknown, await timed('Nobody'));
+    }
     assert.ok(unknown > real / 2, `unknown name ${unknown}ns vs real name ${real}ns`);
   } finally {
     await stopApp(server, db);

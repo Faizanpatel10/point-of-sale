@@ -108,7 +108,7 @@ test('the checks page says when the newest backup is not sealed, and how to fix 
 
   try {
     writeFileSync(join(backupDir, backupFileName(new Date())), '');
-    assert.match(await page(base, '/checks', cookie), /The newest backup is not encrypted/);
+    assert.match(await page(base, '/checks', cookie), /A backup in the backups folder is not encrypted/);
   } finally {
     await stop();
   }

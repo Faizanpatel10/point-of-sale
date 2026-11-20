@@ -6,6 +6,7 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
+import { openShift } from '../src/lib/shifts.js';
 import { findOrCreateCustomer, customerBalance, recordCharge } from '../src/lib/credit.js';
 import { createApp } from '../src/server.js';
 
@@ -22,6 +23,8 @@ function shop() {
   });
   addBarcode(db, bread, '6001111111111');
   const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  // The till takes no money with no shift open.
+  openShift(db, { userId: db.prepare("SELECT id FROM users WHERE name = 'Suraya'").get().id, openingFloatCents: 0 });
   return { db, bread, cashier };
 }
 
@@ -73,6 +76,7 @@ test('Credit is offered as a way to pay', async () => {
 
 test('a sale goes on a customer account with just their name', async () => {
   const { db, cashier } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi' });
   const { server, base } = await startApp(db);
 
   try {
@@ -108,6 +112,7 @@ test('a sale goes on a customer account with just their name', async () => {
 
 test('the ledger entry is stamped with the date and time by itself', async () => {
   const { db } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi' });
   const { server, base } = await startApp(db);
 
   try {
@@ -123,6 +128,7 @@ test('the ledger entry is stamped with the date and time by itself', async () =>
 
 test('the goods are on the sale, so the page can be checked against them', async () => {
   const { db } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi' });
   const { server, base } = await startApp(db);
 
   try {
@@ -139,6 +145,7 @@ test('the goods are on the sale, so the page can be checked against them', async
 
 test('a phone number is taken when offered', async () => {
   const { db } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi' });
   const { server, base } = await startApp(db);
 
   try {
@@ -178,6 +185,7 @@ test('credit with no name is refused and nothing is recorded', async () => {
 
 test('part of a sale can go on credit and the rest in cash', async () => {
   const { db } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi' });
   const { server, base } = await startApp(db);
 
   try {
@@ -466,6 +474,7 @@ test('typing in They gave then Credit still asks for the name, it does not reloa
 
 test('Credit keeps working sale after sale, including when method is posted twice', async () => {
   const { db } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi' });
   const { server, base } = await startApp(db);
 
   try {

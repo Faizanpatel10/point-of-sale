@@ -31,6 +31,7 @@
             <th><%= t('who.voids') %></th>
             <th><%= t('who.returns') %></th>
             <th><%= t('who.discounts') %></th>
+            <th><%= t('who.roundDowns') %></th>
             <th><%= t('who.priceChanges') %></th>
             <th><%= t('who.linesRemoved') %></th>
             <th><%= t('who.salesCleared') %></th>
@@ -44,6 +45,7 @@
               <td><%= person.voids %></td>
               <td><%= person.returns %><% if (person.returns > 0) { %> (<%= formatRands(person.return_cents) %>)<% } %></td>
               <td><%= person.discounts %><% if (person.discounts > 0) { %> (<%= formatRands(person.discount_cents) %>)<% } %></td>
+              <td><%= person.round_downs %><% if (person.round_downs > 0) { %> (<%= formatRands(person.round_down_cents) %>)<% } %></td>
               <td><%= person.price_changes %></td>
               <td><%= person.lines_removed %></td>
               <td><%= person.sales_cleared %></td>

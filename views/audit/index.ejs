@@ -74,6 +74,9 @@
                   <%= entry.after.sale_number %> — <%= entry.after.name %>
                   <%= formatRands(entry.after.amount_cents) %>
                   (<%= t('credit.limit') %> <%= formatRands(entry.after.limit_cents) %>)
+                <% } else if (entry.action === 'CREDIT_NEW_ACCOUNT') { %>
+                  <%= entry.after.sale_number %> — <%= entry.after.name %>
+                  <%= formatRands(entry.after.amount_cents) %>
                 <% } else if (entry.action === 'USER_ROLE') { %>
                   <%= entry.after.name %>
                   <%= t('users.role_' + entry.before.role) %> → <%= t('users.role_' + entry.after.role) %>

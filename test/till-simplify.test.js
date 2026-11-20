@@ -6,6 +6,7 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
+import { openShift } from '../src/lib/shifts.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -22,6 +23,8 @@ function shop() {
   // On the tile grid, to prove the grid is off the till screen.
   createProduct(db, { name: 'Single cigarette', sell_by: 'EACH', vat_code: 'STD', price_cents: 350, tile_order: 1 });
   createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  // The till takes no money with no shift open.
+  openShift(db, { userId: db.prepare("SELECT id FROM users WHERE name = 'Suraya'").get().id, openingFloatCents: 0 });
   createUser(db, { name: 'Mo', pin: '9999', role: 'manager' });
   return { db, bread };
 }
@@ -365,7 +368,7 @@ test('after Credit the till names who was charged, not an empty home screen', as
   try {
     const cookie = await signIn(base);
     await post(base, '/till/enter', { entry: '14' });
-    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+    await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi', manager_name: 'Mo', manager_pin: '9999' }, cookie);
 
     const html = await till(base);
     assert.match(html, /id="sale-ok"/);

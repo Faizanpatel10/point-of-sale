@@ -96,7 +96,7 @@ export function returnSale(db, { saleId, items, reason, userId, refundMethod, no
         );
 
     const payments = db
-      .prepare('SELECT method, customer_id FROM payments WHERE sale_id = ?')
+      .prepare('SELECT method, customer_id, amount_cents FROM payments WHERE sale_id = ?')
       .all(saleId);
     const creditOnly = payments.length === 1 && payments[0].method === 'CREDIT';
     const paidByCard = payments.some((payment) => payment.method === 'CARD');
@@ -111,12 +111,37 @@ export function returnSale(db, { saleId, items, reason, userId, refundMethod, no
     const method = creditOnly ? 'CREDIT' : paidByCard ? refundMethod : 'CASH';
     const when = now.toISOString();
 
-    const refundId = db
-      .prepare(
-        `INSERT INTO refunds (sale_id, datetime, user_id, reason, amount_cents, method)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(saleId, when, userId, why, amountCents, method).lastInsertRowid;
+    // The part put on an account comes off that account. Paying it out of the
+    // drawer would hand over cash that was never taken, and leave the debt.
+    const creditShares = [];
+    for (const customerId of new Set(payments.filter((p) => p.method === 'CREDIT' && p.customer_id != null).map((p) => p.customer_id))) {
+      const charged = payments
+        .filter((p) => p.method === 'CREDIT' && p.customer_id === customerId)
+        .reduce((sum, p) => sum + p.amount_cents, 0);
+      const reversed = -db
+        .prepare(
+          `SELECT COALESCE(SUM(amount_cents), 0) AS n FROM customer_ledger
+            WHERE sale_id = ? AND customer_id = ? AND type = 'REVERSAL'`
+        )
+        .get(saleId, customerId).n;
+      const share = leftover ? charged - reversed : Math.min(halfUpShare(amountCents, paid, charged), charged - reversed);
+      if (share > 0) creditShares.push({ customerId, cents: share });
+    }
+    const creditCents = creditShares.reduce((sum, row) => sum + row.cents, 0);
+    const otherCents = amountCents - creditCents;
+
+    const addRefund = db.prepare(
+      `INSERT INTO refunds (sale_id, datetime, user_id, reason, amount_cents, method)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    const refundIds = [];
+    if (otherCents > 0 || creditCents === 0) {
+      refundIds.push(addRefund.run(saleId, when, userId, why, otherCents, method).lastInsertRowid);
+    }
+    if (creditCents > 0) {
+      refundIds.push(addRefund.run(saleId, when, userId, why, creditCents, 'CREDIT').lastInsertRowid);
+    }
+    const refundId = refundIds[0];
 
     const addItem = db.prepare(
       `INSERT INTO refund_items (refund_id, sale_item_id, qty, line_total_cents)
@@ -141,15 +166,10 @@ export function returnSale(db, { saleId, items, reason, userId, refundMethod, no
       }
     }
 
-    if (method === 'CREDIT' && amountCents > 0 && payments[0].customer_id != null) {
-      recordReversal(db, {
-        customerId: payments[0].customer_id,
-        amountCents,
-        saleId,
-        userId,
-      });
+    for (const share of creditShares) {
+      recordReversal(db, { customerId: share.customerId, amountCents: share.cents, saleId, userId });
     }
 
-    return { id: refundId, amount_cents: amountCents, method };
+    return { id: refundId, amount_cents: amountCents, method: otherCents > 0 ? method : 'CREDIT' };
   })();
 }

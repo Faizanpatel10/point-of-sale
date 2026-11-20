@@ -188,7 +188,14 @@ export function creditRoutes(db) {
     try {
       // The same call the till uses, so a name already in the book opens that
       // page instead of starting a second one for the same person.
-      customerId = findOrCreateCustomer(db, { name, phone, address, creditLimitCents });
+      // Opened by a cashier, the account gives no credit until a manager sets
+      // a limit: a blank limit would otherwise be credit with no ceiling.
+      customerId = findOrCreateCustomer(db, {
+        name,
+        phone,
+        address,
+        creditLimitCents: canManage(user) ? creditLimitCents : 0,
+      });
     } catch (error) {
       if (isRefusal(error, 'BAD_PHONE')) return showForm(400, t('credit.badPhone'));
       if (!isRefusal(error, 'NAME_NEEDED')) throw error;
@@ -344,6 +351,8 @@ export function creditRoutes(db) {
     const name = String(request.body.name ?? '').trim();
     const phone = String(request.body.phone ?? '').trim() || null;
     const address = String(request.body.address ?? '').trim() || null;
+    // A new name moves a page of debt onto somebody else, so not a cashier.
+    if (name !== customer.name && !canManage(user)) return refuseCashier(response);
 
     try {
       setCustomerDetails(db, customer.id, {

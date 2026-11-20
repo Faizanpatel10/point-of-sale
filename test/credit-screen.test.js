@@ -6,6 +6,7 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
+import { openShift } from '../src/lib/shifts.js';
 import { findOrCreateCustomer, customerBalance, recordCharge, creditAgeing } from '../src/lib/credit.js';
 import { shopDate, shopToday } from '../src/lib/when.js';
 import { createApp } from '../src/server.js';
@@ -23,6 +24,8 @@ function shop() {
   });
   addBarcode(db, bread, '6001111111111');
   const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  // The till takes no money with no shift open.
+  openShift(db, { userId: db.prepare("SELECT id FROM users WHERE name = 'Suraya'").get().id, openingFloatCents: 0 });
   createUser(db, { name: 'Nomsa', pin: '2222', role: 'manager' });
   return { db, bread, cashier };
 }
@@ -230,6 +233,7 @@ test('a customer who does not exist is a 404, not a blank page', async () => {
 
 test('a charge made at the till shows on the page with its sale', async () => {
   const { db } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi' });
   const { server, base } = await startApp(db);
 
   try {

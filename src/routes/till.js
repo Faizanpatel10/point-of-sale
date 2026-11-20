@@ -58,6 +58,9 @@ export function tillRoutes(db, health) {
 
   const adjustmentsTotal = () => sumCents(adjustments.map((adjustment) => adjustment.amount_cents));
   const remaining = () => cartTotal(cart) - paymentsTotal(payments) - adjustmentsTotal();
+  // Taking goods off after part of the sale is paid would leave the customer
+  // owed money back, and the next cash payment would go in negative.
+  const wouldOverpay = (nextCart) => cartTotal(nextCart) < paymentsTotal(payments) + adjustmentsTotal();
 
   const userIdFrom = (request) => {
     const match = /(?:^|;\s*)sid=([0-9a-f]+)/.exec(request.headers.cookie ?? '');
@@ -142,10 +145,21 @@ export function tillRoutes(db, health) {
       .prepare("SELECT CAST(value AS INTEGER) AS value FROM settings WHERE key = 'adjustment_threshold_cents'")
       .get().value;
 
+  // Everything this cashier has taken off the sale without a manager: their
+  // own adjustments and price cuts nobody signed for. Checked as one sum, so
+  // the threshold cannot be stepped under in pieces.
+  const takenOffAlone = (cartToCheck, userId) =>
+    sumCents(adjustments.filter((adjustment) => adjustment.authorised_by === userId).map((adjustment) => adjustment.amount_cents)) +
+    sumCents(
+      cartToCheck
+        .filter((line) => line.original_unit_price_cents != null && line.price_authorised_by == null)
+        .map((line) => Math.max(0, lineTotalFor(line.sell_by, line.original_unit_price_cents, line.qty) - line.line_total_cents))
+    );
+
   const showTill = (
     request,
     response,
-    { search = '', status = 200, error = null, needManager = null, needCustomer = false, needCardConfirm = false, cardAmount = '', creditAmount = '', overLimit = false, customerName = '' } = {}
+    { search = '', status = 200, error = null, needManager = null, needCustomer = false, needCardConfirm = false, cardAmount = '', creditAmount = '', overLimit = false, newAccount = false, needShift = false, customerName = '' } = {}
   ) =>
     response.status(status).render('till/index', {
       cart,
@@ -163,6 +177,8 @@ export function tillRoutes(db, health) {
       cardAmount,
       creditAmount,
       overLimit,
+      newAccount,
+      needShift,
       customerName,
       // The price screen is offered only to the owner. A link that always
       // refuses teaches the cashier to distrust the screen.
@@ -184,6 +200,11 @@ export function tillRoutes(db, health) {
       formatWhen,
       t,
     });
+
+  // Cash taken with no shift open is in nobody's cash-up, so it could leave
+  // the drawer with nothing to show it was ever there.
+  const refuseNoShift = (request, response) =>
+    showTill(request, response, { status: 400, error: t('till.noShift'), needShift: true });
 
   const showMore = (
     request,
@@ -327,7 +348,33 @@ export function tillRoutes(db, health) {
     // would round the same way. Six digits at most, so the line total stays an
     // exact integer. Anything else leaves the sale as it was.
     if (Number.isInteger(index) && /^\d{1,6}$/.test(typed)) {
-      cart = changeQty(cart, index, Number.parseInt(typed, 10));
+      const qty = Number.parseInt(typed, 10);
+      let next = changeQty(cart, index, qty);
+      if (wouldOverpay(next)) return showTill(request, response, { status: 400, error: t('till.alreadyPaid') });
+      // A manager signed for a cut at the quantity they saw, not for more.
+      if (cart[index]?.original_unit_price_cents != null && qty > cart[index].qty) {
+        next = next.map((line, position) => (position === index ? { ...line, price_authorised_by: null } : line));
+        if (takenOffAlone(next, userIdFrom(request)) >= adjustmentThreshold()) {
+          return showTill(request, response, { status: 400, error: t('till.qtyAfterCut') });
+        }
+      }
+      // Fewer than were scanned is goods taken off, the same as the remove
+      // button, and noted for the same reason.
+      const before = cart[index];
+      const userId = userIdFrom(request);
+      if (before && qty < before.qty && userId !== null) {
+        recordAudit(db, {
+          userId,
+          action: 'LINE_REMOVED',
+          entity: 'cart',
+          after: {
+            description: before.description,
+            qty: before.qty - qty,
+            line_total_cents: before.line_total_cents - (qty === 0 ? 0 : next[index].line_total_cents),
+          },
+        });
+      }
+      cart = next;
     }
 
     return response.redirect('/till');
@@ -353,6 +400,9 @@ export function tillRoutes(db, health) {
     const line = cart[index];
     try {
       lineTotalFor(line.sell_by, priceCents, line.qty);
+      if (wouldOverpay(changePrice(cart, index, priceCents))) {
+        return showTill(request, response, { status: 400, error: t('till.alreadyPaid') });
+      }
     } catch (error) {
       // A heavy weighed line at an enormous price is past what can be priced
       // to the exact cent.
@@ -370,8 +420,11 @@ export function tillRoutes(db, health) {
     // Taking money off a line is the same money as a discount, so it answers
     // to the same threshold and the same signature. Putting a price up asks
     // nobody: the shop is not losing anything.
-    if (reductionCents >= adjustmentThreshold()) {
-      const userId = userIdFrom(request);
+    const userId = userIdFrom(request);
+    let next = changePrice(cart, index, priceCents).map((row, position) =>
+      position === index ? { ...row, price_authorised_by: null } : row
+    );
+    if (reductionCents > 0 && takenOffAlone(next, userId) >= adjustmentThreshold()) {
       const managerId =
         userId === null ? null : verifyManager(db, request.body.manager_name, request.body.manager_pin);
 
@@ -382,9 +435,10 @@ export function tillRoutes(db, health) {
           needManager: { type: 'PRICE', index, price: typed },
         });
       }
+      next = next.map((row, position) => (position === index ? { ...row, price_authorised_by: managerId } : row));
     }
 
-    cart = changePrice(cart, index, priceCents);
+    cart = next;
     return response.redirect('/till');
   });
 
@@ -395,6 +449,9 @@ export function tillRoutes(db, health) {
     const index = Number.parseInt(request.params.index, 10);
     const line = Number.isInteger(index) ? cart[index] : undefined;
     const userId = userIdFrom(request);
+    if (line && wouldOverpay(removeLine(cart, index))) {
+      return showTill(request, response, { status: 400, error: t('till.alreadyPaid') });
+    }
     if (line && userId !== null) {
       recordAudit(db, {
         userId,
@@ -432,6 +489,7 @@ export function tillRoutes(db, health) {
     // The sale records who sold and who authorised. No user, no sale.
     if (userId === null) return showTill(request, response, { status: 401, error: t('till.signInFirst') });
     if (cart.length === 0) return response.redirect('/till');
+    if (!currentOpenShift(db)) return refuseNoShift(request, response);
 
     const method = postedPayMethod(request.body);
     if (!['CASH', 'CARD', 'EFT', 'CREDIT'].includes(method)) return response.redirect('/till');
@@ -488,18 +546,22 @@ export function tillRoutes(db, health) {
           .filter((payment) => payment.method === 'CREDIT' && payment.customer_name.toLowerCase() === customerName.toLowerCase())
           .map((payment) => payment.amount_cents)
       );
-      if (existing && wouldExceedLimit(db, existing.id, alreadyOnThisSale + amountCents)) {
+      // A name not in the book has no limit to check against, so a slight
+      // misspelling would be credit with no ceiling. A manager opens it.
+      const newAccount = !existing;
+      if (newAccount || wouldExceedLimit(db, existing.id, alreadyOnThisSale + amountCents)) {
         const managerTyped = String(request.body.manager_name ?? '').trim() !== '';
         overLimitBy = managerTyped ? verifyManager(db, request.body.manager_name, request.body.manager_pin) : null;
         if (overLimitBy === null) {
           return showTill(request, response, {
             status: managerTyped ? 401 : 400,
             error: managerTyped
-              ? managerRefusal(request.body.manager_name, t('till.overLimitManagerWrong'))
-              : t('till.overLimit'),
+              ? managerRefusal(request.body.manager_name, t(newAccount ? 'till.newAccountManagerWrong' : 'till.overLimitManagerWrong'))
+              : t(newAccount ? 'till.newAccount' : 'till.overLimit'),
             needCustomer: true,
             creditAmount: typedAmount,
             overLimit: true,
+            newAccount,
             customerName,
           });
         }
@@ -512,7 +574,8 @@ export function tillRoutes(db, health) {
         amount_cents: amountCents,
         customer_name: customerName,
         customer_phone: customerPhone,
-        over_limit_by: overLimitBy,
+        over_limit_by: newAccount ? null : overLimitBy,
+        new_account_by: newAccount ? overLimitBy : null,
       });
       settleIfPaid(userId, 0);
       return response.redirect('/till');
@@ -598,6 +661,7 @@ export function tillRoutes(db, health) {
     const userId = userIdFrom(request);
     if (userId === null) return showTill(request, response, { status: 401, error: t('till.signInFirst') });
     if (cart.length === 0) return response.redirect('/till');
+    if (!currentOpenShift(db)) return refuseNoShift(request, response);
 
     const { type } = request.body;
     if (!ADJUSTMENT_TYPES.includes(type)) return response.redirect('/till');
@@ -622,7 +686,7 @@ export function tillRoutes(db, health) {
     // At or over the threshold, someone with the authority has to stand there
     // and put in their PIN — and the record then names them, not the cashier.
     let authorisedBy = userId;
-    if (amountCents >= adjustmentThreshold()) {
+    if (takenOffAlone(cart, userId) + amountCents >= adjustmentThreshold()) {
       // The one manager check, shared with the price override and the void, so
       // the three cannot drift apart on who counts as authority.
       const managerId = verifyManager(db, request.body.manager_name, request.body.manager_pin);

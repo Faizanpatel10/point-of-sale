@@ -6,6 +6,7 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
+import { openShift } from '../src/lib/shifts.js';
 import { findOrCreateCustomer, setCustomerDetails } from '../src/lib/credit.js';
 import { isRefusal } from '../src/lib/refusal.js';
 import { createApp } from '../src/server.js';
@@ -17,6 +18,8 @@ function shop() {
   migrate(db, MIGRATIONS);
   const owner = createUser(db, { name: 'Ayesha', pin: '1234', role: 'owner' });
   createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  // The till takes no money with no shift open.
+  openShift(db, { userId: db.prepare("SELECT id FROM users WHERE name = 'Suraya'").get().id, openingFloatCents: 0 });
   const bread = createProduct(db, { name: 'Brown bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 });
   addBarcode(db, bread, '6001111111111');
   return { db, owner, bread };

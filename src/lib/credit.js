@@ -264,7 +264,9 @@ export function deactivateCustomer(db, customerId) {
   if (customerBalance(db, customerId) !== 0) {
     throw new Refusal('STILL_OWES', 'A customer who still owes cannot be removed');
   }
-  db.prepare('UPDATE customers SET active = 0 WHERE id = ?').run(customerId);
+  // The ledger keeps the name for the history. How to reach them is personal
+  // information the shop has no reason left to hold (POPIA).
+  db.prepare('UPDATE customers SET active = 0, phone = NULL, address = NULL WHERE id = ?').run(customerId);
 }
 
 // Null limit means no cap. A set limit is in cents, same as every other money

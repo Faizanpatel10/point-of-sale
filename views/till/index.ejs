@@ -10,7 +10,7 @@
     <%- include('../partials/bar') %>
 
     <% if (error) { %>
-      <p role="alert"><%= error %></p>
+      <p role="alert"><%= error %><% if (needShift) { %> <a href="/shift/open"><%= t('shift.open') %></a><% } %></p>
     <% } %>
 
     <%# Whether some other field is asking to be filled in. Exactly one thing
@@ -242,7 +242,7 @@
                 <label for="customer-phone"><%= t('till.customerPhone') %></label>
                 <input id="customer-phone" name="customer_phone" inputmode="tel" autocomplete="off" />
                 <% if (overLimit) { %>
-                  <p><%= t('till.overLimitAsk') %></p>
+                  <p><%= t(newAccount ? 'till.newAccountAsk' : 'till.overLimitAsk') %></p>
                   <label for="limit-manager"><%= t('till.managerName') %></label>
                   <input id="limit-manager" name="manager_name" autocomplete="off" autofocus data-focus />
                   <label for="limit-pin"><%= t('till.managerPin') %></label>

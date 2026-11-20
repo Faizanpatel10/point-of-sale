@@ -38,7 +38,20 @@ export function expectedCash(db, { from, to, openingFloatCents }) {
     )
     .get(from, to).total;
 
-  return openingFloatCents + cashTaken - cashRefunded - cashDropped;
+  // Money handed over against an account goes in the drawer like any other
+  // cash. Left out, it could be pocketed and the count would still balance.
+  // Stored negative in the ledger, so the sum is turned around.
+  const accountsPaid = -db
+    .prepare(
+      `SELECT COALESCE(SUM(amount_cents), 0) AS total
+         FROM customer_ledger
+        WHERE type = 'PAYMENT'
+          AND datetime >= ?
+          AND datetime <= ?`
+    )
+    .get(from, to).total;
+
+  return openingFloatCents + cashTaken + accountsPaid - cashRefunded - cashDropped;
 }
 
 export function expectedCard(db, { from, to }) {
@@ -74,7 +87,7 @@ export function whoDidWhat(db, { from, to }) {
   return db
     .prepare(
       `SELECT name, sales, voids, returns, return_cents, discounts, discount_cents,
-              price_changes, lines_removed, sales_cleared
+              round_downs, round_down_cents, price_changes, lines_removed, sales_cleared
          FROM (
            SELECT users.name,
              (SELECT COUNT(*) FROM sales
@@ -82,7 +95,8 @@ export function whoDidWhat(db, { from, to }) {
                  AND datetime >= $from AND datetime <= $to) AS sales,
              (SELECT COUNT(*) FROM sales
                WHERE voided_by = users.id AND voided_at >= $from AND voided_at <= $to) AS voids,
-             (SELECT COUNT(*) FROM refunds
+             -- One return paid back two ways is two rows written at one moment.
+             (SELECT COUNT(DISTINCT sale_id || '@' || datetime) FROM refunds
                WHERE refunds.user_id = users.id AND datetime >= $from AND datetime <= $to) AS returns,
              (SELECT COALESCE(SUM(amount_cents), 0) FROM refunds
                WHERE refunds.user_id = users.id AND datetime >= $from AND datetime <= $to) AS return_cents,
@@ -92,6 +106,14 @@ export function whoDidWhat(db, { from, to }) {
              (SELECT COALESCE(SUM(adjustments.amount_cents), 0) FROM adjustments JOIN sales ON sales.id = adjustments.sale_id
                WHERE sales.user_id = users.id AND adjustments.type IN ('DISCOUNT', 'GIVEAWAY')
                  AND sales.datetime >= $from AND sales.datetime <= $to) AS discount_cents,
+             -- A round-down chosen at the till carries no reason; cash rounded
+             -- to 5c always does, and nobody chose that.
+             (SELECT COUNT(*) FROM adjustments JOIN sales ON sales.id = adjustments.sale_id
+               WHERE sales.user_id = users.id AND adjustments.type = 'ROUNDING' AND adjustments.reason IS NULL
+                 AND sales.datetime >= $from AND sales.datetime <= $to) AS round_downs,
+             (SELECT COALESCE(SUM(adjustments.amount_cents), 0) FROM adjustments JOIN sales ON sales.id = adjustments.sale_id
+               WHERE sales.user_id = users.id AND adjustments.type = 'ROUNDING' AND adjustments.reason IS NULL
+                 AND sales.datetime >= $from AND sales.datetime <= $to) AS round_down_cents,
              (SELECT COUNT(*) FROM sale_items JOIN sales ON sales.id = sale_items.sale_id
                WHERE sales.user_id = users.id AND sale_items.price_overridden = 1
                  AND sales.datetime >= $from AND sales.datetime <= $to) AS price_changes,
@@ -103,7 +125,7 @@ export function whoDidWhat(db, { from, to }) {
                  AND datetime >= $from AND datetime <= $to) AS sales_cleared
            FROM users
          )
-        WHERE sales + voids + returns + discounts + price_changes + lines_removed + sales_cleared > 0
+        WHERE sales + voids + returns + discounts + round_downs + price_changes + lines_removed + sales_cleared > 0
         ORDER BY name`
     )
     .all({ from, to });

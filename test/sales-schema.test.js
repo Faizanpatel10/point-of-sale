@@ -137,7 +137,7 @@ test('adjustments rejects a type that is not one of the three', () => {
         .prepare(
           'INSERT INTO adjustments (sale_id, type, amount_cents, authorised_by) VALUES (?, ?, ?, ?)'
         )
-        .run(sale, 'FREEBIE', -150, user),
+        .run(sale, 'FREEBIE', 150, user),
     /CHECK constraint failed/
   );
   db.close();

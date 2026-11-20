@@ -140,9 +140,16 @@ test('a backup left unsealed keeps the light red until the passphrase is set', (
   assert.equal(run().unencrypted, true);
 
   backupAt(backupDir, 'pos-2026-08-22-1340.db.enc', new Date('2026-08-22T11:40:00.000Z'));
-  assert.equal(run().ok, true, 'the newest one is sealed');
-  assert.equal(run().unencrypted, false);
+  assert.equal(run().ok, false, 'the newest is sealed, but the old plain copy is still there to read');
+  assert.equal(run().unencrypted, true);
   assert.equal(run().lastAt, '2026-08-22T11:40:00.000Z');
+
+  rmSync(join(backupDir, 'pos-2026-08-22-1330.db'));
+  assert.equal(run().ok, true);
+  assert.equal(run().unencrypted, false);
+
+  backupAt(backupDir, 'before-restore-2026-08-22-1345.db', new Date('2026-08-22T11:45:00.000Z'));
+  assert.equal(run().ok, false, 'a plain safety copy from a restore is the same risk');
   done();
 });
 

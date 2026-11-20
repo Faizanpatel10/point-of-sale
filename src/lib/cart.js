@@ -52,7 +52,9 @@ export function addLine(cart, product, qty) {
   // matching on a null id would fold R45 of tomatoes and R20 of potatoes into
   // two-at-R45.
   if (product.sell_by !== 'WEIGHT' && product.id != null) {
-    const index = cart.findIndex((line) => line.product_id === product.id);
+    // A repriced line keeps its own price. Merging into it would sell the next
+    // one at the cut price too, without anyone choosing that.
+    const index = cart.findIndex((line) => line.product_id === product.id && !line.price_overridden);
 
     if (index !== -1) {
       const combined = cart[index].qty + qty;

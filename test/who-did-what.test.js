@@ -133,6 +133,22 @@ test('who did what counts each person\'s sales, voids, returns, discounts, price
     userId: suraya,
     now: at('09:30'),
   });
+  // A round-down at the till has no reason; rounding cash to 5c does, and is
+  // not something anybody chose.
+  completeSale(db, {
+    cart: addLine([], bread, 1),
+    payments: [{ method: 'CASH', amount_cents: 1700 }],
+    adjustments: [{ type: 'ROUNDING', amount_cents: 50, reason: null, authorised_by: suraya }],
+    userId: suraya,
+    now: at('09:40'),
+  });
+  completeSale(db, {
+    cart: addLine([], { ...bread, price_cents: 1748 }, 1),
+    payments: [{ method: 'CASH', amount_cents: 1750 }],
+    adjustments: [{ type: 'ROUNDING', amount_cents: -2, reason: 'Cash rounded to the nearest 5c', authorised_by: suraya }],
+    userId: suraya,
+    now: at('09:45'),
+  });
   db.prepare("UPDATE sales SET status = 'VOID', voided_by = ?, voided_at = ?, void_reason = 'wrong' WHERE id = ?").run(
     nomsa,
     '2026-08-22T10:00:00.000Z',
@@ -170,18 +186,22 @@ test('who did what counts each person\'s sales, voids, returns, discounts, price
       return_cents: 0,
       discounts: 0,
       discount_cents: 0,
+      round_downs: 0,
+      round_down_cents: 0,
       price_changes: 0,
       lines_removed: 0,
       sales_cleared: 0,
     },
     {
       name: 'Suraya',
-      sales: 2,
+      sales: 4,
       voids: 0,
       returns: 1,
       return_cents: 1750,
       discounts: 1,
       discount_cents: 500,
+      round_downs: 1,
+      round_down_cents: 50,
       price_changes: 1,
       lines_removed: 2,
       sales_cleared: 1,

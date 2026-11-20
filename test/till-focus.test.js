@@ -7,6 +7,7 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
+import { openShift } from '../src/lib/shifts.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -26,6 +27,8 @@ function shop() {
   });
   addBarcode(db, hamper, '6003333333333');
   createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  // The till takes no money with no shift open.
+  openShift(db, { userId: db.prepare("SELECT id FROM users WHERE name = 'Suraya'").get().id, openingFloatCents: 0 });
   createUser(db, { name: 'Mo', pin: '9999', role: 'manager' });
   return { db, hamper };
 }
@@ -187,7 +190,7 @@ test('the script follows whatever is asking, rather than always the item box', a
   }
 });
 
-test('a new customer typed at the till is created by completing the sale', async () => {
+test('a new customer typed at the till, with a manager, is created by completing the sale', async () => {
   const { db } = shop();
   const { server, base } = await startApp(db);
 
@@ -204,7 +207,7 @@ test('a new customer typed at the till is created by completing the sale', async
     const done = await post(
       base,
       '/till/pay',
-      { method: 'CREDIT', customer_name: 'Brand New Person', customer_phone: '0829998888' },
+      { method: 'CREDIT', customer_name: 'Brand New Person', customer_phone: '0829998888', manager_name: 'Mo', manager_pin: '9999' },
       cookie
     );
 

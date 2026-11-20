@@ -80,7 +80,20 @@ function wrap(text, width) {
   return lines;
 }
 
-export function receiptText(data, { width = data.widthColumns ?? 32, changeCents = null } = {}) {
+// Names, reasons and the address are typed by people. A control character in
+// one is a printer command (ESC p opens the drawer) or a line break that can
+// fake a TOTAL line, so each becomes a space before it goes near the paper.
+const plain = (text) => String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+
+export function receiptText(rawData, { width = rawData.widthColumns ?? 32, changeCents = null } = {}) {
+  const data = {
+    ...rawData,
+    shopName: plain(rawData.shopName),
+    shopAddress: rawData.shopAddress && plain(rawData.shopAddress),
+    voidReason: rawData.voidReason && plain(rawData.voidReason),
+    cashier: plain(rawData.cashier),
+    lines: rawData.lines.map((line) => ({ ...line, description: plain(line.description) })),
+  };
   const divider = '-'.repeat(width);
   const centre = (text) => text.padStart(Math.floor((width + text.length) / 2));
   // Left text and right-edge money on one line; the left side gives way.

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createUser } from '../src/lib/users.js';
+import { openShift } from '../src/lib/shifts.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -17,6 +18,8 @@ function shop() {
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
   const cashier = createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
+  // The till takes no money with no shift open.
+  openShift(db, { userId: db.prepare("SELECT id FROM users WHERE name = 'Suraya'").get().id, openingFloatCents: 0 });
   const manager = createUser(db, { name: 'Mo', pin: '9999', role: 'manager' });
   return { db, cashier, manager };
 }

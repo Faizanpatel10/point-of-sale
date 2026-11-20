@@ -91,7 +91,7 @@
         <p>
           <label>
             <%= t('credit.customer') %>
-            <input name="name" value="<%= customer.name %>" autocomplete="off" required />
+            <input name="name" value="<%= customer.name %>" autocomplete="off" required <%= canManage ? '' : 'readonly' %> />
           </label>
         </p>
         <p>
