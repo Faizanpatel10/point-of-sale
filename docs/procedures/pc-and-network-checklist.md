@@ -28,6 +28,8 @@ On a new or replacement PC:
 - [ ] **Windows Update** is on. Updates install outside trading hours (*Active hours*).
 - [ ] **Microsoft Defender** antivirus is on. No other antivirus is needed.
 - [ ] Nothing else is installed or used on the till PC: no browsing, no email, no games, no personal accounts.
+- [ ] The browser **does not offer to save passwords**. Otherwise it remembers the PIN typed at sign-in or for a manager, and fills it in for the next person.
+      Edge: *Settings → Profiles → Passwords → Offer to save passwords* off. Chrome: *Settings → Autofill and passwords → Google Password Manager → Settings → Offer to save passwords* off. Delete any PINs it has already saved there.
 - [ ] **Remote Desktop is off** (*Settings → System → Remote Desktop*).
 - [ ] The PC is plugged into the **UPS**, and the UPS has been tested by pulling its plug for 30 seconds during a quiet moment.
 - [ ] Date, time and time zone (**Johannesburg**) are correct and set automatically.
@@ -45,7 +47,7 @@ The till does not need the internet to sell. It only accepts connections from th
 
 ## 4. Backups
 
-- [ ] The `backups` folder fills with an hourly `pos-….db.enc` file while the till is open. (Plain `pos-….db` files are from before `BACKUP_PASSPHRASE` was set; they can be read by anyone who copies them.)
+- [ ] The `backups` folder fills with an hourly `pos-….db.enc` file while the till is open. (Plain `pos-….db` or `before-restore-….db` files are from before `BACKUP_PASSPHRASE` was set; they can be read by anyone who copies them. While any is in the folder the light stays red: move them to the owner's USB drive.)
 - [ ] The owner has a **USB drive** for the shop, and a **passphrase** written down and kept at home.
 - [ ] A **USB copy** is made at least once a week (**USB backup** on the top bar), and the drive goes home with the owner.
 - [ ] The **monthly restore test** in the [incident plan](incident-plan.md) is done, and the date written down.
