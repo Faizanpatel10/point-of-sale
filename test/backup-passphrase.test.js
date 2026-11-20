@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { parse } from 'dotenv';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
+import { createUser } from '../src/lib/users.js';
 import { backupPassphraseSet, saveBackupPassphrase, startBackupSchedule } from '../src/lib/backup.js';
 import { isRefusal } from '../src/lib/refusal.js';
 
@@ -69,6 +70,8 @@ test('the schedule asks for the passphrase at every backup, so a new one needs n
   const { directory, done } = place();
   const db = openDatabase(':memory:');
   migrate(db, MIGRATIONS);
+  // Someone is set up: a till with nobody on it takes no backup at all.
+  createUser(db, { name: 'Ayesha', pin: '4917', role: 'owner' });
   try {
     let passphrase = null;
     startBackupSchedule(db, join(directory, 'before'), { passphrase: () => passphrase })();

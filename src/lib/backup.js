@@ -87,6 +87,11 @@ export function saveBackupPassphrase(envPath, passphrase) {
 export function startBackupSchedule(db, directory, { everyMs = HOURLY, onError = console.error, passphrase = () => null } = {}) {
   const take = () => {
     try {
+      // A till nobody is set up on has nothing to lose, and its passphrase is
+      // only chosen on the setup page. A copy taken now could only be plain,
+      // and one plain file keeps the light red until a person removes it.
+      // Setup takes the first backup itself.
+      if (!db.prepare('SELECT 1 FROM users').get()) return;
       // The name is per minute, so a restart inside the same minute wants a
       // file that already exists. VACUUM INTO will not write over one, and it
       // would hold the same data anyway.

@@ -1,5 +1,5 @@
 import express from 'express';
-import { backupPassphraseSet, saveBackupPassphrase } from '../lib/backup.js';
+import { backupDatabase, backupPassphraseSet, saveBackupPassphrase, sealingPassphrase } from '../lib/backup.js';
 import { createUser } from '../lib/users.js';
 import { MIN_PASSPHRASE } from '../lib/usb-backup.js';
 import { isRefusal } from '../lib/refusal.js';
@@ -9,7 +9,7 @@ import { newPinError } from './users.js';
 // The first screen on a new till: the owner's account and the passphrase that
 // locks the backups. Closed for good once anyone exists, retired or not, so it
 // can never hand someone a second owner account.
-export function setupRoutes(db, { envPath }) {
+export function setupRoutes(db, { envPath, backupDir }) {
   const router = express.Router();
   const nobodyYet = () => !db.prepare('SELECT 1 FROM users').get();
 
@@ -42,6 +42,14 @@ export function setupRoutes(db, { envPath }) {
     }
 
     createUser(db, { name, pin: String(request.body.pin), role: 'owner' });
+    // The first backup: none was taken while the till was empty. A backup
+    // that cannot be written must not undo the setup; the hourly one tries
+    // again and the light reports it.
+    try {
+      backupDatabase(db, backupDir, new Date(), sealingPassphrase(process.env.BACKUP_PASSPHRASE));
+    } catch (error) {
+      console.error(error);
+    }
     return response.redirect('/login');
   });
 

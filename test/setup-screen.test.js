@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'dotenv';
@@ -25,7 +25,9 @@ async function startApp({ people = [], env = EMPTY_ENV, passphrase } = {}) {
   if (passphrase === undefined) delete process.env.BACKUP_PASSPHRASE;
   else process.env.BACKUP_PASSPHRASE = passphrase;
 
-  const server = createApp(db, { envPath }).listen(0);
+  const backupDir = join(directory, 'backups');
+  const backups = () => (existsSync(backupDir) ? readdirSync(backupDir) : []);
+  const server = createApp(db, { envPath, backupDir, dataDir: directory }).listen(0);
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
   const stop = async () => {
@@ -37,7 +39,7 @@ async function startApp({ people = [], env = EMPTY_ENV, passphrase } = {}) {
     rmSync(directory, { recursive: true, force: true });
   };
   const envFile = () => readFileSync(envPath, 'utf8');
-  return { db, base, envFile, stop };
+  return { db, base, envFile, backups, stop };
 }
 
 const post = (base, path, fields, cookie = '') =>
@@ -88,6 +90,28 @@ test('setup makes the owner and saves the backup passphrase, then the owner sign
 
     assert.notEqual(await signIn(base, 'Ayesha', '4917'), '');
     assert.equal((await get(base, '/login')).status, 200, 'sign-in is the normal page again');
+  } finally {
+    await stop();
+  }
+});
+
+// No backup is taken while the till is empty, so the first one is taken here,
+// the moment there is something to lose and a passphrase to seal it with.
+// Otherwise a new shop has no backup, and a red light, for its first hour.
+test('setup takes the first backup, sealed with the new passphrase', async () => {
+  const { base, backups, stop } = await startApp();
+  try {
+    assert.deepEqual(backups(), [], 'nothing before setup');
+
+    assert.equal((await post(base, '/setup', SETUP)).status, 302);
+
+    assert.equal(backups().length, 1);
+    assert.ok(backups()[0].startsWith('pos-') && backups()[0].endsWith('.db.enc'), backups()[0]);
+
+    const cookie = await signIn(base, 'Ayesha', '4917');
+    const checks = await (await get(base, '/checks', cookie)).text();
+    assert.ok(!checks.includes('not encrypted'), 'no plain copy for the light to complain about');
+    assert.ok(checks.includes('Last backup:'));
   } finally {
     await stop();
   }

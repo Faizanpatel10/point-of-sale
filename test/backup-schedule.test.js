@@ -1,24 +1,26 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
+import { createUser } from '../src/lib/users.js';
 import { backupFileName, startBackupSchedule, sealingPassphrase } from '../src/lib/backup.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 const HOUR = 60 * 60 * 1000;
 
-function workspace() {
+function workspace({ nobody = false } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'pos-schedule-'));
   const db = openDatabase(join(directory, 'data', 'pos.db'));
   migrate(db, MIGRATIONS);
+  if (!nobody) createUser(db, { name: 'Ayesha', pin: '4917', role: 'owner' });
 
   return {
     db,
     backups: join(directory, 'backups'),
-    taken: () => readdirSync(join(directory, 'backups')).sort(),
+    taken: () => (existsSync(join(directory, 'backups')) ? readdirSync(join(directory, 'backups')).sort() : []),
     clean: () => {
       db.close();
       rmSync(directory, { recursive: true, force: true });
@@ -36,6 +38,24 @@ test('a backup is taken the moment the till starts', () => {
     stop();
 
     assert.equal(shop.taken().length, 1, 'one backup, without anybody asking');
+  } finally {
+    shop.clean();
+  }
+});
+
+// The passphrase that seals backups is chosen on the setup page, so a till
+// nobody is set up on could only write a plain copy, of nothing. The health
+// light treats any plain copy as a leak until a person removes the file, which
+// left every new shop with a red light from its first minute.
+test('a till with nobody set up on it takes no backup', () => {
+  const shop = workspace({ nobody: true });
+  const problems = [];
+
+  try {
+    startBackupSchedule(shop.db, shop.backups, { onError: (error) => problems.push(error) })();
+
+    assert.deepEqual(problems, []);
+    assert.deepEqual(shop.taken(), [], 'nothing to lose yet, and nothing to seal it with');
   } finally {
     shop.clean();
   }

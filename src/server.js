@@ -159,7 +159,7 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = 
   app.use('/users', userRoutes(db));
   app.use('/account', accountRoutes(db));
   app.use('/backup', backupRoutes(db, { envPath }));
-  app.use('/setup', setupRoutes(db, { envPath }));
+  app.use('/setup', setupRoutes(db, { envPath, backupDir }));
 
   app.get('/login', (request, response) => {
     if (!db.prepare('SELECT 1 FROM users').get()) return response.redirect('/setup');
