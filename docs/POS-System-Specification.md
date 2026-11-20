@@ -273,7 +273,7 @@ This replaces the paper book, and it is the reason this system will beat anythin
 - **Who may do what**: anyone can record a payment. Only a manager or owner can record goods taken on credit from the credit page, set a limit, rename a customer, or delete a customer. Delete hides the customer and removes their phone and address; their history stays.
 - **New names at the till**: credit to a name not already in the book needs a manager's name and PIN, so a misspelt name cannot quietly start a second account. The opening is on the audit log.
 - **Accounts a cashier opens** on the credit page start with a limit of R0, so credit to them needs a manager until one sets a limit.
-- **Returns from part-credit sales** take the credit share off the customer's balance, and only the rest is refunded in cash or on the card machine.
+- **Returns from part-credit sales** take the credit share off the customer's balance, and only the rest is refunded in cash or on the card machine. After any return, the sale's page lists what went back, when and how (cash from the drawer, back on the card machine, off the customer's account), so the person at the drawer knows how much cash to hand over. This is on screen only; the printed receipt does not change.
 
 **Why the paper book loses:** it cannot tell you total exposure, cannot age the debt, cannot be read from home, and cannot be recovered if it is lost or burnt. This can do all four.
 
@@ -417,7 +417,7 @@ Read-only, on the owner's phone. Shows: today's takings, payment split, adjustme
 **A backup that has never been restored is not a backup.** Once a month, restore the cloud snapshot onto a different machine and confirm yesterday's sales are in it. Put it in the calendar.
 
 **As built:**
-- **Hourly snapshots** go to the `backups` folder while the till is open (SQLite `VACUUM INTO`, safe while selling). With `BACKUP_PASSPHRASE` (at least 12 characters) set in `.env`, each one is sealed exactly like a USB copy and saved as `.db.enc`; restore asks for that passphrase. Without it the snapshot is still taken, unsealed, and the health light stays red until the passphrase is set. The owner sets it on the first-run setup page or under **Hourly backups** on the **USB backup** screen; the till writes it into `.env` and uses it from the next snapshot, without a restart. It can be set there only once: changing it later means editing `.env` by hand, because older backups still need the old one. Snapshots taken before sealing was switched on stay on disk unsealed until someone removes them.
+- **Hourly snapshots** go to the `backups` folder while the till is open (SQLite `VACUUM INTO`, safe while selling). With `BACKUP_PASSPHRASE` (at least 12 characters) set in `.env`, each one is sealed exactly like a USB copy and saved as `.db.enc`; restore asks for that passphrase. Without it the snapshot is still taken, unsealed, and the health light stays red until the passphrase is set. The owner sets it on the first-run setup page or under **Hourly backups** on the **USB backup** screen; the till writes it into `.env` and uses it from the next snapshot, without a restart. It can be set there only once: changing it later means editing `.env` by hand, because older backups still need the old one. Snapshots taken before sealing was switched on stay on disk unsealed until someone removes them, and the light stays red until then. A till with nobody set up on it yet takes no snapshot at all: it has nothing to lose and no passphrase to seal with. The first-run setup page takes the first one, sealed, as soon as the owner and passphrase exist.
 - **USB copy**: the owner's **USB backup** screen writes one file to `spaza-backups` on the drive, sealed with AES-256-GCM under a key made from the owner's passphrase (scrypt). The passphrase is at least 12 characters and is never stored: a lost passphrase means those copies cannot be opened. A wrong passphrase or a damaged file is refused, never restored. Target: at least weekly; the health light goes red after seven days.
 - **Restore**: `npm run restore-db <file>` with the till closed. It checks the backup is sound before touching anything, keeps a `before-restore` copy of what it replaces (sealed as `.db.enc` when `BACKUP_PASSPHRASE` is set), and asks for the passphrase for a USB copy. The monthly restore test is in the [incident plan](procedures/incident-plan.md).
 - **Not yet built:** the encrypted cloud snapshot (Phase 6). Until then the USB copy is the only one that leaves the building.
@@ -429,7 +429,7 @@ A dot on the till's top bar: green **All fine** or red **Check the till**, leadi
 
 | Check | Red when |
 |---|---|
-| Backup | The newest hourly backup is more than 2 hours old, there is none, the last one failed, or it is not sealed |
+| Backup | The newest hourly backup is more than 2 hours old, there is none, the last one failed, or any unsealed backup is still in the folder |
 | USB copy | No USB copy in the last 7 days |
 | Disk space | Under 1 GB free |
 | Clock | The PC clock is more than 10 minutes behind something already recorded, e.g. after a flat motherboard battery |

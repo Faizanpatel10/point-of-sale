@@ -229,8 +229,9 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 8.9 | Card sale returned | Return from a card sale | Must choose **Cash from the drawer** or **Back on the card machine** | |
 | 8.10 | Card return to the machine | Choose **Back on the card machine** | Cash-up does **not** expect less cash; card expected goes down | |
 | 8.11 | Credit sale returned | Return from a credit sale | Comes off the customer's balance, not out of the drawer | |
-| 8.11b | Part-credit sale returned | R50 sale: R20 cash, R30 credit. Return it all | R30 comes off the customer's balance; R20 out of the drawer | |
+| 8.11b | Part-credit sale returned | R50 sale: R20 cash, R30 credit. Return it all | R30 comes off the customer's balance; R20 out of the drawer. The sale's page says so: "Returned … R20.00 Cash from the drawer" and "R30.00 Off the customer's account" | |
 | 8.11c | Void after a return | Return 1 bread from a sale, then try to void that sale | Refused: goods already returned, return the rest instead | |
+| 8.11d | Return shown on the sale | Open the sale from 8.6 in **Past sales**; then **Print** | The page says "Returned", the time, "R17.50 Cash from the drawer". The printed receipt does not show it | |
 | 8.12 | Find a sale | **Past sales → Find a sale**, type the number | Opens it. A number that doesn't exist: "No sale with that number" | |
 
 ---
@@ -369,7 +370,7 @@ After sections 4–12, Mandla → **Audit log**. Each of these is there, with th
 | 14.6 | USB old | Windows clock 8 days forward | Red: USB copy (and backup). Set it right | |
 | 14.7 | Disk | (If a nearly full USB/test drive is available) run the test copy from it | Red: disk space | |
 | 14.8 | Red keeps selling | While red, do a sale | Sale works normally | |
-| 14.9 | Backup not sealed | Close the test till, remove the `BACKUP_PASSPHRASE` line from the test `.env`, start it again | Red: the newest backup is not encrypted, with how to fix it. Put the line back, restart; once a new hourly backup exists it is green | |
+| 14.9 | Backup not sealed | Close the test till, remove the `BACKUP_PASSPHRASE` line from the test `.env`, start it again | Red: a backup is not encrypted, with how to fix it. Put the line back, restart: a `.db.enc` is made but it is **still red**. Move the plain `pos-….db` file out of `backups`; now it is green | |
 
 ---
 
@@ -395,7 +396,8 @@ After sections 4–12, Mandla → **Audit log**. Each of these is there, with th
 | 15.15 | Other PC | Monthly restore test from the [incident plan](procedures/incident-plan.md), on a laptop | Yesterday's sales and credit balances are there | |
 | 15.16 | First-run setup | A second copy of the test folder with no `data` folder and no `BACKUP_PASSPHRASE` line in its `.env`. Start it and open it | Opens on **Set up the till**: owner's name, PIN twice, backup passphrase twice | |
 | 15.17 | Setup refuses mistakes | Two different PINs; then `1234`; then two different passphrases; then an 8-character passphrase | Each refused, nobody made, nothing written to `.env` | |
-| 15.18 | Setup done | Name, a good PIN twice, a 12+ character passphrase twice | Sign-in screen. The owner signs in. `.env` now has a `BACKUP_PASSPHRASE` line; the next hourly backup is a `.db.enc` | |
+| 15.16b | No backup before setup | With the setup page from 15.16 still open, look in the copy's `backups` folder | Empty, or not there yet. Nothing is backed up while nobody is set up | |
+| 15.18 | Setup done | Name, a good PIN twice, a 12+ character passphrase twice | Sign-in screen. The owner signs in. `.env` now has a `BACKUP_PASSPHRASE` line. `backups` holds one `pos-….db.enc` and no plain `.db` file; the checks page shows **Backup — fine** | |
 | 15.19 | Setup closed | Open `/setup` again | Goes to the sign-in screen. Nobody new can be made there | |
 | 15.20 | Passphrase from the till | On the copy from 0.1, remove the `BACKUP_PASSPHRASE` line and restart. Olivia → **USB backup** → **Hourly backups**: a short one, then two that differ, then a good one | Short and different refused. Good: "Done. Every hourly backup from now on is locked…". No restart needed: the next hourly backup is a `.db.enc` | |
 | 15.21 | Set only once | Open **USB backup** again; and as Mandla | Olivia sees "It cannot be changed here". Mandla cannot open the screen | |
