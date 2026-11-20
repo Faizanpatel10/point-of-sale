@@ -225,6 +225,9 @@ The screen where 95% of the working day happens.
 - **Tiles** sit on the till under the item box. A manager or owner chooses and orders them on the tile editor, reached from Products.
 - **One sale per person.** Each signed-in person has their own sale in progress, so a second cashier on the same PC never rings goods onto someone else's customer. Signing back in after the idle lock brings the sale back. Held sales are shared: anyone serving can recall one.
 - **No tax invoice.** A sale over R5,000 is paid like any other sale. The till does not ask for a customer's name, address or a tax number, and it does not store them.
+- **No money without an open till.** Goods can be scanned, but payment and money off are refused until someone opens the till with a float, so every sale belongs to a cash-up.
+- **Payments are more than nothing.** A zero or negative payment, or a negative discount or giveaway, is refused by the till and again by the database (migration 029).
+- **Once part is paid**, a line cannot be taken off, lowered or cut in price if that would leave the sale worth less than what was paid. The sale is voided and rung again instead.
 
 ### 8.2 Money adjustments — the leakage problem
 
@@ -244,6 +247,8 @@ At month-end this produces four numbers instead of one mystery:
 **Why this matters more than it looks.** With everything lumped together, "the customer was short R5" is unfalsifiable. Repeated fifty times a month it is R250 that cannot be distinguished from theft. Splitting these apart, attaching a reason, and attaching a name is the single most valuable control in this system — and it costs nothing to build.
 
 Set a threshold in settings: adjustments above (say) R20 require a manager PIN. Below it, the cashier can act freely.
+
+**As built:** the threshold counts everything the cashier has taken off **this sale** on their own: round-downs, discounts, giveaways and price cuts together. Two R15 discounts on one sale need a manager for the second. Raising the quantity on a line whose price was cut counts the cut again for every extra item; if that crosses R20, the price has to be set again so a manager can sign for it.
 
 ### 8.3 Credit book
 
@@ -265,7 +270,10 @@ This replaces the paper book, and it is the reason this system will beat anythin
 - **Statement**: printable, oldest line first, with a running balance and the ageing buckets. It doubles as the customer's POPIA copy of what the shop holds about them.
 - **Over the limit at the till**: refused unless a manager or owner types their name and PIN. The override is on the audit log with the balance and limit at the time.
 - **Paper entries**: a manager or owner can give a payment or a charge the date it was written in the paper book. Each backdated entry is on the audit log.
-- **Who may do what**: anyone can record a payment. Only a manager or owner can record goods taken on credit from the credit page, set a limit, or delete a customer. Delete only hides the customer; their history stays.
+- **Who may do what**: anyone can record a payment. Only a manager or owner can record goods taken on credit from the credit page, set a limit, rename a customer, or delete a customer. Delete hides the customer and removes their phone and address; their history stays.
+- **New names at the till**: credit to a name not already in the book needs a manager's name and PIN, so a misspelt name cannot quietly start a second account. The opening is on the audit log.
+- **Accounts a cashier opens** on the credit page start with a limit of R0, so credit to them needs a manager until one sets a limit.
+- **Returns from part-credit sales** take the credit share off the customer's balance, and only the rest is refunded in cash or on the card machine.
 
 **Why the paper book loses:** it cannot tell you total exposure, cannot age the debt, cannot be read from home, and cannot be recovered if it is lost or burnt. This can do all four.
 
@@ -365,7 +373,9 @@ Login is a 4-digit PIN. Every sale, adjustment, price change and stock movement 
 - The owner adds people, changes roles, resets PINs and retires people on the **People** screen. Each person can change their own PIN. The shop must always keep at least one active owner.
 - People are **retired**, never deleted: their name stays on everything they did. The same is true of products and credit customers. Money records are never deleted; mistakes are corrected by voids and returns.
 - Changing PINs every three months is a procedure, not enforced by the till ([checklist](procedures/pc-and-network-checklist.md)).
-- The R20 threshold is stored in the `settings` table (`adjustment_threshold_cents`). There is no screen for it yet.
+- The R20 threshold is stored in the `settings` table (`adjustment_threshold_cents`). There is no screen for it yet. It is counted per sale, not per adjustment (§8.2).
+- A wrong PIN typed for a real manager, when authorising something, is on the audit log with the manager's name. The PIN typed is never recorded.
+- `npm run add-user -- "Name" role` asks for the PIN twice without showing it. A PIN on the command line is refused, because the shell keeps a history of it.
 
 ### 8.10 Shift cash-up
 
@@ -377,7 +387,8 @@ Over a month this tells you which shifts consistently balance and which do not �
 - **Blind count.** A cashier types what they counted and never sees what was expected. A manager or owner sees expected, counted and the difference, and reaches any past cash-up from its line on the audit log.
 - **Card machine total.** The day's total from the card machine is typed in too (0 if none), and compared with card sales less returns put back on the card.
 - **Cash to the safe.** Taken out during the day, counted in front of a manager or owner who types their PIN; it must be someone other than the person signed in. Drops come off the cash expected at cash-up.
-- **Who did what.** For each person on the shift: sales, voids allowed, returns, discounts and giveaways, prices changed at the till, lines taken off a sale, and sales cleared. Taking a line off and clearing a sale are written to the audit log for this reason; scanning, taking the cash and removing the line is the classic way a till is skimmed.
+- **Account payments.** Cash paid on a credit account during the shift is added to the cash expected.
+- **Who did what.** For each person on the shift: sales, voids allowed, returns, round-downs, discounts and giveaways, prices changed at the till, lines taken off a sale (or lowered in quantity), and sales cleared. Taking a line off and clearing a sale are written to the audit log for this reason; scanning, taking the cash and removing the line is the classic way a till is skimmed.
 - There is no "no sale" (open drawer) button, so there is nothing to count for it.
 
 ### 8.11 Reports
