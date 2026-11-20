@@ -26,15 +26,15 @@ Sections marked **(live PC)** must be done on the shop's own till PC with its ow
    npm run add-user -- "Sipho" 8520 cashier
    ```
 5. Start it: `npm start`, then open `http://127.0.0.1:3001` in the browser.
-6. Sign in as Olivia → **Settings**: shop name `Test Spaza`, an address, a VAT number, paper width.
+6. Sign in as Olivia → **Settings**: shop name `Test Spaza`, an address, paper width.
 7. Products (Olivia → **Products → Add**), each with a barcode you can scan or type:
 
-   | Name | Sell by | VAT | Price | Barcode |
-   |---|---|---|---|---|
-   | Brown bread | Each | ZER | 17.50 | a real loaf's barcode |
-   | Coke 2L | Each | STD | 32.00 | a real bottle's barcode |
-   | Tomatoes | Weight | ZER | 35.00 per kg | none |
-   | Sweets | Each | STD | 1.00 | none (put it on the tile grid) |
+   | Name | Sell by | Price | Barcode |
+   |---|---|---|---|
+   | Brown bread | Each | 17.50 | a real loaf's barcode |
+   | Coke 2L | Each | 32.00 | a real bottle's barcode |
+   | Tomatoes | Weight | 35.00 per kg | none |
+   | Sweets | Each | 1.00 | none (put it on the tile grid) |
 
 8. Stock (Mandla → **Stock**): receive 20 bread, 24 Coke, 10 kg tomatoes, 100 sweets.
 
@@ -121,15 +121,15 @@ Sign in as each person and try each thing. **✓** = allowed, **✗** = refused 
 | 4.2 | Scan twice | Scan the bread again | Still one line, qty 2, R35.00 | |
 | 4.3 | Search | Type `cok`, pick Coke 2L | Added | |
 | 4.4 | Tile | Tap the Sweets tile under the item box | Added at R1.00 | |
-| 4.5 | Typed price | Type `45` | A line "Item" at R45.00, VAT zero-rated | |
+| 4.5 | Typed price | Type `45` | A line "Item" at R45.00 | |
 | 4.6 | Long number is a barcode | Type `600123` (six digits, not a real barcode) | Treated as an unknown barcode, **not** as R600,123 | |
 | 4.7 | Weighed | Search Tomatoes, type `1.35` | 1.350 kg × R35.00 = **R47.25** | |
 | 4.8 | Bad weight | Tomatoes, type `abc` | Refused with a message; nothing added | |
 | 4.9 | Change qty | Bread line → 3 → **Change** | Qty 3, R52.50 | |
 | 4.10 | Qty with a decimal | Bread line → `2.9` | Refused; line unchanged (never quietly 2) | |
 | 4.11 | Remove a line | **Remove** on Coke | Gone from the sale. Audit log: **Taken off the sale**, Coke, your name | |
-| 4.12 | Unknown barcode | Scan something not in the shop | Quick-add box: name, cost, price, VAT. Fill in, save. Back on the sale with it added | |
-| 4.13 | Quick-add VAT not guessed | Open quick-add for a new barcode, look at VAT before touching it; then save without picking one | VAT is blank until picked. Saving without it is refused | |
+| 4.12 | Unknown barcode | Scan something not in the shop | Quick-add box: name, cost, price. Fill in, save. Back on the sale with it added | |
+| 4.13 | Quick-add has no tax field | Open quick-add for a new barcode | No tax field. Saving with a name and a price works | |
 | 4.14 | Line numbers | Add 4 different items | Lines numbered 1–4, item count correct | |
 | 4.15 | Price cut, small | Bread line → price 16.00 | Accepted without a manager | |
 | 4.16 | Price cut, R20 or more | Coke line qty 1 → price 10.00 | Asks for manager name and PIN. Carol's own PIN refused; Mandla's accepted | |
@@ -190,7 +190,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 
 | ID | Test | Steps | Expected | ✓ |
 |---|---|---|---|---|
-| 7.1 | Contents | Print a receipt for a split cash + card sale | Shop name, address, VAT number at the top; sale number and date/time; cashier; each line with qty and price; total; each payment; change | |
+| 7.1 | Contents | Print a receipt for a split cash + card sale | Shop name and address at the top; sale number and date/time; cashier; each line with qty and price; total; each payment; change. No tax wording | |
 | 7.2 | Weighed line | Receipt with tomatoes | Shows grams and price per kg | |
 | 7.3 | Adjustments | Receipt with a discount | Discount shown as a minus, with the right amount | |
 | 7.4 | Always English | (When other languages exist) set the till to another language | Receipt still English | |
@@ -199,11 +199,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 7.7 | No shop name | (Test copy) clear the shop name in Settings | Receipt says SET SHOP NAME IN SETTINGS, never blank. Put it back | |
 | 7.8 | Long address | 80-character address | Wraps onto the next line, no words cut | |
 | 7.9 | Paper width | Settings: 58 mm, then 80 mm | Lines fit the paper each time (live PC) | |
-| 7.10 | No VAT on a payment receipt | A receipt over R50 and up to R5,000, then one of R50 or less | Neither says **TAX INVOICE**, **VAT included** or the shop's VAT number. No customer block | |
-| 7.11 | Over R5,000 asks first | Scan Coke, set the line to qty `160` (R5,120.00) | The pay buttons are replaced by **Tax invoice: customer details**. Pressing nothing else takes money | |
-| 7.12 | Name without address | Fill in a name only, **Save details** | Refused; the form stays | |
-| 7.13 | Full tax invoice | Name `Test Buyer`, an address, VAT number `4123456789`, **Save details**, then pay by cash, print | Till shows "Tax invoice for: Test Buyer". Receipt: **TAX INVOICE**, the customer name, address and VAT number; under the Coke line **VAT 15%  R667.83**; after the total **VAT included  R667.83** | |
-| 7.14 | Details survive Hold | Repeat 7.11 and 7.13 up to Save details, then **Hold**, recall, pay | Receipt still has the customer details | |
+| 7.10 | No tax wording | A receipt under R5,000, then one over R5,000 (Coke, qty `160`) | Neither receipt says tax, VAT, or a customer block. The large sale pays with the same Cash, Card and Credit buttons | |
 
 ---
 
@@ -289,8 +285,8 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 11.7 | Deactivate | Deactivate Coke | Not found when scanned or searched; old sales still show it | |
 | 11.8 | Reactivate | Reactivate | Scans again | |
 | 11.9 | Tiles | Mandla → Products → **Tiles**, change the order | Till grid shows the new order | |
-| 11.10 | Import good list | Olivia → **Load from a list**: 3 lines with name, price, vat | 3 products added | |
-| 11.11 | Import, missing VAT | A line with no VAT | Whole list refused; VAT is never guessed | |
+| 11.10 | Import good list | Olivia → **Load from a list**: 3 lines with name and price | 3 products added | |
+| 11.11 | Import without a tax column | A list whose first line is only `name,price` | The products are added | |
 | 11.12 | Import, barcode exists | A line with the bread's barcode | Whole list refused | |
 | 11.13 | Import, bad price | Price `abc` | Whole list refused | |
 | 11.14 | Pack links | Link a single cigarette to a pack of 20 at R43.00 | Unit cost R2.15. **Known gap:** there is no Break a pack button on Stock | |
@@ -457,16 +453,16 @@ These are not built yet, or are known problems. Test them so the list stays hone
 
 | ID | What | Where it comes from | ✓ fixed |
 |---|---|---|---|
-| 20.1 | Sales above R5,000 must ask for customer details and print a full tax invoice | Spec §8.6, CLAUDE.md. **Fixed: tests 7.11–7.14** | ✓ |
-| 20.2 | Receipts over R50 and up to R5,000 must say "Tax Invoice" and show the VAT | Spec §8.6. Built, then reversed by the owner: payment receipts show no VAT (test 7.10). **The accountant has to confirm this is allowed** | |
-| 20.3 | Quick-add pre-selects VAT **STD** for a new product: a guessed classification | **Fixed: test 4.13** | ✓ |
+| 20.1 | Sales above R5,000 used to need a tax invoice | Removed. The shop does not use it. Test 7.10 | ✓ |
+| 20.2 | Receipts used to show tax wording | Removed. Test 7.10 | ✓ |
+| 20.3 | Quick-add used to ask for a tax code | Removed. Test 4.13 | ✓ |
 | 20.4 | Managers can change shelf prices on the product form, though the Prices screen is owner only | Test 3.9 | |
 | 20.5 | Gujarati and Hindi: only English exists | Spec §11 | |
 | 20.6 | The R20 manager threshold has no settings screen | Spec §8.9 | |
 | 20.7 | No encrypted cloud backup or phone dashboard yet | Spec Phase 6 | |
 | 20.8 | Printer is not on the health light | Spec §8.14 | |
 | 20.9 | Spec §4 and §8.1 still describe a 3% card surcharge, which migration 010 removed because surcharging is prohibited | **Fixed in spec 1.2** | ✓ |
-| 20.10 | The VAT on a full tax invoice is worked out before any discount on the sale; the accountant has to confirm how a discounted invoice should show VAT | Spec §8.6 | |
+| 20.10 | Tax on a discounted sale | Not used. The shop does not show tax | ✓ |
 
 ---
 

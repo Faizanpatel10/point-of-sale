@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <%- include('../partials/bar') %>
     <%# The receipt itself is plain fixed-width text, exactly what the printer
         gets — the page never shows a layout the paper cannot reproduce. %>
     <pre class="receipt"><%= text %></pre>

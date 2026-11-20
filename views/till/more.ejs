@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <%- include('../partials/bar') %>
     <h1><%= t('till.moreTitle') %></h1>
     <p><a href="/till">← <%= t('till.back') %></a></p>
 
@@ -15,6 +16,8 @@
     <% } %>
 
     <p class="total"><%= t('till.remaining') %> <%= formatRands(remainingCents) %></p>
+
+    <h2><%= t('till.moreSale') %></h2>
 
     <%# The one adjustment used daily, parked here so the till stays the sale. %>
     <% const roundingNeedsManager = needManager && needManager.type === 'ROUNDING'; %>
@@ -150,6 +153,16 @@
       </section>
     <% } %>
 
+    <%# The how-to lives here so the till shows only what is pressed in a sale. %>
+    <section>
+      <h2><%= t('till.helpTitle') %></h2>
+      <p><%= t('till.entryHelp') %></p>
+      <p><%= t('till.amountToPayHelp') %></p>
+      <p><%= t('till.tenderFirst') %></p>
+    </section>
+
+    <h2><%= t('till.moreDrawer') %></h2>
+
     <% if (openShift) { %>
       <section>
         <h2><%= t('shift.closeTitle') %></h2>
@@ -163,13 +176,7 @@
       </section>
     <% } %>
 
-    <%# The how-to lives here so the till shows only what is pressed in a sale. %>
-    <section>
-      <h2><%= t('till.helpTitle') %></h2>
-      <p><%= t('till.entryHelp') %></p>
-      <p><%= t('till.amountToPayHelp') %></p>
-      <p><%= t('till.tenderFirst') %></p>
-    </section>
+    <h2><%= t('till.moreShift') %></h2>
 
     <section>
       <h2><%= t('account.title') %></h2>

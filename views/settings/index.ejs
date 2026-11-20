@@ -7,12 +7,17 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <%- include('../partials/bar') %>
     <h1><%= t('settings.title') %></h1>
     <p><a href="/till">← <%= t('till.back') %></a></p>
     <p><%= t('settings.intro') %></p>
 
     <% if (error) { %>
       <p role="alert"><%= error %></p>
+    <% } %>
+
+    <% if (saved) { %>
+      <p class="sale-ok"><%= t('saved.done') %></p>
     <% } %>
 
     <form method="post" action="/settings">
@@ -29,14 +34,6 @@
           <input name="shop_address" value="<%= settings.shop_address %>" />
         </label>
         <small><%= t('settings.shopAddressHelp') %></small>
-      </p>
-
-      <p>
-        <label>
-          <%= t('settings.vatNumber') %>
-          <input name="vat_number" value="<%= settings.vat_number %>" inputmode="numeric" />
-        </label>
-        <small><%= t('settings.vatNumberHelp') %></small>
       </p>
 
       <p>

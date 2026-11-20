@@ -81,7 +81,11 @@ export function stockRoutes(db) {
 
     const user = userFromRequest(db, request);
     if (!canChange(user)) {
-      return response.status(403).render('settings/denied', { t, message: t('stock.denied') });
+      return response.status(403).render('settings/denied', {
+        t,
+        title: t('stock.title'),
+        message: t('stock.denied'),
+      });
     }
     const kind = request.body.kind;
     const reason = request.body.reason;

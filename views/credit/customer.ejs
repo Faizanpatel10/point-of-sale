@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <%- include('../partials/bar') %>
     <h1><%= customer.name %></h1>
     <p>
       <a href="/credit">← <%= t('credit.title') %></a>
@@ -109,22 +110,6 @@
       </form>
     </section>
 
-    <% if (canManage) { %>
-    <section class="credit-action">
-      <h2><%= t('credit.delete') %></h2>
-      <form method="post" action="/credit/<%= customer.id %>/delete">
-        <p><%= t('credit.deleteWarning') %></p>
-        <p>
-          <label>
-            <input type="checkbox" name="confirm" value="1" />
-            <%= t('credit.deleteConfirm') %>
-          </label>
-        </p>
-        <button type="submit" class="void"><%= t('credit.delete') %></button>
-      </form>
-    </section>
-    <% } %>
-
     <h2><%= t('credit.history') %></h2>
 
     <% if (entries.length === 0) { %>
@@ -166,6 +151,22 @@
           <% }); %>
         </tbody>
       </table></div>
+    <% } %>
+
+    <% if (canManage) { %>
+    <section class="credit-danger">
+      <h2><%= t('credit.delete') %></h2>
+      <form method="post" action="/credit/<%= customer.id %>/delete">
+        <p><%= t('credit.deleteWarning') %></p>
+        <p>
+          <label>
+            <input type="checkbox" name="confirm" value="1" />
+            <%= t('credit.deleteConfirm') %>
+          </label>
+        </p>
+        <button type="submit" class="void"><%= t('credit.delete') %></button>
+      </form>
+    </section>
     <% } %>
   </body>
 </html>

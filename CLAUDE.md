@@ -6,7 +6,7 @@ Read this before writing any code in this repository.
 
 ## What this is
 
-A point-of-sale system for a single VAT-registered spaza shop in South Africa. It runs on one PC in the shop and handles real money, real customer debt, and real SARS records every day.
+A point-of-sale system for a single shop. It runs on one PC in the shop and handles real money and real customer debt every day. The shop does not charge or show VAT.
 
 **Built by one developer who is learning. Not for resale.**
 
@@ -40,7 +40,7 @@ If you didn't watch it fail, you don't know it tests the right thing.
 
 Wrote the code first? Delete it and start over. Don't "adapt" it, don't keep it as reference. Delete means delete.
 
-This applies with no exceptions to: money arithmetic, VAT calculation, credit balances, stock movements, payment splits. If you think "this bit is too simple to test," that is exactly the bit that will break.
+This applies with no exceptions to: money arithmetic, credit balances, stock movements, payment splits. If you think "this bit is too simple to test," that is exactly the bit that will break.
 
 ### 3. No completion claims without fresh evidence
 
@@ -121,11 +121,9 @@ For any multi-step task, state the plan first:
 - Split payments are normal, not an edge case.
 - Every adjustment (rounding / discount / giveaway) records a type, a reason and a user. No exceptions, no defaults.
 
-### VAT
-- Every product has a VAT code: `STD` (15%), `ZER` (zero-rated), or `EXE` (exempt).
-- VAT is calculated per line, not on the sale total.
-- Sales above R5,000 require a full tax invoice with customer details. The till must enforce this.
-- **Never guess a VAT classification.** If it's unknown, flag it for the accountant.
+### Tax
+- The shop does not charge or show VAT. No screen, receipt, or product form asks for it.
+- The database columns that once held a VAT code are still there. New products store `ZER` so those rows stay valid. Do not add a VAT field back.
 
 ### Security
 This system holds cash records, customer debt, and personal information — POPIA applies.

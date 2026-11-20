@@ -15,7 +15,11 @@ export function reportRoutes(db) {
       return null;
     }
     if (user.role !== 'owner' && user.role !== 'manager') {
-      response.status(403).render('settings/denied', { t, message: t('reports.denied') });
+      response.status(403).render('settings/denied', {
+        t,
+        title: t('reports.title'),
+        message: t('reports.denied'),
+      });
       return null;
     }
     return user;

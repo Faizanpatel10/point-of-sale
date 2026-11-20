@@ -1,0 +1,44 @@
+<%# The same bar on every signed-in screen. The till used to be the only
+    page that knew where else you could go. %>
+<% if (currentUser) { %>
+  <% const here = (path) => currentPath === path || currentPath.startsWith(path + '/'); %>
+  <nav class="till-nav" aria-label="<%= t('nav.label') %>">
+    <span class="nav-group">
+      <a href="/till"<%- here('/till') ? ' aria-current="page"' : '' %>><%= t('till.title') %></a>
+      <a href="/sales"<%- here('/sales') ? ' aria-current="page"' : '' %>><%= t('sales.title') %></a>
+      <a href="/credit"<%- here('/credit') ? ' aria-current="page"' : '' %>><%= t('credit.title') %></a>
+      <% if (canReport) { %><a href="/report"<%- here('/report') ? ' aria-current="page"' : '' %>><%= t('reports.title') %></a><% } %>
+    </span>
+    <span class="nav-group">
+      <a href="/products"<%- here('/products') ? ' aria-current="page"' : '' %>><%= t('products.title') %></a>
+      <% if (isOwner) { %><a href="/prices"<%- here('/prices') ? ' aria-current="page"' : '' %>><%= t('prices.title') %></a><% } %>
+      <a href="/stock"<%- here('/stock') ? ' aria-current="page"' : '' %>><%= t('stock.title') %></a>
+    </span>
+    <% if (canReport) { %>
+      <span class="nav-group">
+        <% if (isOwner) { %><a href="/users"<%- here('/users') ? ' aria-current="page"' : '' %>><%= t('users.title') %></a><% } %>
+        <a href="/audit"<%- here('/audit') ? ' aria-current="page"' : '' %>><%= t('audit.title') %></a>
+        <% if (isOwner) { %><a href="/backup"<%- here('/backup') ? ' aria-current="page"' : '' %>><%= t('usb.title') %></a><% } %>
+      </span>
+    <% } %>
+    <span class="signed-in"><%= currentUser.name %> (<%= t('users.role_' + currentUser.role) %>)</span>
+    <span class="till-state"><%= tillOpen ? t('shift.openShort') : t('shift.closedShort') %></span>
+    <a href="/checks" class="health-link"<%- here('/checks') ? ' aria-current="page"' : '' %>>
+      <span class="health-light health-light--<%= healthOk ? 'ok' : 'bad' %>" aria-hidden="true"></span>
+      <%= healthOk ? t('health.allFine') : t('health.lookAtMe') %>
+    </a>
+    <span id="shop-clock" class="shop-clock" aria-label="<%= t('till.clock') %>"></span>
+  </nav>
+  <script>
+    (function () {
+      var clock = document.getElementById('shop-clock');
+      function pad(n) { return n < 10 ? '0' + n : String(n); }
+      function tick() {
+        var now = new Date();
+        clock.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+      }
+      tick();
+      setInterval(tick, 1000);
+    })();
+  </script>
+<% } %>

@@ -33,8 +33,8 @@ The **owner** is the shop's Information Officer by law, unless they appoint some
 
 ## How long to keep things
 
-- **Sales, VAT and cash-up records**: SARS requires business records to be kept for **at least five years**. They stay in the till.
-- **A customer who has stopped buying on credit and owes nothing**: the owner or a manager can **Delete** them from the credit book. They disappear from the book and from the till screens; their past transactions stay with the sales they belong to, for SARS.
+- **Sales and cash-up records**: business records stay in the till. Keep them for at least five years.
+- **A customer who has stopped buying on credit and owes nothing**: the owner or a manager can **Delete** them from the credit book. They disappear from the book and from the till screens; their past transactions stay with the sales they belong to.
 - **Staff who leave**: **retire** them on the People screen. Their name stays on the sales they made.
 
 Nothing in the till is ever truly erased. That is on purpose: records of money cannot be allowed to vanish. It is also why the backups must be protected as carefully as the PC.

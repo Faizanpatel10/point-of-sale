@@ -3,7 +3,7 @@ import { findByBarcode, searchByName, listTiles } from '../lib/products.js';
 import { addLine, changeQty, changePrice, removeLine, cartTotal, cartItemCount, lineTotalFor } from '../lib/cart.js';
 import { verifyManager, managerRefusal } from '../lib/users.js';
 import { paymentsTotal, changeDue } from '../lib/payment.js';
-import { completeSale, TAX_INVOICE_ABOVE_CENTS } from '../lib/sales.js';
+import { completeSale } from '../lib/sales.js';
 import { parseWeight } from '../lib/weight.js';
 import { formatRands, parseRands, roundToFiveCents, sumCents } from '../lib/money.js';
 import { getSession, userFromRequest } from '../lib/session.js';
@@ -14,8 +14,6 @@ import { recordAudit } from '../lib/audit.js';
 import { t } from '../lib/strings.js';
 import { formatWhen } from '../lib/when.js';
 import { isRefusal } from '../lib/refusal.js';
-import { isVatNumber } from '../lib/vat.js';
-
 const ADJUSTMENT_TYPES = ['ROUNDING', 'DISCOUNT', 'GIVEAWAY'];
 
 // Express turns two fields of the same name into an array. A double tap, or
@@ -34,10 +32,8 @@ const BARCODE_DIGITS = 6;
 
 // A line with no catalogue row behind it, priced at the counter.
 //
-// The VAT code is ZER by owner decision (2026-08-09): what gets weighed and
-// priced this way here is fresh produce, brown bread and maize meal, all
-// zero-rated. It is recorded per line, so if that ever stops being true the
-// classification is visible on every past sale rather than inferred.
+// The products and sale-line tables require a code in this column. This shop
+// does not classify tax, so the line stores ZER and nothing shows it.
 const OPEN_PRICE_ITEM = (priceCents) => ({
   id: null,
   name: 'Item',
@@ -59,7 +55,6 @@ export function tillRoutes(db, health) {
   let adjustments = [];
   let tenderedCents = 0;
   let lastSale = null;
-  let invoice = null;
 
   const adjustmentsTotal = () => sumCents(adjustments.map((adjustment) => adjustment.amount_cents));
   const remaining = () => cartTotal(cart) - paymentsTotal(payments) - adjustmentsTotal();
@@ -74,7 +69,6 @@ export function tillRoutes(db, health) {
     payments = [];
     adjustments = [];
     tenderedCents = 0;
-    invoice = null;
   };
 
   // A write that fails must leave the sale as it was before this tap. Paying
@@ -84,7 +78,6 @@ export function tillRoutes(db, health) {
     payments: payments.slice(),
     adjustments: adjustments.slice(),
     tenderedCents,
-    invoice,
   });
 
   const restoreSale = (snapshot) => {
@@ -92,7 +85,6 @@ export function tillRoutes(db, health) {
     payments = snapshot.payments;
     adjustments = snapshot.adjustments;
     tenderedCents = snapshot.tenderedCents;
-    invoice = snapshot.invoice;
   };
 
   const keepSale = (request, response, work) => {
@@ -103,9 +95,6 @@ export function tillRoutes(db, health) {
       restoreSale(snapshot);
       if (isRefusal(error, 'OVER_LIMIT')) {
         return showTill(request, response, { status: 400, error: t('till.overLimitAtSale') });
-      }
-      if (isRefusal(error, 'INVOICE_DETAILS')) {
-        return showTill(request, response, { status: 400, error: t('till.invoiceNeeded') });
       }
       console.error(error);
       return showTill(request, response, { status: 500, error: t('till.couldNotSave') });
@@ -118,7 +107,7 @@ export function tillRoutes(db, health) {
   const settleIfPaid = (userId, changeCents, cashTenderedCents = 0) => {
     if (cart.length === 0 || remaining() !== 0) return;
 
-    const saleId = completeSale(db, { cart, payments, adjustments, userId, invoice });
+    const saleId = completeSale(db, { cart, payments, adjustments, userId });
     const { sale_number, datetime } = db
       .prepare('SELECT sale_number, datetime FROM sales WHERE id = ?')
       .get(saleId);
@@ -187,10 +176,6 @@ export function tillRoutes(db, health) {
       exactCashCents: roundToFiveCents(remaining()),
       adjustments,
       tenderedCents,
-      // Over R5,000 the buyer's details come before any money is taken, so a
-      // card is never run for a sale the till would then refuse to record.
-      needInvoice: cartTotal(cart) > TAX_INVOICE_ABOVE_CENTS && invoice === null,
-      invoice,
       parked: listHeld(db),
       lastSale,
       healthOk: health().ok,
@@ -234,12 +219,12 @@ export function tillRoutes(db, health) {
   const salesByUser = new Map();
   router.use((request, response, next) => {
     const userId = userIdFrom(request);
-    ({ cart, payments, adjustments, tenderedCents, lastSale, invoice } =
-      salesByUser.get(userId) ?? { cart: [], payments: [], adjustments: [], tenderedCents: 0, lastSale: null, invoice: null });
+    ({ cart, payments, adjustments, tenderedCents, lastSale } =
+      salesByUser.get(userId) ?? { cart: [], payments: [], adjustments: [], tenderedCents: 0, lastSale: null });
     try {
       return next();
     } finally {
-      salesByUser.set(userId, { cart, payments, adjustments, tenderedCents, lastSale, invoice });
+      salesByUser.set(userId, { cart, payments, adjustments, tenderedCents, lastSale });
     }
   });
 
@@ -442,28 +427,11 @@ export function tillRoutes(db, health) {
 
   // Quick-cash note buttons are gone: the cashier types what was handed over.
 
-  router.post('/invoice', (request, response) => {
-    const name = String(request.body.invoice_name ?? '').trim();
-    const address = String(request.body.invoice_address ?? '').trim();
-    if (name === '' || address === '') {
-      return showTill(request, response, { status: 400, error: t('till.invoiceNeeded') });
-    }
-    const vatNumber = String(request.body.invoice_vat_number ?? '').trim();
-    if (vatNumber !== '' && !isVatNumber(vatNumber)) {
-      return showTill(request, response, { status: 400, error: t('till.badVatNumber') });
-    }
-    invoice = { name, address, vatNumber };
-    return response.redirect('/till');
-  });
-
   router.post('/pay', (request, response) => keepSale(request, response, () => {
     const userId = userIdFrom(request);
     // The sale records who sold and who authorised. No user, no sale.
     if (userId === null) return showTill(request, response, { status: 401, error: t('till.signInFirst') });
     if (cart.length === 0) return response.redirect('/till');
-    if (cartTotal(cart) > TAX_INVOICE_ABOVE_CENTS && invoice === null) {
-      return showTill(request, response, { status: 400, error: t('till.invoiceNeeded') });
-    }
 
     const method = postedPayMethod(request.body);
     if (!['CASH', 'CARD', 'EFT', 'CREDIT'].includes(method)) return response.redirect('/till');
@@ -707,7 +675,6 @@ export function tillRoutes(db, health) {
         payments,
         adjustments,
         tenderedCents,
-        invoice,
         userId: userIdFrom(request),
       });
       resetSale();
@@ -730,7 +697,7 @@ export function tillRoutes(db, health) {
     }
 
     const taken = takeHeld(db, id);
-    ({ cart, payments, adjustments, tenderedCents, invoice = null } = taken);
+    ({ cart, payments, adjustments, tenderedCents } = taken);
     return response.redirect('/till');
   });
 

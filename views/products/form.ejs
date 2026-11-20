@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <%- include('../partials/bar') %>
     <h1><%= title %></h1>
     <p><a href="/products">← <%= t('products.title') %></a></p>
 
@@ -35,20 +36,6 @@
         <% } %>
       </p>
 
-      <p>
-        <label>
-          <%= t('products.vatCode') %>
-          <select name="vat_code" required>
-            <option value="" <%= product.vat_code === '' ? 'selected' : '' %>><%= t('products.vatChoose') %></option>
-            <% ['STD', 'ZER', 'EXE'].forEach(function (code) { %>
-              <option value="<%= code %>" <%= product.vat_code === code ? 'selected' : '' %>>
-                <%= t('vat.' + code) %>
-              </option>
-            <% }); %>
-          </select>
-        </label>
-      </p>
-
       <% if (barcodes.length > 0) { %>
         <p><%= t('products.barcodesOnFile') %></p>
         <ul>
@@ -67,7 +54,7 @@
       </p>
 
       <%# Folded away because most products need none of it: an ordinary
-          barcoded line is a name, a price and a VAT code. The section opens
+          barcoded line is a name and a price. The section opens
           itself whenever one of these already holds something, so nothing a
           shopkeeper entered can hide behind a closed heading. %>
       <details <%= moreOpen ? 'open' : '' %>>

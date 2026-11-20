@@ -43,7 +43,11 @@ export function creditRoutes(db) {
   // page from the book changes what the shop is owed without a sale behind it,
   // so not a cashier.
   const refuseCashier = (response) =>
-    response.status(403).render('settings/denied', { t, message: t('credit.denied') });
+    response.status(403).render('settings/denied', {
+      t,
+      title: t('credit.title'),
+      message: t('credit.denied'),
+    });
 
   const managerOr = (request, response) => {
     const user = signedInOr(request, response);

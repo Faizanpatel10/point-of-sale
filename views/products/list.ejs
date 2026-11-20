@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <%- include('../partials/bar') %>
     <h1><%= t('products.title') %></h1>
     <p><a href="/till">← <%= t('till.back') %></a></p>
 
@@ -22,16 +23,20 @@
       <button type="submit"><%= t('products.search') %></button>
     </form>
 
-    <p>
+    <p class="page-actions">
       <% if (canEdit) { %>
-        <a href="/products/new"><%= t('products.new') %></a> —
-        <a href="/products/tiles"><%= t('tiles.title') %></a> —
+        <a class="more-button" href="/products/new"><%= t('products.new') %></a>
+        <a class="more-button" href="/products/tiles"><%= t('tiles.title') %></a>
       <% } %>
       <% if (isOwner) { %>
-        <a href="/products/import"><%= t('products.import') %></a> —
+        <a class="more-button" href="/products/import"><%= t('products.import') %></a>
+        <a class="more-button" href="/settings"><%= t('settings.title') %></a>
       <% } %>
-      <a href="/settings"><%= t('settings.title') %></a>
     </p>
+
+    <% if (saved) { %>
+      <p class="sale-ok"><%= t('saved.done') %></p>
+    <% } %>
 
     <% if (products.length === 0) { %>
       <p><%= t('products.none') %></p>
@@ -42,7 +47,6 @@
             <th><%= t('products.name') %></th>
             <th class="amount"><%= t('products.price') %></th>
             <th class="amount"><%= t('products.unitCost') %></th>
-            <th><%= t('products.vatCode') %></th>
             <th><%= t('products.category') %></th>
             <th><%= t('products.actions') %></th>
           </tr>
@@ -60,7 +64,6 @@
                 <%= formatRands(product.price_cents) %><% if (product.sell_by === 'WEIGHT') { %> / kg<% } %>
               </td>
               <td class="amount"><%= product.unitCostCents === null ? '' : formatRands(product.unitCostCents) %></td>
-              <td><%= product.vat_code %></td>
               <td><%= product.category_name || '' %></td>
               <td class="actions">
                 <% if (canEdit) { %>

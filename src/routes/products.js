@@ -23,18 +23,14 @@ import { Refusal, isRefusal, isRefusalOrConstraint, refusalMessage } from '../li
 const BLANK_PRODUCT = {
   name: '',
   sell_by: 'EACH',
-  vat_code: '',
   category_id: null,
   price_cents: 0,
   cost_cents: 0,
 };
-const VAT_CODES = ['STD', 'ZER', 'EXE'];
 
 // Prices are typed in rands and stored in cents. parseRands is the only thing
 // that reads a decimal string; nothing here parses money itself.
 function fieldsFromForm(body) {
-  const vatCode = String(body.vat_code ?? '');
-  if (!VAT_CODES.includes(vatCode)) throw new Refusal('INVALID', t('products.vatNeeded'));
   const name = String(body.name ?? '').trim();
   if (name === '') throw new Refusal('INVALID', t('products.nameNeeded'));
   const sellBy = String(body.sell_by ?? 'EACH');
@@ -43,7 +39,9 @@ function fieldsFromForm(body) {
   return {
     name,
     sell_by: sellBy,
-    vat_code: vatCode,
+    // The products table requires one of STD, ZER or EXE. This shop does not
+    // classify tax, so every product is stored as ZER and nothing shows it.
+    vat_code: 'ZER',
     // Left as the submitted string: the column has INTEGER affinity, so SQLite
     // stores it as a number without any conversion here.
     category_id: body.category_id || null,
@@ -164,19 +162,26 @@ export function productRoutes(db) {
       return null;
     }
     if (user.role !== 'owner') {
-      response.status(403).render('settings/denied', { t });
+      response.status(403).render('settings/denied', {
+        t,
+        title: t('products.importTitle'),
+        message: t('products.importDenied'),
+      });
       return null;
     }
     return user;
   };
 
   // A cashier can read the catalogue and quick-add an unknown barcode at the
-  // till. Adding, editing, hiding and reordering are a manager's job: a VAT
-  // code changed here is what SARS sees on every later sale.
+  // till. Adding, editing, hiding and reordering are a manager's job.
   const managerOnly = (request, response, next) => {
     const role = userFromRequest(db, request)?.role;
     if (role === 'manager' || role === 'owner') return next();
-    return response.status(403).render('settings/denied', { t, message: t('products.managerOnly') });
+    return response.status(403).render('settings/denied', {
+      t,
+      title: t('products.title'),
+      message: t('products.managerOnly'),
+    });
   };
 
   const showImport = (response, { csv = '', error = null, status = 200 }) =>
@@ -228,7 +233,7 @@ export function productRoutes(db) {
       });
     }
 
-    return response.redirect('/products');
+    return response.redirect('/products?saved=1');
   });
 
   // Registered before the /:id routes so that "quick-add" is never read as an id.
@@ -411,7 +416,7 @@ export function productRoutes(db) {
       });
     }
 
-    return response.redirect('/products');
+    return response.redirect('/products?saved=1');
   });
 
   router.post('/:id/deactivate', managerOnly, (request, response) => {
@@ -439,6 +444,7 @@ export function productRoutes(db) {
       includeDeactivated,
       isOwner: userFromRequest(db, request)?.role === 'owner',
       canEdit: ['manager', 'owner'].includes(userFromRequest(db, request)?.role),
+      saved: request.query.saved === '1',
       formatRands,
       t,
     });

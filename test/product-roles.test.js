@@ -63,7 +63,7 @@ test('a cashier cannot add, edit, hide, bring back or reorder products', async (
 
     const edit = await post(base, `/products/${bread}`, { name: 'Brown bread', vat_code: 'STD', price: '17.50' }, cookie);
     assert.equal(edit.status, 403);
-    assert.equal(vatOf(), 'ZER', 'a VAT code is what SARS sees on every later sale');
+    assert.equal(vatOf(), 'ZER', 'a cashier cannot change the stored product');
 
     assert.equal((await post(base, `/products/${bread}/deactivate`, {}, cookie)).status, 403);
     assert.equal(activeOf(), 1);

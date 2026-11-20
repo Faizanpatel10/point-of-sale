@@ -18,7 +18,11 @@ export function backupRoutes(db, { envPath = '.env' } = {}) {
       return null;
     }
     if (user.role !== 'owner') {
-      response.status(403).render('settings/denied', { t, message: t('usb.denied') });
+      response.status(403).render('settings/denied', {
+        t,
+        title: t('usb.title'),
+        message: t('usb.denied'),
+      });
       return null;
     }
     return user;

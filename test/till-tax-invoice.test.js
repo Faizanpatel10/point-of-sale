@@ -38,49 +38,25 @@ async function bigSale(run) {
   }
 }
 
-const DETAILS = { invoice_name: 'Sipho Dlamini', invoice_address: '12 Main Road, Umlazi', invoice_vat_number: '4123456789' };
+const NO_BUYER = { invoice_name: null, invoice_address: null, invoice_vat_number: null };
 
-test('over R5,000 the till asks for the customer details instead of payment', () =>
+test('over R5,000 the till takes payment and does not ask for a tax invoice', () =>
   bigSale(async ({ till }) => {
     const page = await till();
-    assert.match(page, /id="invoice-form"/);
-    assert.match(page, /name="invoice_name"/);
-    assert.match(page, /name="invoice_address"/);
-    assert.match(page, /name="invoice_vat_number"/);
-    assert.doesNotMatch(page, /value="CASH"/, 'no pay buttons until the details are in');
-  }));
-
-test('paying a sale over R5,000 with no customer details is refused and nothing is recorded', () =>
-  bigSale(async ({ post, sales }) => {
-    const response = await post('/till/pay', { method: 'CASH', amount: '5000.05' });
-    assert.equal(response.status, 400);
-    assert.match(await response.text(), /customer/i);
-    assert.deepEqual(sales(), []);
-  }));
-
-test('a name with no address is not enough', () =>
-  bigSale(async ({ post, till }) => {
-    const response = await post('/till/invoice', { invoice_name: 'Sipho Dlamini', invoice_address: '  ' });
-    assert.equal(response.status, 400);
-    assert.match(await till(), /id="invoice-form"/);
-  }));
-
-test('with the details in, the sale is paid and the invoice details are on it', () =>
-  bigSale(async ({ post, till, sales }) => {
-    await post('/till/invoice', DETAILS);
-    const page = await till();
-    assert.match(page, /Sipho Dlamini/, 'the cashier sees who the invoice is for');
+    assert.doesNotMatch(page, /invoice-form|invoice_vat|VAT|Tax invoice/i);
     assert.match(page, /value="CASH"/);
-
-    await post('/till/pay', { method: 'CASH', amount: '5000.05' });
-    assert.deepEqual(sales(), [DETAILS]);
   }));
 
-test('a held big sale keeps its customer details when recalled', () =>
+test('paying a sale over R5,000 records it with no customer details', () =>
   bigSale(async ({ post, sales }) => {
-    await post('/till/invoice', DETAILS);
+    await post('/till/pay', { method: 'CASH', amount: '5000.05' });
+    assert.deepEqual(sales(), [NO_BUYER]);
+  }));
+
+test('a held sale over R5,000 is paid with no customer details when recalled', () =>
+  bigSale(async ({ post, sales }) => {
     await post('/till/hold', {});
     await post('/till/recall/1', {});
     await post('/till/pay', { method: 'CASH', amount: '5000.05' });
-    assert.deepEqual(sales(), [DETAILS]);
+    assert.deepEqual(sales(), [NO_BUYER]);
   }));

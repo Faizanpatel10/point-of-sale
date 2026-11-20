@@ -6,9 +6,7 @@ import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
 import { createProduct, addBarcode } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
-import { getSetting } from '../src/lib/settings.js';
 import { findOrCreateCustomer, setCustomerDetails } from '../src/lib/credit.js';
-import { completeSale } from '../src/lib/sales.js';
 import { isRefusal } from '../src/lib/refusal.js';
 import { createApp } from '../src/server.js';
 
@@ -21,9 +19,7 @@ function shop() {
   createUser(db, { name: 'Suraya', pin: '1111', role: 'cashier' });
   const bread = createProduct(db, { name: 'Brown bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 });
   addBarcode(db, bread, '6001111111111');
-  const freezer = createProduct(db, { name: 'Chest freezer', sell_by: 'EACH', vat_code: 'STD', price_cents: 500001 });
-  addBarcode(db, freezer, '6003333333333');
-  return { db, owner, bread, freezer };
+  return { db, owner, bread };
 }
 
 async function startApp(db, name, pin) {
@@ -48,69 +44,6 @@ const post = (base, path, fields, cookie) =>
     body: new URLSearchParams(fields),
     redirect: 'manual',
   });
-
-// A SARS VAT number is ten digits and starts with 4. One mistyped digit on
-// the shop's own number goes onto every tax invoice it prints.
-test('the shop VAT number must be blank or ten digits starting with 4', async () => {
-  const { db } = shop();
-  const { server, base, cookie } = await startApp(db, 'Ayesha', '1234');
-  const details = { shop_name: 'Mad Mo Spaza', shop_address: '12 Main Rd', receipt_paper_mm: '80' };
-
-  try {
-    const before = getSetting(db, 'vat_number');
-    for (const bad of ['412345678', '41234567890', '5123456789', 'VAT4123456789']) {
-      const response = await post(base, '/settings', { ...details, vat_number: bad }, cookie);
-      assert.equal(response.status, 400, bad);
-      assert.equal(getSetting(db, 'vat_number'), before, 'nothing saved');
-    }
-
-    await post(base, '/settings', { ...details, vat_number: '4123456789' }, cookie);
-    assert.equal(getSetting(db, 'vat_number'), '4123456789');
-    await post(base, '/settings', { ...details, vat_number: '' }, cookie);
-    assert.equal(getSetting(db, 'vat_number'), '');
-  } finally {
-    await stopApp(server, db);
-  }
-});
-
-test('a customer VAT number on a tax invoice is checked the same way', async () => {
-  const { db } = shop();
-  const { server, base, cookie } = await startApp(db, 'Suraya', '1111');
-
-  try {
-    await post(base, '/till/enter', { entry: '6003333333333' }, cookie);
-    const response = await post(
-      base,
-      '/till/invoice',
-      { invoice_name: 'Sipho Dlamini', invoice_address: '12 Main Road', invoice_vat_number: '12345' },
-      cookie
-    );
-    assert.equal(response.status, 400);
-    const paid = await post(base, '/till/pay', { method: 'CASH', amount: '5000.05' }, cookie);
-    assert.equal(paid.status, 400, 'still no invoice details, so no sale');
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
-  } finally {
-    await stopApp(server, db);
-  }
-});
-
-test('completeSale refuses a malformed customer VAT number', () => {
-  const { db, owner, freezer } = shop();
-  const line = { product_id: freezer, description: 'Chest freezer', sell_by: 'EACH', qty: 1, unit_price_cents: 500001, vat_code: 'STD', line_total_cents: 500001 };
-
-  assert.throws(
-    () =>
-      completeSale(db, {
-        cart: [line],
-        payments: [{ method: 'CASH', amount_cents: 500001 }],
-        userId: owner,
-        invoice: { name: 'Sipho Dlamini', address: '12 Main Road', vatNumber: 'not-a-number' },
-      }),
-    (error) => isRefusal(error, 'INVOICE_DETAILS')
-  );
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 0);
-  db.close();
-});
 
 const badPhone = (error) => isRefusal(error, 'BAD_PHONE');
 

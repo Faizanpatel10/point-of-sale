@@ -19,13 +19,17 @@ export function pricesRoutes(db) {
       return null;
     }
     if (user.role !== 'owner') {
-      response.status(403).render('settings/denied', { t });
+      response.status(403).render('settings/denied', {
+        t,
+        title: t('prices.title'),
+        message: t('prices.denied'),
+      });
       return null;
     }
     return user;
   };
 
-  const showPrices = (response, { search, error = null, status = 200 }) => {
+  const showPrices = (response, { search, error = null, status = 200, saved = false }) => {
     const products = search === '' ? [] : searchByName(db, search);
 
     return response.status(status).render('prices/index', {
@@ -37,6 +41,7 @@ export function pricesRoutes(db) {
         lastChange: priceHistory(db, product.id, 1)[0] ?? null,
       })),
       error,
+      saved,
       formatRands,
       t,
     });
@@ -45,7 +50,7 @@ export function pricesRoutes(db) {
   router.get('/', (request, response) => {
     if (!ownerOr(request, response)) return undefined;
 
-    return showPrices(response, { search: String(request.query.q ?? '').trim() });
+    return showPrices(response, { search: String(request.query.q ?? '').trim(), saved: request.query.saved === '1' });
   });
 
   router.post('/:id', (request, response) => {
@@ -69,7 +74,10 @@ export function pricesRoutes(db) {
 
     changeProductPrice(db, request.params.id, priceCents, owner.id);
 
-    return response.redirect(`/prices?q=${encodeURIComponent(search)}`);
+    const query = new URLSearchParams();
+    if (search !== '') query.set('q', search);
+    query.set('saved', '1');
+    return response.redirect(`/prices?${query}`);
   });
 
   return router;

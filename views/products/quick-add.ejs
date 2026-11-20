@@ -7,9 +7,9 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <%- include('../partials/bar') %>
     <h1><%= t('quickAdd.title') %></h1>
     <p><a href="/till">← <%= t('till.back') %></a></p>
-    <% const selectedVat = values ? String(values.vat_code || '') : existing ? existing.vat_code : ''; %>
 
     <% if (error) { %>
       <p role="alert"><%= error %></p>
@@ -22,8 +22,6 @@
         <dd><%= existing.name %></dd>
         <dt><%= t('quickAdd.lastPrice') %></dt>
         <dd><%= formatRands(existing.price_cents) %></dd>
-        <dt><%= t('products.vatCode') %></dt>
-        <dd><%= existing.vat_code %></dd>
       </dl>
     <% } %>
 
@@ -69,20 +67,6 @@
             required
           />
         </span>
-      </p>
-
-      <p>
-        <label>
-          <%= t('products.vatCode') %>
-          <select name="vat_code" required>
-            <option value="" <%= selectedVat === '' ? 'selected' : '' %>><%= t('products.vatChoose') %></option>
-            <% ['STD', 'ZER', 'EXE'].forEach(function (code) { %>
-              <option value="<%= code %>" <%= selectedVat === code ? 'selected' : '' %>>
-                <%= t('vat.' + code) %>
-              </option>
-            <% }); %>
-          </select>
-        </label>
       </p>
 
       <button type="submit">

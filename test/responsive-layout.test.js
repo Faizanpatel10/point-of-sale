@@ -93,7 +93,9 @@ test('every field is the same width, whatever its label says', () => {
 function everyView(directory = VIEWS) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory()
-      ? everyView(join(directory, entry.name))
+      ? entry.name === 'partials'
+        ? []
+        : everyView(join(directory, entry.name))
       : entry.name.endsWith('.ejs')
         ? [join(directory, entry.name)]
         : []

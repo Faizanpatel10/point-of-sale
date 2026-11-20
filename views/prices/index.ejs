@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <%- include('../partials/bar') %>
     <h1><%= t('prices.title') %></h1>
     <p><a href="/till">← <%= t('till.back') %></a></p>
 
@@ -14,8 +15,16 @@
       <p role="alert"><%= error %></p>
     <% } %>
 
+    <% if (saved) { %>
+      <p class="sale-ok"><%= t('saved.done') %></p>
+    <% } %>
+
+    <% if (search === '') { %>
+      <p><%= t('prices.typeName') %></p>
+    <% } %>
+
     <%# Search, change, save. Deliberately not the product form: changing a
-        price is a daily job and should not mean walking past name, VAT,
+        price is a daily job and should not mean walking past name,
         category and pack settings to reach one field. %>
     <form method="get" action="/prices" class="inline">
       <label for="q"><%= t('prices.find') %></label>

@@ -6,7 +6,6 @@ import { t } from './strings.js';
 // t() takes no parameters, so the line number is put in front here.
 const lineMessage = (line, text) => `${t('import.line')} ${line}: ${text}`;
 
-const VAT = new Set(['STD', 'ZER', 'EXE']);
 const SELL_BY = new Set(['EACH', 'WEIGHT']);
 
 function parseCsv(text) {
@@ -94,9 +93,8 @@ export function importProducts(db, csvText) {
   const header = rows[0].map((name) => String(name).trim().toLowerCase());
   const nameCol = columnIndex(header, 'name');
   const priceCol = columnIndex(header, 'price');
-  const vatCol = columnIndex(header, 'vat');
 
-  if (nameCol === null || priceCol === null || vatCol === null) {
+  if (nameCol === null || priceCol === null) {
     throw new Refusal('INVALID', t('import.columns'));
   }
 
@@ -118,11 +116,6 @@ export function importProducts(db, csvText) {
       const name = cell(row, nameCol);
       if (name === '') {
         throw new Refusal('INVALID', lineMessage(line, t('import.nameNeeded')));
-      }
-
-      const vat = cell(row, vatCol).toUpperCase();
-      if (!VAT.has(vat)) {
-        throw new Refusal('INVALID', lineMessage(line, t('import.vatNeeded')));
       }
 
       let priceCents;
@@ -171,7 +164,7 @@ export function importProducts(db, csvText) {
       const id = createProduct(db, {
         name,
         sell_by: sellBy,
-        vat_code: vat,
+        vat_code: 'ZER',
         price_cents: priceCents,
         cost_cents: costCents,
         category_id: categoryId,

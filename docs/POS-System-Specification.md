@@ -4,13 +4,13 @@
 
 *1.1 adds what was decided and built for access control, credit, closing the day, stock reordering, the health light and USB backups, and links the shop's written procedures (§17).*
 
-*1.2 records that there is no card surcharge, that stock has no column of its own, the full tax invoice above R5,000, one sale per signed-in person, product changes for managers and owners only, sealed hourly backups, and the USB copy as a weekly target. Later in November: "Tax Invoice" and VAT on ordinary slips, whole-number money enforced by the database, and a sealed before-restore copy. Later still: the owner decided ordinary receipts show no VAT at all (§8.6), a first-run setup page (§8.9), and the hourly-backup passphrase set from the till (§8.13).*
+*1.2 records that there is no card surcharge, that stock has no column of its own, one sale per signed-in person, product changes for managers and owners only, sealed hourly backups, and the USB copy as a weekly target. Later in November: whole-number money enforced by the database, a sealed before-restore copy, a first-run setup page (§8.9), and the hourly-backup passphrase set from the till (§8.13). The shop does not charge or show VAT (§8.6).*
 
 ---
 
 ## 1. What we are building
 
-A complete point-of-sale and shop-management system for a single VAT-registered general dealer / spaza shop, built in-house rather than purchased.
+A complete point-of-sale and shop-management system for a single shop, built in-house rather than purchased. The shop does not charge or show VAT.
 
 The system replaces four things that are currently done by hand:
 
@@ -38,7 +38,7 @@ It must run entirely on one computer in the shop, keep working when the internet
 | Credit terms | Settled end of day, end of week, or end of month |
 | Airtime / electricity | Separate machine — **out of scope** |
 | Power | Generator or inverter — the shop keeps trading through load shedding |
-| VAT | Registered vendor |
+| Tax | Not charged or shown |
 | Languages | English, Gujarati, Hindi |
 | Owner presence | Not at the shop every day — remote visibility required |
 
@@ -175,7 +175,7 @@ The UPS is the single most important item on this list. Everything else is a con
 
 | Table | Purpose | Key fields |
 |---|---|---|
-| `sales` | One row per completed sale | sale_number, user_id, datetime, total, status, void_reason, voided_by, voided_at, invoice_name, invoice_address, invoice_vat_number (the buyer, only on a sale over R5,000). VAT is worked out per line from `sale_items`; there is no surcharge column |
+| `sales` | One row per completed sale | sale_number, user_id, datetime, total, status, void_reason, voided_by, voided_at, invoice_name, invoice_address, invoice_vat_number. New sales leave the buyer columns empty. There is no surcharge column |
 | `sale_items` | Line items | sale_id, product_id, description, qty, unit_price, vat_code, line_total |
 | `payments` | How a sale was paid — **many rows per sale** | sale_id, method, amount, reference |
 | `adjustments` | Money given away, with a reason | sale_id, type, amount, reason, authorised_by, customer_id |
@@ -189,7 +189,7 @@ The UPS is the single most important item on this list. Everything else is a con
 | `held_sales` | A sale parked to serve the next customer | held_at, user_id, payload (the cart) |
 | `price_history` | Every price change | product_id, old_price, new_price, reason, changed_at, user_id |
 | `audit_log` | Every sensitive action | datetime, user_id, action, entity, entity_id, before, after |
-| `settings` | Shop name, VAT number, markup defaults, printer config | key, value |
+| `settings` | Shop name, address, markup defaults, printer config | key, value |
 
 ### Two design decisions worth defending
 
@@ -215,17 +215,16 @@ The screen where 95% of the working day happens.
 
 **Unknown barcode?** A box appears: *name, cost, selling price*. Fifteen seconds. The sale continues. This is how the catalogue builds itself — see §9.
 
-**Payment.** Buttons for Cash, Card, EFT, Credit. Multiple can be used on one sale. Card takes the amount as it stands: there is no surcharge (§8.6). Cash shows change due.
+**Payment.** Buttons for Cash, Card, EFT, Credit. Multiple can be used on one sale. Card takes the amount as it stands: there is no surcharge (§8.6). Cash shows change due. A sale of any size is paid the same way.
 
 **Rules enforced by the till:**
-- If the sale exceeds R5,000, prompt for customer name, address and VAT number, and print a full tax invoice
 - If Credit is selected, a customer must be chosen and their balance is checked against their limit
 - A sale cannot be completed until payments plus adjustments equal the total
 
 **As built:**
 - **Tiles** sit on the till under the item box. A manager or owner chooses and orders them on the tile editor, reached from Products.
 - **One sale per person.** Each signed-in person has their own sale in progress, so a second cashier on the same PC never rings goods onto someone else's customer. Signing back in after the idle lock brings the sale back. Held sales are shared: anyone serving can recall one.
-- **Over R5,000** (the goods total, before any discount) the pay buttons are replaced by a form for the customer's name, address and VAT number (if they are a vendor). No money is taken until name and address are in; the sale is also refused by the database layer without them. The details are kept on the sale itself, and only on sales that need them (POPIA). They survive Hold and Recall.
+- **No tax invoice.** A sale over R5,000 is paid like any other sale. The till does not ask for a customer's name, address or a tax number, and it does not store them.
 
 ### 8.2 Money adjustments — the leakage problem
 
@@ -280,7 +279,6 @@ Every product carries:
 - **Pack size** — see below
 - Cost per unit
 - Selling price
-- **VAT code** — Standard (15%), Zero-rated, or Exempt
 - Stock quantity and reorder level (the quantity is worked out from the stock movements, never typed in)
 
 **Pack size is critical.** A case of 24 Cokes costs R180. The real cost is R7.50 per can. Without pack size, every profit figure the system produces is wrong. The system does this division automatically on every purchase capture.
@@ -295,7 +293,7 @@ This replaces the manual calculation done on every supplier bill today.
 2. System calculates true cost per single unit
 3. System suggests a selling price using the category markup, or a markup you type
 4. You accept or override. You always have the final say.
-5. Stock increases automatically. Cost price updates. Input VAT is captured for the VAT201.
+5. Stock increases automatically. Cost price updates.
 
 **The feature that pays for the whole project:**
 
@@ -303,35 +301,13 @@ This replaces the manual calculation done on every supplier bill today.
 
 Right now, when a supplier quietly raises a price and nobody notices, that margin is lost silently and permanently. This is the number one way small shops lose money without knowing it, and the alert costs nothing to implement.
 
-### 8.6 VAT
+### 8.6 Tax
 
-South African VAT is 15%, with a significant range of basic foodstuffs zero-rated — brown bread, maize meal, samp, dried beans, lentils, rice, eggs, fresh fruit and vegetables, milk, vegetable oil, tinned pilchards, and illuminating paraffin among them. For a shop like this, a large portion of stock is zero-rated.
+**The shop does not charge or show VAT.** No screen asks for a tax code or a tax number, and no receipt prints one. A sale of any amount is paid without a tax invoice.
 
-**Every product must be assigned a VAT code before go-live. Have the shop's accountant review the classifications.** This is the one part of the build with legal consequences for getting it wrong, and it is not a software judgement call.
+The database columns from the earlier South African design are still there (`products.vat_code`, `sale_items.vat_code`, `settings.vat_number`, and the buyer columns on `sales`). New products are stored as `ZER` so those rows stay valid. Nothing reads them onto a screen or a receipt.
 
-**The system produces:**
-- Output VAT (from sales), split standard vs zero-rated
-- Input VAT (from captured supplier invoices)
-- Net VAT payable, per VAT period — the VAT201 figures
-
-**Receipts must be compliant.** Three tiers apply, based on the VAT-inclusive value:
-
-| Sale value | Document required |
-|---|---|
-| R50 or less | Till slip showing VAT charged |
-| R50 – R5,000 | Abridged tax invoice |
-| Over R5,000 | Full tax invoice, including customer details |
-
-An abridged tax invoice must show: the words "Tax Invoice", the shop's name, address and VAT number, a serial number, the date, a description of goods, quantity, and the value plus VAT. A full tax invoice adds the customer's name, address, and VAT number where they are a vendor.
-
-**Card surcharge: decided, none.** Surcharging card payments is prohibited in South Africa (PASA rules, the Visa and Mastercard scheme rules, and s23 of the Consumer Protection Act). The till never adds one; migration 010 removed the setting.
-
-**As built:**
-- **Full tax invoice (over R5,000):** the slip prints **TAX INVOICE**, the customer's name, address and VAT number (when given), and under each line its VAT: 15/115 of the line total for standard-rated goods, rounded to the nearest cent, or "Zero-rated" / "Exempt" at R0.00. A **VAT included** total follows the sale total.
-- **For the accountant to check:** the VAT on the full invoice is worked out from the line totals before any discount or rounding on the sale, so on a discounted sale it is slightly higher than the VAT in what was actually paid.
-- **Payment receipt (R5,000 or less):** no VAT wording at all — no "Tax Invoice" heading, no **VAT included** total, and no shop VAT number. The owner's decision: the shop pays the VAT out of its prices and does not show it to the customer. VAT is still worked out per line and kept on every sale, so the VAT figures are not affected.
-- **For the accountant to confirm:** this departs from the tiers in the table above, which ask for an abridged tax invoice ("Tax Invoice", the VAT number and the VAT) on sales over R50. Until the accountant agrees, a customer who asks for a tax invoice on a sale of R5,000 or less cannot be given one from the till.
-- **Not yet built:** the output/input VAT and VAT201 figures (Phase 7).
+**Card surcharge: decided, none.** The till never adds one; migration 010 removed the setting.
 
 ### 8.7 Receipts
 
@@ -358,7 +334,7 @@ Receipts are in English regardless of the till language, because they are tax do
 |---|---|
 | Cashier | Sell, take payment, small adjustments, look up credit balances |
 | Manager | All of the above, plus large discounts, price changes, capture purchases, run reports |
-| Owner | Everything, including user management, settings and VAT reports |
+| Owner | Everything, including user management, settings and reports |
 
 Login is a 4-digit PIN. Every sale, adjustment, price change and stock movement carries the user who did it.
 
@@ -505,11 +481,10 @@ PIN login
    │
    ├── REPORTS
    │      ├── Daily / weekly / monthly
-   │      ├── Debtors ageing
-   │      └── VAT
+   │      └── Debtors ageing
    │
    └── SETTINGS  (owner only)
-          ├── Shop + VAT details
+          ├── Shop details
           ├── Users
           ├── Categories + markups
           └── Printer
@@ -552,7 +527,7 @@ For comparison, commercial POS subscriptions run roughly R300–R900 per month p
 
 ### Card transaction fees
 
-The only meaningful ongoing cost, and it exists regardless of this project. Roughly 2.5%–3% depending on provider and volume, plus VAT on the fee. Instant EFT rails such as Ozow and PayShap run cheaper at around 1.5%–2% with no chargeback risk, which is worth reviewing given EFT is already accepted.
+The only meaningful ongoing cost, and it exists regardless of this project. Roughly 2.5%–3% depending on provider and volume. Instant EFT rails such as Ozow and PayShap run cheaper at around 1.5%–2% with no chargeback risk, which is worth reviewing given EFT is already accepted.
 
 ### Once-off
 
@@ -565,13 +540,13 @@ Hardware is being sourced separately. The UPS is the only item that should not b
 | Phase | Deliverable | Done when |
 |---|---|---|
 | **0. Foundation** | Repo, schema, migrations, PIN login, settings, printer test | A test receipt prints |
-| **1. Catalogue** | Product CRUD, barcodes, categories, VAT codes, tile grid, quick-add. Seed 150 products. | 150 products scan correctly |
+| **1. Catalogue** | Product CRUD, barcodes, categories, tile grid, quick-add. Seed 150 products. | 150 products scan correctly |
 | **2. Till** | Cart, scan/tile/search, cash + card + EFT, adjustments, receipt, cash-up | A full day can be sold on it |
 | **3. Credit** | Customers, charge to account, take payment, balances, statements | ▶ **GO LIVE** — the paper book can be retired |
 | **4. Purchases** | Supplier invoices, pack sizes, cost calculation, price suggestions, margin alerts, stock in | One real supplier invoice captured end to end |
 | **5. Reports** | Daily / weekly / monthly, debtors ageing, adjustment breakdown | Owner uses it instead of asking |
 | **6. Cloud** | Backups to R2, sync, phone dashboard, Tailscale | Yesterday's sales visible from home |
-| **7. VAT** | Output/input VAT, VAT201 figures, full tax invoice above R5,000 | Accountant signs off |
+| **7. Tax** | Not used. The shop does not charge or show it | — |
 | **8. Hardening** | Restore test, staff training, documentation, parallel run | Two weeks with no data loss |
 
 **Go-live is at the end of Phase 3, not Phase 8.** Credit is how this shop trades — a till that cannot handle it is not usable. Everything after Phase 3 is built while the system is already in daily use.
@@ -590,7 +565,7 @@ Hardware is being sourced separately. The UPS is the only item that should not b
 | PC is stolen, burnt or dies | High | Daily encrypted offsite backup; documented one-hour recovery procedure. Today: encrypted USB copy at least weekly, BitLocker on the PC, [incident plan](procedures/incident-plan.md) |
 | Cash or stock goes missing without a trace | High | Own PINs, blind cash-up, witnessed drops, card total check, who-did-what, audit log |
 | Customer information leaks (POPIA) | Medium | BitLocker, encrypted USB copies, loopback-only app, [POPIA basics](procedures/popia-basics.md) |
-| Wrong VAT codes on products | High | Accountant reviews all classifications before go-live |
+| A tax field coming back onto a screen | Low | The shop does not use one. Leave the old database columns alone |
 | Scope creep — the build never finishes | High | Ship at Phase 3. Resist every feature that is not on this document. |
 | Only one person can fix it | Medium | Written documentation, clean commits, README that a stranger could follow |
 | Card surcharge turns out to be non-compliant | Resolved | No surcharge: it is prohibited, and the till never adds one |

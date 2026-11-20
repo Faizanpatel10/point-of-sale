@@ -30,11 +30,13 @@ async function stopApp(server, db) {
   db.close();
 }
 
-// Every .ejs under views/, at any depth.
+// Every screen under views/. A partial is a piece of a screen, not one of its own.
 function everyView(directory = VIEWS) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory()
-      ? everyView(join(directory, entry.name))
+      ? entry.name === 'partials'
+        ? []
+        : everyView(join(directory, entry.name))
       : entry.name.endsWith('.ejs')
         ? [join(directory, entry.name)]
         : []

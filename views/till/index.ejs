@@ -7,32 +7,7 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body class="till">
-    <nav class="till-nav">
-      <span class="nav-group">
-        <a href="/till"><%= t('till.title') %></a>
-        <a href="/sales"><%= t('sales.title') %></a>
-        <a href="/credit"><%= t('credit.title') %></a>
-        <% if (canReport) { %><a href="/report"><%= t('reports.title') %></a><% } %>
-      </span>
-      <span class="nav-group">
-        <a href="/products"><%= t('products.title') %></a>
-        <% if (isOwner) { %><a href="/prices"><%= t('prices.title') %></a><% } %>
-        <a href="/stock"><%= t('stock.title') %></a>
-      </span>
-      <% if (canReport) { %>
-        <span class="nav-group">
-          <% if (isOwner) { %><a href="/users"><%= t('users.title') %></a><% } %>
-          <a href="/audit"><%= t('audit.title') %></a>
-          <% if (isOwner) { %><a href="/backup"><%= t('usb.title') %></a><% } %>
-        </span>
-      <% } %>
-      <span class="signed-in"><%= currentUser.name %> (<%= t('users.role_' + currentUser.role) %>)</span>
-      <a href="/checks" class="health-link">
-        <span class="health-light health-light--<%= healthOk ? 'ok' : 'bad' %>" aria-hidden="true"></span>
-        <%= healthOk ? t('health.allFine') : t('health.lookAtMe') %>
-      </a>
-      <span id="shop-clock" class="shop-clock" aria-label="<%= t('till.clock') %>"></span>
-    </nav>
+    <%- include('../partials/bar') %>
 
     <% if (error) { %>
       <p role="alert"><%= error %></p>
@@ -42,7 +17,7 @@
         on the page carries data-focus, and the script sends the cursor there:
         the item box grabbed it unconditionally before, so a customer name
         typed when the till asked for one went into the sale instead. %>
-    <% const asking = Boolean(needCustomer || needManager || needCardConfirm || needInvoice); %>
+    <% const asking = Boolean(needCustomer || needManager || needCardConfirm); %>
     <% const settled = lastSale && cart.length === 0; %>
 
     <%# One box for everything: scan it, type a price, or type a name. It sits
@@ -241,22 +216,6 @@
             <p id="remaining"><%= t('till.remaining') %> <strong><%= formatRands(remainingCents) %></strong></p>
           <% } %>
 
-          <% if (needInvoice) { %>
-          <form method="post" action="/till/invoice" id="invoice-form" class="credit-customer">
-            <p class="box-label"><%= t('till.invoiceTitle') %></p>
-            <p><%= t('till.invoiceHelp') %></p>
-            <label for="invoice-name"><%= t('till.invoiceName') %></label>
-            <input id="invoice-name" name="invoice_name" autocomplete="off" required autofocus data-focus />
-            <label for="invoice-address"><%= t('till.invoiceAddress') %></label>
-            <textarea id="invoice-address" name="invoice_address" rows="3" required></textarea>
-            <label for="invoice-vat"><%= t('till.invoiceVatNumber') %></label>
-            <input id="invoice-vat" name="invoice_vat_number" autocomplete="off" />
-            <button type="submit" class="pay"><%= t('till.invoiceSave') %></button>
-          </form>
-          <% } else { %>
-          <% if (invoice) { %>
-            <p id="invoice-for"><%= t('till.invoiceFor') %> <%= invoice.name %></p>
-          <% } %>
           <form method="post" action="/till/pay" id="pay-form">
             <% if (needCustomer) { %>
               <%# Enter presses the form's first submit. That has to be Credit
@@ -312,7 +271,6 @@
             </div>
             <% } %>
           </form>
-          <% } %>
         <% } %>
 
         <p><a class="more-button" href="/till/more"><%= t('till.more') %></a></p>
@@ -385,14 +343,6 @@
           });
         }
 
-        var clock = document.getElementById('shop-clock');
-        function pad(n) { return n < 10 ? '0' + n : String(n); }
-        function tick() {
-          var now = new Date();
-          clock.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
-        }
-        tick();
-        setInterval(tick, 1000);
       })();
     </script>
   </body>

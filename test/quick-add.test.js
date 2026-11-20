@@ -204,17 +204,13 @@ test('GET /products/quick-add offers a four-field form for the scanned barcode',
     assert.match(html, /name="name"/);
     assert.match(html, /name="price"/);
     assert.match(html, /name="cost"/);
-    assert.match(html, /name="vat_code"/);
-    const vatStart = html.indexOf('<select name="vat_code"');
-    const vat = html.slice(vatStart, html.indexOf('</select>', vatStart));
-    assert.match(vat, /required/);
-    assert.match(vat, /<option value="" selected>[\s\S]*Choose VAT/, 'quick add does not guess VAT');
+    assert.doesNotMatch(html, /vat_code|VAT/);
   } finally {
     await stopApp(server, db);
   }
 });
 
-test('POST /products/quick-add refuses a product without a VAT choice', async () => {
+test('POST /products/quick-add saves a product without a VAT choice', async () => {
   const db = freshDatabase();
   const { server, base, cookie } = await startApp(db);
 
@@ -225,9 +221,8 @@ test('POST /products/quick-add refuses a product without a VAT choice', async ()
       cookie
     );
 
-    assert.equal(response.status, 400);
-    assert.match(await response.text(), /Choose the product(?:'|&#39;)s VAT code/);
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM products').get().n, 0);
+    assert.equal(response.status, 302);
+    assert.equal(db.prepare('SELECT vat_code FROM products').get().vat_code, 'ZER');
   } finally {
     await stopApp(server, db);
   }

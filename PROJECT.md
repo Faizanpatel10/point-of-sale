@@ -1,6 +1,6 @@
 # Spaza POS
 
-A point-of-sale system for a single VAT-registered spaza shop in South Africa. It runs on one PC in the shop and handles real money, real customer debt and real SARS records every day. It must work with the internet disconnected and survive a power cut mid-sale. Built by one developer who is learning; not for resale.
+A point-of-sale system for a single shop. It runs on one PC in the shop and handles real money and real customer debt every day. The shop does not charge or show VAT. It must work with the internet disconnected and survive a power cut mid-sale. Built by one developer who is learning; not for resale.
 
 The rules that govern every change are in [CLAUDE.md](CLAUDE.md). The full specification is [docs/POS-System-Specification.md](docs/POS-System-Specification.md).
 
@@ -17,7 +17,7 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 | 4 | Purchases | Partly built: receiving stock, pack links, suggested price from the category markup. Supplier invoice capture is not started | not written |
 | 5 | Reports | Partly built: the daily report and debtors ageing. Weekly and monthly are not started | not written |
 | 6 | Cloud | Not started. Hourly sealed backups and the USB copy stand in for now | not written |
-| 7 | VAT | Partly built: the full tax invoice above R5,000. VAT201 figures and the "Tax Invoice" wording on ordinary slips are not started | not written |
+| 7 | VAT | Not used. The shop does not charge or show it. The old columns stay in the database | not written |
 | 8 | Hardening | Partly built: restore tool, manual test plan, shop procedures | not written |
 
 ## Where things live
@@ -47,7 +47,7 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 
 **Stock is the sum of `stock_movements`, never a column.** This is what lets the shopkeeper ask "why does the system think I have 12 loaves?" and get an answer. Editing a stock number would destroy that.
 
-**VAT is captured, not calculated, at the till.** Shelf prices are already VAT-inclusive. Every sale line stores a copy of the product's VAT code at the moment of sale, because VAT figures cannot be reconstructed later once prices and products have changed. Reporting is Phase 7. The one place VAT is worked out today is the full tax invoice above R5,000, which prints each line's VAT from that stored code (`src/lib/vat.js`).
+**The shop does not charge or show VAT.** Nothing on a screen or a receipt mentions it, and a sale of any size is paid without a tax invoice. The old database columns are still there; new products store `ZER` so those rows stay valid. `src/lib/vat.js` is unused.
 
 **Pack breaking is one level deep.** A carton and the single sold out of it are two linked product rows joined by `parent_product_id` and `units_per_parent`. The depth limit is enforced from both ends: a pack that is already a broken unit cannot be a parent, and a product that already has children cannot become one.
 

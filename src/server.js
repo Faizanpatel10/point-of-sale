@@ -5,7 +5,9 @@ import { migrate } from './lib/migrate.js';
 import { startBackupSchedule, sealingPassphrase } from './lib/backup.js';
 import { NOBODY, verifyPin } from './lib/pin.js';
 import { findUserByName } from './lib/users.js';
-import { createSession, destroySession, tokenFromRequest } from './lib/session.js';
+import { createSession, destroySession, tokenFromRequest, userFromRequest } from './lib/session.js';
+import { currentOpenShift } from './lib/shifts.js';
+import { getSettings } from './lib/settings.js';
 import {
   isLocked,
   recordFailure,
@@ -115,6 +117,20 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = 
   // Back after a sign-out must not show the last customer's page.
   app.use((request, response, next) => {
     response.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  // The bar is on every signed-in page, so the person, the open till and the
+  // health light are known here rather than repeated in each route.
+  app.use((request, response, next) => {
+    const user = userFromRequest(db, request);
+    response.locals.currentUser = user;
+    response.locals.isOwner = user?.role === 'owner';
+    response.locals.canReport = Boolean(user && (user.role === 'owner' || user.role === 'manager'));
+    response.locals.tillOpen = Boolean(user && currentOpenShift(db));
+    response.locals.healthOk = Boolean(user && healthChecks({ db, backupDir, dataDir }).ok);
+    response.locals.shopName = getSettings(db).shop_name;
+    response.locals.currentPath = request.path;
     next();
   });
 

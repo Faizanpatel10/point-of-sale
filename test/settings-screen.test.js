@@ -61,9 +61,10 @@ test('the owner can open the settings screen', async () => {
     const html = await response.text();
 
     assert.equal(response.status, 200);
-    for (const field of ['shop_name', 'shop_address', 'vat_number', 'receipt_paper_mm']) {
+    for (const field of ['shop_name', 'shop_address', 'receipt_paper_mm']) {
       assert.match(html, new RegExp(`name="${field}"`), `${field} is on the form`);
     }
+    assert.doesNotMatch(html, /vat_number|VAT/);
     assert.match(html, /58/);
     assert.match(html, /80/);
   } finally {
@@ -76,8 +77,8 @@ test('a manager and a cashier are both turned away', async () => {
   const { server, base } = await startApp(db);
 
   try {
-    // The VAT number and shop name are what a tax invoice is built from.
-    // Changing them is an owner's decision, not a shift decision.
+    // The shop name is what a receipt is built from. Changing it is an
+    // owner's decision, not a shift decision.
     for (const [name, pin] of [['Mo', '9999'], ['Suraya', '1111']]) {
       const cookie = await signIn(base, name, pin);
       assert.equal((await fetch(`${base}/settings`, { headers: { cookie } })).status, 403, name);
@@ -117,12 +118,12 @@ test('the owner saves the shop details and they come back on the form', async ()
     assert.equal(saved.status, 302);
     assert.equal(getSetting(db, 'shop_name'), 'Mad Mo Spaza');
     assert.equal(getSetting(db, 'shop_address'), '12 Main Rd, Azaadville');
-    assert.equal(getSetting(db, 'vat_number'), '4123456789');
+    assert.equal(getSetting(db, 'vat_number'), null, 'a posted VAT number is not saved');
     assert.equal(getSetting(db, 'receipt_paper_mm'), '80');
 
     const html = await (await fetch(`${base}/settings`, { headers: { cookie } })).text();
     assert.match(html, /value="Mad Mo Spaza"/);
-    assert.match(html, /value="4123456789"/);
+    assert.doesNotMatch(html, /4123456789|VAT/);
     assert.match(html, /value="80"\s+selected/, 'the chosen roll is the one shown');
   } finally {
     await stopApp(server, db);

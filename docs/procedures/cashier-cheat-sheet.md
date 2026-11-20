@@ -24,7 +24,7 @@ One page. Print it and stick it beside the till.
 | Something weighed | Type the weight as the scale shows it, e.g. `1.35`. |
 | Change how many | Type the new number on the line, tap **Change**. |
 | Take a line off | **Remove** on that line. *This is recorded with your name.* |
-| Unknown barcode | Fill in name, price and VAT code on the box that appears. Not sure of the VAT code? Ask the owner; never guess. The sale carries on. |
+| Unknown barcode | Fill in name and price on the box that appears. The sale carries on. |
 
 ## Taking payment
 
@@ -32,7 +32,6 @@ One page. Print it and stick it beside the till.
 |---|---|
 | Cash | Type what they **gave** you (e.g. `100`), tap **Cash**. Give the change shown. |
 | Cash, exactly right | Count it first, then **Exact** fills in the amount due. Tap **Cash**. |
-| Sale over R5,000 | The till asks for the customer's name, address and VAT number (if they have one) before payment. Type them, **Save details**, then take payment. The receipt is their tax invoice. |
 | Card | Tap **Card**, let them tap on the card machine, then **Yes** only if the machine says approved. **No** if it declined. |
 | Part cash, part card | Type the cash amount, tap **Cash**. Then **Card** for the rest. |
 | Credit (the book) | Tap **Credit**, type the customer's name (and phone the first time), tap **Record credit**. |

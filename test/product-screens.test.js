@@ -213,16 +213,12 @@ test('a new product form shows only the four fields that matter, with the rest f
     // The four everyday fields are above it.
     const fold = html.indexOf('<details');
     const above = html.slice(0, fold);
-    for (const field of ['name="name"', 'name="price"', 'name="vat_code"', 'name="barcode"']) {
-      assert.ok(above.includes(field), `${field} is one of the four shown by default`);
+    for (const field of ['name="name"', 'name="price"', 'name="barcode"']) {
+      assert.ok(above.includes(field), `${field} is shown by default`);
     }
+    assert.equal(above.includes('name="vat_code"'), false, 'the form does not ask for VAT');
     const price = above.match(/<input[^>]*id="product-price"[^>]*>/)?.[0] ?? '';
     assert.match(price, /value=""/, 'a new price box is empty and ready to type in');
-
-    const vatStart = above.indexOf('<select name="vat_code"');
-    const vat = above.slice(vatStart, above.indexOf('</select>', vatStart));
-    assert.match(vat, /required/, 'a VAT classification must be chosen');
-    assert.match(vat, /<option value="" selected>[\s\S]*Choose VAT/, 'VAT is not guessed');
 
     // The occasional ones are below it.
     const below = html.slice(fold);
@@ -234,7 +230,7 @@ test('a new product form shows only the four fields that matter, with the rest f
   }
 });
 
-test('a new product without a VAT choice is refused with a clear explanation', async () => {
+test('a new product saves without a VAT choice', async () => {
   const db = freshDatabase();
   const { server, base, cookie } = await startApp(db);
 
@@ -245,11 +241,9 @@ test('a new product without a VAT choice is refused with a clear explanation', a
       { name: 'Unclassified item', price: '10.00', barcode: '', sell_by: 'EACH' },
       cookie
     );
-    const html = await response.text();
 
-    assert.equal(response.status, 400);
-    assert.match(html, /Choose the product(?:'|&#39;)s VAT code/);
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM products').get().n, 0);
+    assert.equal(response.status, 302);
+    assert.equal(db.prepare('SELECT vat_code FROM products').get().vat_code, 'ZER');
   } finally {
     await stopApp(server, db);
   }
@@ -343,7 +337,6 @@ test('the form saves correctly with the section left collapsed', async () => {
     const response = await postForm(base, `/products`, {
         name: 'Salt 500g',
         price: '12.99',
-        vat_code: 'STD',
         barcode: '6001234500001',
         sell_by: 'EACH',
         cost: '',
@@ -360,7 +353,7 @@ test('the form saves correctly with the section left collapsed', async () => {
       name: 'Salt 500g',
       price_cents: 1299,
       cost_cents: 0,
-      vat_code: 'STD',
+      vat_code: 'ZER',
       sell_by: 'EACH',
       category_id: null,
       parent_product_id: null,
@@ -696,7 +689,7 @@ test('GET /products/new renders the form', async () => {
     assert.equal(response.status, 200);
     assert.match(html, /Each/);
     assert.match(html, /By weight/);
-    assert.match(html, /Zero-rated/);
+    assert.doesNotMatch(html, /VAT/);
   } finally {
     await stopApp(server, db);
   }
@@ -748,7 +741,7 @@ test('GET /products?q= filters the list', async () => {
   }
 });
 
-test('GET /products lists products with price, VAT code and category', async () => {
+test('GET /products lists products with price and category', async () => {
   const db = freshDatabase();
   // Bread is one of the seeded categories, so use it rather than adding a
   // second one with the same name.
@@ -769,7 +762,7 @@ test('GET /products lists products with price, VAT code and category', async () 
     assert.equal(response.status, 200);
     assert.match(html, /Brown bread/);
     assert.match(html, /R17\.50/);
-    assert.match(html, /ZER/);
+    assert.doesNotMatch(html, /VAT/);
     assert.match(html, /Bread/);
     assert.match(html, /href="\/till"/, 'a way back to the till');
   } finally {

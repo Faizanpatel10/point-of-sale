@@ -102,23 +102,24 @@ test('a name that contains a comma survives quoting', () => {
   db.close();
 });
 
-test('a missing VAT code is refused rather than guessed, and nothing is created', () => {
+test('a list needs no VAT column, and a VAT column is ignored', () => {
   const db = shop();
-  const before = count(db);
 
-  assert.throws(
-    () =>
-      importProducts(
-        db,
-        `name,price,vat
-Brown bread,17.50,ZER
-Mystery,9.99,
+  importProducts(
+    db,
+    `name,price
+Brown bread,17.50
 `
-      ),
-    /line 3.*VAT/i
+  );
+  importProducts(
+    db,
+    `name,price,vat
+Mystery,9.99,STD
+`
   );
 
-  assert.equal(count(db), before, 'a bad row must not leave the good ones behind');
+  assert.equal(db.prepare("SELECT vat_code FROM products WHERE name = 'Brown bread'").get().vat_code, 'ZER');
+  assert.equal(db.prepare("SELECT vat_code FROM products WHERE name = 'Mystery'").get().vat_code, 'ZER');
   db.close();
 });
 

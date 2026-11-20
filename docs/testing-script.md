@@ -59,7 +59,7 @@ Date: __________   Who: __________
 - [ ] Yes / [ ] No — Type part of a product name → pick from the list → it lands in the cart.
 - [ ] Yes / [ ] No — Type a short rand amount with no matching barcode (e.g. `45`) → an **Item** line at that price (open price).
 - [ ] Yes / [ ] No — Type a long unknown barcode (6+ digits, not in the shop) → Quick add / missed scan, **not** a giant price.
-- [ ] Yes / [ ] No — Quick add: fill name, price, VAT. Save → back on the sale with it added. Do not guess VAT; pick the real code.
+- [ ] Yes / [ ] No — Quick add: fill name and price. Save → back on the sale with it added.
 - [ ] Yes / [ ] No — Change quantity to 3 → line and total update.
 - [ ] Yes / [ ] No — Quantity `2.9` on an each item → refused. Line unchanged (never quietly 2).
 - [ ] Yes / [ ] No — Set quantity to 0 → line disappears.
@@ -104,10 +104,8 @@ Date: __________   Who: __________
 - [ ] Yes / [ ] No — **Next customer** → empty till, change gone.
 - [ ] Yes / [ ] No — Tap **Cash** twice quickly on one sale → **one** sale, not two (**Past sales**).
 - [ ] Yes / [ ] No — Cash total of a messy cent amount (e.g. open-price `17.48`) rounds to nearest 5c and shows a **rounding** line. Card must not round (section 8).
-- [ ] Yes / [ ] No — **Print receipt** → English, shop name / address / VAT number, sale number, cashier, lines, total, payments, change. **VOID** not shown.
-- [ ] Yes / [ ] No — Receipt for a sale over R50 (and under R5,000), and one of R50 or less: neither says **TAX INVOICE**, **VAT included** or the shop's VAT number.
-- [ ] Yes / [ ] No — Sale over R5,000 (Coke, qty `160`) → pay buttons replaced by **Tax invoice: customer details**. Name only → refused.
-- [ ] Yes / [ ] No — Name, address, VAT number → **Save details** → till shows **Tax invoice for:** the name. Pay. Receipt says **TAX INVOICE**, shows the customer, **VAT 15%** under the Coke line and **VAT included** after the total.
+- [ ] Yes / [ ] No — **Print receipt** → English, shop name, address, sale number, cashier, lines, total, payments, change. No tax wording. **VOID** not shown.
+- [ ] Yes / [ ] No — A small receipt and one over R5,000 (Coke, qty `160`): neither says tax or VAT. The large sale pays with Cash, Card and Credit, the same as a small one.
 - [ ] Yes / [ ] No — Two people: Carol scans bread, Sipho signs in and scans Coke → Sipho sees only Coke. Carol signs back in → only her bread.
 - [ ] Yes / [ ] No — Carol **Hold**s a sale → Sipho can recall it from **More**.
 
@@ -227,7 +225,7 @@ Do **not** use a real customer. Use `TEST DoNotKeep`.
 
 ## 15. Products, shelf prices, settings
 
-- [ ] Yes / [ ] No — Manager: **New product** with name, price, VAT, barcode → saved, scans.
+- [ ] Yes / [ ] No — Manager: **New product** with name, price, barcode → saved, scans.
 - [ ] Yes / [ ] No — Same barcode on a second product → refused.
 - [ ] Yes / [ ] No — Second barcode on the same product → both scan to it.
 - [ ] Yes / [ ] No — Cashier: Products shows the list only, no **New** and no **Edit**. Typing `/products/new` → not allowed. Quick add from the till still works.
@@ -235,12 +233,12 @@ Do **not** use a real customer. Use `TEST DoNotKeep`.
 - [ ] Yes / [ ] No — Owner **Change prices** screen: find a product, change it, recorded. Manager does not have this link.
 - [ ] Yes / [ ] No — **Deactivate** → not found when scanned or searched. Old sales still show it. **Show deactivated** → **Reactivate** → scans again.
 - [ ] Yes / [ ] No — Scan a deactivated barcode from the till → Quick add warns it was deactivated. Last price shown.
-- [ ] Yes / [ ] No — Owner **Load from a list**: three good lines (name, price, vat) → three products.
-- [ ] Yes / [ ] No — Import line with no VAT → whole list refused. VAT is never guessed.
+- [ ] Yes / [ ] No — Owner **Load from a list**: three good lines (name, price) → three products.
+- [ ] Yes / [ ] No — A list whose first line is only name and price → the products are added.
 - [ ] Yes / [ ] No — Import line with a barcode already in the shop → whole list refused. Price unchanged.
 - [ ] Yes / [ ] No — Import line with price `abc` → whole list refused.
 - [ ] Yes / [ ] No — Pack: single linked to a pack of 20 at R43.00 → **Unit cost R2.15**. There is no Break-a-pack button on Stock.
-- [ ] Yes / [ ] No — Owner **Products → Shop settings**: shop name, address, VAT number, paper 58 or 80 → Save. Shows on the next receipt.
+- [ ] Yes / [ ] No — Owner **Products → Shop settings**: shop name, address, paper 58 or 80 → Save. Name and address show on the next receipt.
 - [ ] Yes / [ ] No — Cashier / manager opening Shop settings → refused.
 - [ ] Yes / [ ] No — Manager: Products → **Tiles** → put Sweets first → the till shows the tile grid under the item box in that order. Tap a tile → added.
 

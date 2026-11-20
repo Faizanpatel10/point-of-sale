@@ -15,7 +15,11 @@ export function auditRoutes(db) {
       return null;
     }
     if (user.role !== 'owner' && user.role !== 'manager') {
-      response.status(403).render('settings/denied', { t, message: t('audit.denied') });
+      response.status(403).render('settings/denied', {
+        t,
+        title: t('audit.title'),
+        message: t('audit.denied'),
+      });
       return null;
     }
     return user;
