@@ -15,6 +15,8 @@ The till does the arithmetic. People do the counting, always with two of them fo
 
 > The till records the float under the name of whoever is signed in. The second person counting is what stops a short float being blamed on the cashier at night.
 
+**The till takes no money until it is opened.** Items can be scanned, but Cash, Card, EFT, Credit and money off are refused with an **Open till** link. This is so every sale lands in somebody's cash-up.
+
 ---
 
 ## 2. Cash to the safe (during the day)
@@ -58,7 +60,9 @@ After the cashier has cashed up, the manager opens **Audit log**, finds the **Ca
 - **Card machine**: should say, counted, difference
 - **Who did what**: for each person on the shift, their sales, voids allowed, returns, discounts and giveaways, prices changed at the till, things taken off a sale, and sales cleared
 
-Expected cash = float + cash sales − cash returns − cash taken to the safe.
+Expected cash = float + cash sales + money paid on credit accounts − cash returns − cash taken to the safe.
+
+Who did what also shows **Rounded down** (round-downs chosen at the till, not the automatic 5c rounding).
 Expected card = card sales − returns put back on the card. Voided sales count for neither.
 
 ---

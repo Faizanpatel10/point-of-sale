@@ -17,13 +17,13 @@ Sections marked **(live PC)** must be done on the shop's own till PC with its ow
 1. Copy the whole till folder to `C:\till-test`.
 2. In `C:\till-test`, delete the `data` and `backups` folders **of the copy** (not the real ones).
 3. Edit `C:\till-test\.env` to say `PORT=3001` and `BACKUP_PASSPHRASE=` followed by a test passphrase of 12 or more characters (not the shop's real one). Write it down for §15.
-4. In PowerShell in `C:\till-test`, create the test people:
+4. In PowerShell in `C:\till-test`, create the test people. Each one asks for the PIN twice and does not show it while you type; the PIN is never put on the command line, because PowerShell keeps a history of it:
    ```
-   npm run add-user -- "Olivia" 4917 owner
-   npm run add-user -- "Mandla" 2580 manager
-   npm run add-user -- "Mpho" 3691 manager
-   npm run add-user -- "Carol" 7413 cashier
-   npm run add-user -- "Sipho" 8520 cashier
+   npm run add-user -- "Olivia" owner      (PIN 4917)
+   npm run add-user -- "Mandla" manager    (PIN 2580)
+   npm run add-user -- "Mpho" manager      (PIN 3691)
+   npm run add-user -- "Carol" cashier     (PIN 7413)
+   npm run add-user -- "Sipho" cashier     (PIN 8520)
    ```
 5. Start it: `npm start`, then open `http://127.0.0.1:3001` in the browser.
 6. Sign in as Olivia → **Settings**: shop name `Test Spaza`, an address, paper width.
@@ -37,6 +37,7 @@ Sections marked **(live PC)** must be done on the shop's own till PC with its ow
    | Sweets | Each | 1.00 | none (put it on the tile grid) |
 
 8. Stock (Mandla → **Stock**): receive 20 bread, 24 Coke, 10 kg tomatoes, 100 sweets.
+9. Open the till for the testing: Carol → **More → Open till**, float `0`. The till takes no money while it is not open. Before starting section 12, cash up this shift (Carol → **More → Cash up**, any count), so section 12 starts with a fresh one.
 
 ### 0.2 The automated tests
 
@@ -81,7 +82,8 @@ Sections marked **(live PC)** must be done on the shop's own till PC with its ow
 | 2.17 | Retire | Retire Thandi | She cannot sign in. Her past sales still show her name | |
 | 2.18 | Restore | Restore Thandi | She can sign in again | |
 | 2.19 | Last owner | Try to retire Olivia, and to make Olivia a manager | Both refused: the shop needs an owner | |
-| 2.20 | Add-user script | `npm run add-user -- "Test" 1234 cashier` | Refused: too easy to guess | |
+| 2.20 | Add-user script | `npm run add-user -- "Test" cashier`, type 1234 twice | Refused: too easy to guess | |
+| 2.21 | No PIN on the command line | `npm run add-user -- "Test" 6248 cashier` | Refused: do not put the PIN on the command line. Nobody is added | |
 
 ---
 
@@ -136,6 +138,10 @@ Sign in as each person and try each thing. **✓** = allowed, **✗** = refused 
 | 4.17 | Price up | Bread → 20.00 | Accepted, no manager needed | |
 | 4.18 | Two people, one PC | Carol scans bread. In a second browser (or after signing out), Sipho signs in and scans Coke. Carol signs back in | Sipho's sale has only Coke. Carol's sale still has only her bread | |
 | 4.19 | Held sale is shared | Carol rings up bread and taps **Hold**. Sipho signs in → **More** → recall it | Sipho's till has the bread | |
+| 4.20 | Cut price, then more of them | Fresh sale, one bread → price 16.00 (R1.50 off), then qty 20 | Qty refused: the price was cut, set it again so a manager can sign. Line unchanged | |
+| 4.21 | Scan onto a cut-price line | Bread at 16.00, scan another bread | A second line at R17.50, not 2 at R16.00 | |
+| 4.22 | Qty down is noted | Bread qty 3 → 1 | Audit log: **Taken off the sale**, bread × 2, your name | |
+| 4.23 | Take off after part paid | R50 sale, `30` **Cash**, then remove the line | Refused: part is already paid, void the sale and ring it again | |
 
 ---
 
@@ -155,7 +161,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 5.8 | Split | R50 of goods: type `20` **Cash**, then **Card** → **Yes** | Cash R20 + card R30. Receipt shows both | |
 | 5.9 | Over-pay by card | Card amount `200` on a R17.50 sale | Refused: more than what is still to pay | |
 | 5.10 | EFT | **More → EFT** | Sale complete, paid EFT | |
-| 5.11 | Credit, new customer | **Credit**: Cash and Card disappear; type name "Test Customer", phone, **Record credit** | Sale complete, "Charged to Test Customer". Their balance is R17.50 | |
+| 5.11 | Credit, new customer | **Credit**: Cash and Card disappear; type name "Test Customer", phone, **Record credit** | Refused: the name is not in the credit book, asks for a manager. Mandla types name and PIN, **Record credit**: sale complete, "Charged to Test Customer", balance R17.50. Audit log: **Credit account opened**, Mandla | |
 | 5.12 | Credit, no name | **Credit**, **Record credit** with no name | Refused: needs the name | |
 | 5.13 | Credit, part | R50 sale: `20` **Cash**, then **Credit** for the rest | R30 on their account, R20 in the drawer | |
 | 5.14 | Over limit, no manager | Give Test Customer a R20 limit (Mandla). Sell them R17.50 on credit again | Refused: over the limit, asks for a manager | |
@@ -164,6 +170,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 5.17 | Over limit, allowed | As 5.14, Mandla / 2580 | Sale goes through. Audit log: **over the limit**, sale number, amount, limit, Mandla | |
 | 5.18 | Double tap | Tap **Cash** twice quickly | One sale, not two (check **Past sales**) | |
 | 5.19 | Sale numbers | Do three sales | Numbers go up by one, no gaps, no repeats | |
+| 5.20 | Misspelt name | **Credit** to "Test Custmer", no manager | Refused: not in the credit book. Nothing recorded | |
 
 ---
 
@@ -183,6 +190,8 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 6.10 | Recall with a sale on screen | Coke on screen, try **Recall** | Refused: hold or void this one first | |
 | 6.11 | Clear the sale | Bread on screen → **More → Void sale** | Screen empty, nothing sold. Audit log: **Sale cleared**, 1 item, R17.50, your name | |
 | 6.12 | Clear an empty sale | **Void sale** with nothing on screen | Nothing on the audit log | |
+| 6.13 | Small amounts add up | R50 sale: discount 15 (reason), then discount 10 (reason) | First accepted; second asks for a manager (R25 off in all) | |
+| 6.14 | Price cut and discount add up | Coke 32.00 → price 20.00 (R12 off), then discount 10 | Discount asks for a manager | |
 
 ---
 
@@ -220,6 +229,8 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 8.9 | Card sale returned | Return from a card sale | Must choose **Cash from the drawer** or **Back on the card machine** | |
 | 8.10 | Card return to the machine | Choose **Back on the card machine** | Cash-up does **not** expect less cash; card expected goes down | |
 | 8.11 | Credit sale returned | Return from a credit sale | Comes off the customer's balance, not out of the drawer | |
+| 8.11b | Part-credit sale returned | R50 sale: R20 cash, R30 credit. Return it all | R30 comes off the customer's balance; R20 out of the drawer | |
+| 8.11c | Void after a return | Return 1 bread from a sale, then try to void that sale | Refused: goods already returned, return the rest instead | |
 | 8.12 | Find a sale | **Past sales → Find a sale**, type the number | Opens it. A number that doesn't exist: "No sale with that number" | |
 
 ---
@@ -229,8 +240,9 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | ID | Test | Steps | Expected | ✓ |
 |---|---|---|---|---|
 | 9.1 | Add customer | Mandla → **Credit → Add**: name, phone, address, limit R500 | Listed with balance R0 | |
-| 9.2 | Cashier adds customer | Carol → add a customer without a limit, then one with a limit | First allowed; with a limit refused | |
+| 9.2 | Cashier adds customer | Carol → **Credit → Add** | No limit box. Saved with a limit of R0: a credit sale to them asks for a manager until Mandla sets a limit | |
 | 9.3 | Edit details | Change the phone | Saved | |
+| 9.3b | Cashier renames | Carol → change a customer's name | Refused. The name box cannot be changed by a cashier | |
 | 9.4 | They took | Mandla → **They took** R100 | Balance R100. History shows it with Mandla's name | |
 | 9.5 | Payment | Carol → payment R40 | Balance R60 | |
 | 9.6 | Part payments | Three payments of R10 | Balance down R30, each line in the history | |
@@ -243,7 +255,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 9.13 | Statement | Customer → **Statement** → Print | Shop name, customer details, every line oldest first with running balance, ageing, total owed. Print button not on paper | |
 | 9.14 | Limit | Set limit R50 on someone owing R60 | Next credit sale at the till asks for a manager | |
 | 9.15 | No limit | Clear the limit | Credit sales go through again | |
-| 9.16 | Delete | Delete a customer who owes nothing | Gone from the list. Their old sales still show their name | |
+| 9.16 | Delete | Delete a customer who owes nothing | Gone from the list. Their old sales still show their name. Their phone and address are removed | |
 | 9.17 | Delete someone who owes | Delete a customer with a balance | Refused: a customer who still owes cannot be removed | |
 | 9.19 | Same name twice | Add a second "Test Customer" | Refused: that name is already in the book | |
 | 9.18 | Match the paper book | For 5 real customers, compare the till's balance with the paper book | Same, to the cent | |
@@ -317,6 +329,9 @@ Do this as one story, start to finish. **Write the numbers down as you go.**
 | 12.16 | Manager cash-up | Mandla does a cash-up himself | Sees expected and difference straight away | |
 | 12.17 | Day's figures | Mandla → **Day's figures** for today | Takings, sales count, cash/card/EFT/credit, returns, adjustments, cash-up difference all match your notes | |
 | 12.18 | Another day | Pick yesterday | Yesterday's figures, or "No till was opened this day" | |
+| 12.19 | Account payment is cash | Open a shift with R0. Carol records a R50 payment on a customer's account. Cash up R50 | Manager sees expected cash **R50.00**, difference R0.00 | |
+| 12.20 | Till not open | After cashing up, ring up bread and press **Cash** | Refused: the till is not open, with an **Open till** link. The bread stays on the sale | |
+| 12.21 | Round-downs at cash-up | Round down 0.50 on a sale, then cash up | Who did what shows **Rounded down** 1 (R0.50) for that person | |
 
 ---
 
