@@ -21,7 +21,7 @@
       <p><%= t('usb.doneHelp') %></p>
     <% } else { %>
       <p><%= t('usb.help') %></p>
-      <p><strong><%= t('usb.warning') %></strong></p>
+      <p class="notice"><%= t('usb.warning') %></p>
 
       <form method="post" action="/backup">
         <p>
@@ -56,7 +56,7 @@
       <p><%= t('backupPass.locked') %></p>
     <% } else { %>
       <p><%= t('backupPass.help') %></p>
-      <p><strong><%= t('backupPass.warning') %></strong></p>
+      <p class="notice"><%= t('backupPass.warning') %></p>
       <form method="post" action="/backup/passphrase">
         <p>
           <label>

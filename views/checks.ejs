@@ -12,7 +12,7 @@
     <p><a href="/till">← <%= t('till.back') %></a></p>
 
     <% health.checks.forEach(function (check) { %>
-      <section>
+      <section class="card">
         <h2>
           <span class="health-light health-light--<%= check.ok ? 'ok' : 'bad' %>" aria-hidden="true"></span>
           <%= t('health.' + check.key) %> — <%= check.ok ? t('health.fine') : t('health.problem') %>

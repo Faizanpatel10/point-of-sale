@@ -66,26 +66,28 @@
         <p class="total<%= settled ? ' settled' : '' %>" id="total"><%= formatRands(totalCents) %></p>
 
         <% if (settled) { %>
-          <p class="sale-ok" id="sale-ok">
-            <%= t('till.saleOk') %>
-            <% if (lastSale.customerName) { %>
-              — <%= t('till.chargedTo') %> <%= lastSale.customerName %>
-              — <%= formatRands(lastSale.totalCents) %>
-            <% } %>
-          </p>
-          <p class="sale-number" id="sale-number"><%= t('till.saleComplete') %> <%= lastSale.number %></p>
-          <p class="sale-when"><%= lastSale.when || '' %></p>
+          <div class="settled-box">
+            <p class="sale-ok" id="sale-ok">
+              <%= t('till.saleOk') %>
+              <% if (lastSale.customerName) { %>
+                — <%= t('till.chargedTo') %> <%= lastSale.customerName %>
+                — <%= formatRands(lastSale.totalCents) %>
+              <% } %>
+            </p>
+            <p class="sale-number" id="sale-number"><%= t('till.saleComplete') %> <%= lastSale.number %></p>
+            <p class="sale-when"><%= lastSale.when || '' %></p>
 
-          <p class="change-label"><%= t('till.changeDue') %></p>
-          <p class="change" id="change" aria-label="<%= t('till.change') %>"><%= formatRands(lastSale.changeCents) %></p>
-          <% if (lastSale.cashTenderedCents > 0) { %>
-            <p class="change-tendered" id="tendered"><%= t('till.tendered') %> <%= formatRands(lastSale.cashTenderedCents) %></p>
-          <% } %>
-          <p class="change-sale">
-            <a href="/sales/<%= lastSale.saleId %>/receipt?change=<%= lastSale.changeCents %>">
-              <%= t('till.printReceipt') %>
-            </a>
-          </p>
+            <p class="change-label"><%= t('till.changeDue') %></p>
+            <p class="change" id="change" aria-label="<%= t('till.change') %>"><%= formatRands(lastSale.changeCents) %></p>
+            <% if (lastSale.cashTenderedCents > 0) { %>
+              <p class="change-tendered" id="tendered"><%= t('till.tendered') %> <%= formatRands(lastSale.cashTenderedCents) %></p>
+            <% } %>
+            <p class="change-sale">
+              <a class="more-button" href="/sales/<%= lastSale.saleId %>/receipt?change=<%= lastSale.changeCents %>">
+                <%= t('till.printReceipt') %>
+              </a>
+            </p>
+          </div>
 
           <p id="item-count"><%= itemCount %> <%= itemCount === 1 ? t('till.item') : t('till.items') %></p>
 

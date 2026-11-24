@@ -22,7 +22,7 @@
       </span>
     <% } %>
     <span class="signed-in"><%= currentUser.name %> (<%= t('users.role_' + currentUser.role) %>)</span>
-    <span class="till-state"><%= tillOpen ? t('shift.openShort') : t('shift.closedShort') %></span>
+    <span class="till-state till-state--<%= tillOpen ? 'open' : 'closed' %>"><%= tillOpen ? t('shift.openShort') : t('shift.closedShort') %></span>
     <a href="/checks" class="health-link"<%- here('/checks') ? ' aria-current="page"' : '' %>>
       <span class="health-light health-light--<%= healthOk ? 'ok' : 'bad' %>" aria-hidden="true"></span>
       <%= healthOk ? t('health.allFine') : t('health.lookAtMe') %>

@@ -6,34 +6,36 @@
     <title><%= t('login.title') %></title>
     <link rel="stylesheet" href="/style.css" />
   </head>
-  <body>
-    <% if (shopName) { %>
-      <p><%= shopName %></p>
-    <% } %>
-    <h1><%= t('login.title') %></h1>
+  <body class="auth-page">
+    <main class="auth-card">
+      <% if (shopName) { %>
+        <p class="shop-banner"><%= shopName %></p>
+      <% } %>
+      <h1><%= t('login.title') %></h1>
 
-    <% if (locked) { %>
-      <p role="alert"><%= t('login.locked') %></p>
-    <% } else if (failed) { %>
-      <p role="alert"><%= t('login.failed') %></p>
-    <% } %>
+      <% if (locked) { %>
+        <p role="alert"><%= t('login.locked') %></p>
+      <% } else if (failed) { %>
+        <p role="alert"><%= t('login.failed') %></p>
+      <% } %>
 
-    <form method="post" action="/login">
-      <p>
-        <label>
-          <%= t('login.name') %>
-          <input name="name" autofocus required />
-        </label>
-      </p>
+      <form method="post" action="/login">
+        <p>
+          <label>
+            <%= t('login.name') %>
+            <input name="name" autofocus required />
+          </label>
+        </p>
 
-      <p>
-        <label>
-          <%= t('login.pin') %>
-          <input type="password" name="pin" inputmode="numeric" required />
-        </label>
-      </p>
+        <p>
+          <label>
+            <%= t('login.pin') %>
+            <input type="password" name="pin" inputmode="numeric" required />
+          </label>
+        </p>
 
-      <button type="submit"><%= t('login.submit') %></button>
-    </form>
+        <button type="submit" class="auth-submit"><%= t('login.submit') %></button>
+      </form>
+    </main>
   </body>
 </html>

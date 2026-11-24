@@ -158,3 +158,70 @@ test('sign-in shows the shop name once it has been set', async () => {
     await stop(server, db);
   }
 });
+
+test('pages sit centred on a wide screen instead of hugging the left edge', () => {
+  const start = CSS.indexOf('\nbody {');
+  assert.ok(start !== -1, 'body rule exists');
+  const rule = CSS.slice(start, CSS.indexOf('}', start));
+  assert.ok(rule.includes('margin: 0 auto;'), 'body is centred horizontally');
+});
+
+test('setup and sign-in sit inside a focused card, and setup splits account and backup clearly', async () => {
+  const db = openDatabase(':memory:');
+  migrate(db, MIGRATIONS);
+  const before = process.env.BACKUP_PASSPHRASE;
+  delete process.env.BACKUP_PASSPHRASE;
+  const { server, base } = await start(db);
+  try {
+    const setup = await (await fetch(`${base}/setup`)).text();
+    assert.match(setup, /<body class="auth-page">/);
+    assert.match(setup, /class="auth-card"/);
+    assert.match(setup, /<fieldset>/, 'setup groups its steps into fieldsets');
+    assert.match(setup, /class="notice"/, 'backup warning stands out in a notice box');
+    assert.match(setup, /Not 1111, 1234/, 'PIN rules are shown up front on setup');
+
+    createUser(db, { name: 'Ayesha', pin: '4826', role: 'owner' });
+    const login = await (await fetch(`${base}/login`)).text();
+    assert.match(login, /<body class="auth-page">/);
+    assert.match(login, /class="auth-card"/);
+  } finally {
+    if (before === undefined) delete process.env.BACKUP_PASSPHRASE;
+    else process.env.BACKUP_PASSPHRASE = before;
+    await stop(server, db);
+  }
+});
+
+test('the top bar distinguishes open and closed till states visually', async () => {
+  const db = shop();
+  const { server, base } = await start(db);
+  try {
+    const cookie = await signIn(base, 'Ayesha', '4826');
+    const closedHtml = await page(base, '/till', cookie);
+    assert.match(closedHtml, /till-state till-state--closed/);
+
+    await fetch(`${base}/shift/open`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+      body: new URLSearchParams({ amount: '200' }),
+      redirect: 'manual',
+    });
+    const openHtml = await page(base, '/till', cookie);
+    assert.match(openHtml, /till-state till-state--open/);
+  } finally {
+    await stop(server, db);
+  }
+});
+
+test('more arranges its options in grouped card grids', async () => {
+  const db = shop();
+  const { server, base } = await start(db);
+  try {
+    const cookie = await signIn(base, 'Suraya', '3691');
+    const html = await page(base, '/till/more', cookie);
+    assert.match(html, /class="group-heading"/);
+    assert.match(html, /class="card-grid"/);
+    assert.match(html, /class="card"/);
+  } finally {
+    await stop(server, db);
+  }
+});

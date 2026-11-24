@@ -7,16 +7,23 @@
    render Gujarati and Hindi without extra work when those arrive. */
 
 :root {
-  --ink: #1a1a1a;
-  --muted: #5c5c5c;
-  --line: #d4d4d4;
+  --ink: #1a1f1c;
+  --muted: #525d56;
+  --line: #cfd6d2;
+  --canvas: #f3f5f4;
   --paper: #ffffff;
-  --shade: #f4f4f4;
+  --shade: #f5f7f6;
   --accent: #1c5d3a;
+  --accent-hover: #164b2e;
   --alarm: #a3231b;
+  --alarm-tint: #fdf2f1;
+  --warn: #8c520d;
+  --warn-tint: #fef7e8;
   /* Behind anything that takes money, so it cannot be mistaken for a box
      that takes barcodes. */
   --money-tint: #e8f2ec;
+  --radius: 6px;
+  --card-radius: 8px;
   --gap: 1rem;
 }
 
@@ -30,28 +37,130 @@ body {
   font-size: 18px;
   line-height: 1.5;
   color: var(--ink);
-  background: var(--paper);
-  margin: 0;
-  padding: calc(var(--gap) * 1.5);
-  max-width: 60rem;
+  background: var(--canvas);
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 2.5rem;
+  max-width: 64rem;
 }
 
 h1 {
-  font-size: 1.8rem;
-  margin: 0 0 var(--gap);
+  font-size: 1.75rem;
+  line-height: 1.25;
+  margin: 0 0 0.75rem;
 }
 
 h2 {
-  font-size: 1.3rem;
-  margin: calc(var(--gap) * 2) 0 var(--gap);
+  font-size: 1.25rem;
+  line-height: 1.3;
+  margin: calc(var(--gap) * 1.75) 0 0.75rem;
+}
+
+h3 {
+  font-size: 1.05rem;
+  margin: 1rem 0 0.5rem;
 }
 
 p {
   margin: 0 0 var(--gap);
 }
 
+.lead {
+  color: var(--muted);
+  margin-bottom: 1.25rem;
+}
+
 a {
   color: var(--accent);
+}
+
+a:hover {
+  color: var(--accent-hover);
+}
+
+/* Setup & sign-in --------------------------------------------------- */
+
+body.auth-page {
+  max-width: 34rem;
+  padding-top: 2.5rem;
+}
+
+.auth-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: 1.75rem 2rem;
+}
+
+.auth-card input[type="text"],
+.auth-card input[type="password"],
+.auth-card input:not([type]),
+.auth-card select {
+  max-width: 100%;
+}
+
+.auth-card fieldset {
+  background: var(--shade);
+  margin-bottom: 1.25rem;
+}
+
+.auth-card fieldset p:last-child {
+  margin-bottom: 0;
+}
+
+.shop-banner {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 0.35rem;
+}
+
+.auth-submit {
+  width: 100%;
+  min-height: 52px;
+  font-size: 1.1rem;
+  margin-top: 0.25rem;
+}
+
+/* Cards & grouped grids --------------------------------------------- */
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: 1.15rem 1.25rem;
+  margin-bottom: var(--gap);
+}
+
+.card > h2:first-child {
+  margin-top: 0;
+}
+
+.card > :last-child {
+  margin-bottom: 0;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: var(--gap);
+  align-items: start;
+  margin-bottom: 1.5rem;
+}
+
+.card-grid .card {
+  margin-bottom: 0;
+}
+
+.group-heading {
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.4rem;
+  margin: 1.75rem 0 1rem;
 }
 
 /* Forms ------------------------------------------------------------- */
@@ -61,7 +170,7 @@ a {
 label {
   display: block;
   font-weight: 600;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.35rem;
 }
 
 input,
@@ -80,21 +189,22 @@ input:not([type]),
 select {
   display: block;
   width: 100%;
-  max-width: 22rem;
-  padding: 0.6rem 0.7rem;
+  max-width: 24rem;
+  padding: 0.6rem 0.75rem;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--ink);
+  margin-top: 0.25rem;
 }
 
 textarea {
   display: block;
   width: 100%;
   min-height: 16rem;
-  padding: 0.6rem 0.7rem;
+  padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--ink);
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -104,36 +214,41 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus,
-button:focus {
+button:focus,
+a:focus-visible {
   outline: 3px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 small {
   display: block;
   color: var(--muted);
-  margin-top: 0.25rem;
+  font-size: 0.9rem;
+  margin-top: 0.3rem;
 }
 
 fieldset {
   border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: var(--gap);
+  border-radius: var(--card-radius);
+  padding: 1rem 1.15rem;
   margin: 0 0 var(--gap);
+  background: var(--paper);
 }
 
 legend {
-  font-weight: 600;
-  padding: 0 0.4rem;
+  font-weight: 700;
+  padding: 0 0.45rem;
+  color: var(--ink);
 }
 
 /* Buttons ----------------------------------------------------------- */
 
 button {
   /* Big enough to hit without looking down at the mouse. */
-  padding: 0.6rem 1.1rem;
+  min-height: 44px;
+  padding: 0.55rem 1.15rem;
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--accent);
   color: var(--paper);
   font-weight: 600;
@@ -141,7 +256,8 @@ button {
 }
 
 button:hover {
-  filter: brightness(1.1);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 /* Actions that undo or remove read as quieter than the ones that save. */
@@ -155,7 +271,7 @@ button.quiet {
 .actions button:hover,
 button.quiet:hover {
   background: var(--shade);
-  filter: none;
+  border-color: var(--muted);
 }
 
 /* Tables ------------------------------------------------------------ */
@@ -164,12 +280,16 @@ button.quiet:hover {
    page never slides sideways with it. */
 .table-scroll {
   overflow-x: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  margin-bottom: var(--gap);
 }
 
 table {
   border-collapse: collapse;
   width: 100%;
-  margin-bottom: var(--gap);
+  margin: 0;
 }
 
 th,
@@ -180,12 +300,41 @@ td {
   vertical-align: middle;
 }
 
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr:hover {
+  background: var(--shade);
+}
+
 th {
   background: var(--shade);
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   color: var(--muted);
+}
+
+tfoot th,
+tfoot td {
+  border-top: 2px solid var(--line);
+  border-bottom: 0;
+  font-weight: 700;
+  background: var(--shade);
+}
+
+td form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+td form input,
+td form select {
+  margin-top: 0;
+  max-width: 11rem;
 }
 
 /* Money lines up on the decimal point, so a column can be scanned down
@@ -208,11 +357,11 @@ th.amount {
 
 .actions form {
   display: inline-block;
-  margin: 0 0 0 0.9rem;
+  margin: 0 0 0 0.75rem;
 }
 
 .actions a + form {
-  margin-left: 0.9rem;
+  margin-left: 0.75rem;
 }
 
 /* More options ------------------------------------------------------ */
@@ -220,18 +369,21 @@ th.amount {
 details {
   margin: var(--gap) 0;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--card-radius);
+  background: var(--paper);
 }
 
 summary {
-  padding: 0.7rem 0.9rem;
+  padding: 0.75rem 1rem;
   font-weight: 600;
   cursor: pointer;
   background: var(--shade);
+  border-radius: var(--card-radius);
 }
 
 details[open] summary {
   border-bottom: 1px solid var(--line);
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
 }
 
 .details-body {
@@ -241,38 +393,76 @@ details[open] summary {
 /* Messages ---------------------------------------------------------- */
 
 [role="alert"] {
-  padding: 0.7rem 0.9rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--alarm);
   border-left: 4px solid var(--alarm);
-  background: var(--shade);
+  border-radius: var(--radius);
+  background: var(--alarm-tint);
   color: var(--alarm);
+  font-weight: 600;
+}
+
+.notice {
+  padding: 0.75rem 0.95rem;
+  border-left: 4px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-tint);
+  color: var(--ink);
   font-weight: 600;
 }
 
 /* Till -------------------------------------------------------------- */
 
 .total {
-  font-size: 3rem;
+  font-size: 2.6rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  margin: var(--gap) 0;
+  line-height: 1.15;
+  margin: 0.5rem 0 var(--gap);
+}
+
+.total-label {
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 700;
+  margin: 0 0 0.2rem;
 }
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  gap: 0.8rem;
-  margin: var(--gap) 0;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 0.65rem;
+  margin: 0 0 var(--gap);
+}
+
+.tiles form {
+  display: flex;
 }
 
 .tiles button {
   width: 100%;
-  min-height: 5rem;
-  line-height: 1.35;
+  height: 100%;
+  min-height: 4.75rem;
+  line-height: 1.3;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: 0.65rem 0.75rem;
+}
+
+.tiles button:hover {
+  background: var(--money-tint);
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
 .qty {
-  width: 7rem;
+  width: 5.5rem;
   display: inline-block;
+  margin-top: 0;
 }
 
 /* Rows of controls that belong on one line. */
@@ -288,19 +478,49 @@ form.inline label {
   margin-bottom: 0;
 }
 
+form.inline input {
+  margin-top: 0;
+}
+
 /* Till layout ------------------------------------------------------- */
 
 /* Two panes: the sale on the left, what to do about it on the right. The
    tile grid sits above both, under the one input box. */
 body.till {
-  max-width: none;
+  max-width: 90rem;
+}
+
+#entry-form {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: 0.85rem 1.1rem;
+  margin-bottom: var(--gap);
+}
+
+#entry-form input {
+  max-width: 100%;
+  font-size: 1.15rem;
+  padding: 0.65rem 0.85rem;
 }
 
 .layout {
   display: grid;
   grid-template-columns: 2fr 1fr;
-  gap: calc(var(--gap) * 1.5);
+  gap: 1.25rem;
   align-items: start;
+}
+
+.cart-pane,
+.action-pane {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: 1.2rem 1.25rem;
+}
+
+.cart-pane .table-scroll {
+  border-color: var(--line);
 }
 
 /* Fingers, not mouse pointers. */
@@ -322,16 +542,37 @@ body.till {
   color: var(--muted);
 }
 
+.settled-box {
+  background: var(--money-tint);
+  border: 1px solid var(--accent);
+  border-radius: var(--card-radius);
+  padding: 1rem 1.25rem;
+  margin-bottom: var(--gap);
+}
+
+.settled-box > :last-child {
+  margin-bottom: 0;
+}
+
+.change-label {
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+  color: var(--accent);
+  margin: 0 0 0.15rem;
+}
+
 .change {
   font-size: 5rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
-  margin: 0 0 var(--gap);
+  margin: 0 0 0.75rem;
 }
 
 .sale-ok {
-  font-size: 1.4rem;
+  font-size: 1.3rem;
   font-weight: 700;
   color: var(--accent);
   margin: 0 0 0.25rem;
@@ -343,9 +584,9 @@ body.till {
 }
 
 .sale-number {
-  font-size: 1.4rem;
+  font-size: 1.25rem;
   font-weight: 700;
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.35rem;
 }
 
 .cart .item-no {
@@ -394,7 +635,7 @@ a.pay {
   color: var(--paper);
   box-sizing: border-box;
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius);
   font-weight: 600;
 }
 
@@ -406,14 +647,14 @@ a.pay {
 
 .cash-take {
   display: grid;
-  gap: 0.4rem;
+  gap: 0.65rem;
   margin-bottom: var(--gap);
 }
 
 .pay-methods {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
+  gap: 0.55rem;
 }
 
 /* Void lives in the cart pane, a whole pane away from Pay. */
@@ -421,6 +662,11 @@ a.pay {
   background: var(--alarm);
   border-color: var(--alarm);
   color: var(--paper);
+}
+
+.void:hover {
+  background: #871c15;
+  border-color: #871c15;
 }
 
 .park-void {
@@ -440,18 +686,26 @@ a.pay {
 .receipt {
   font-family: ui-monospace, Consolas, monospace;
   font-size: 1rem;
-  background: var(--shade);
-  padding: var(--gap);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: 1.25rem;
   display: inline-block;
 }
 
 @media print {
+  body {
+    background: var(--paper);
+    padding: 0;
+  }
+
   .no-print {
     display: none;
   }
 
   .receipt {
     background: none;
+    border: 0;
     padding: 0;
   }
 }
@@ -469,35 +723,76 @@ a.pay {
 .till-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem 1.2rem;
-  padding-bottom: 0.8rem;
-  margin-bottom: var(--gap);
-  border-bottom: 1px solid var(--line);
+  gap: 0.5rem 0.9rem;
+  padding: 0.65rem 0.95rem;
+  margin-bottom: 1.25rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
   font-weight: 600;
+  font-size: 0.95rem;
   align-items: center;
 }
 
 .till-nav a {
   white-space: nowrap;
+  text-decoration: none;
+  color: var(--ink);
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--radius);
+}
+
+.till-nav a:hover {
+  background: var(--shade);
+  color: var(--accent);
 }
 
 .till-nav a[aria-current="page"] {
   color: var(--paper);
   background: var(--accent);
   text-decoration: none;
-  padding: 0.15rem 0.5rem;
-  border-radius: 4px;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--radius);
+}
+
+.signed-in {
+  color: var(--muted);
+  padding-left: 0.5rem;
 }
 
 .till-state {
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--shade);
   color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.till-state--open {
+  background: var(--money-tint);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.till-state--closed {
+  background: var(--warn-tint);
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.health-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .page-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
+  align-items: center;
 }
 
 .credit-danger {
@@ -511,26 +806,26 @@ a.pay {
 .nav-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem 1.2rem;
+  gap: 0.25rem 0.35rem;
 }
 
 .nav-group + .nav-group {
-  padding-left: 1.2rem;
+  padding-left: 0.85rem;
   border-left: 1px solid var(--line);
 }
 
 .shop-clock {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--muted);
 }
 
 /* Green is quiet; red is the one thing on the bar that should catch the eye. */
 .health-light {
   display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
+  width: 0.75em;
+  height: 0.75em;
   border-radius: 50%;
   vertical-align: middle;
 }
@@ -547,6 +842,12 @@ a.pay {
 .adjust {
   margin-top: calc(var(--gap) * 1.5);
   padding-top: var(--gap);
+  border-top: 1px solid var(--line);
+}
+
+.card.void-sale {
+  margin-top: 0;
+  padding-top: 1.15rem;
   border-top: 1px solid var(--line);
 }
 
@@ -592,23 +893,52 @@ a.pay {
 }
 
 .more-button {
-  display: inline-block;
-  padding: 0.8rem 1.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.55rem 1.15rem;
+  background: var(--paper);
+  color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius);
   font-weight: 600;
   text-decoration: none;
 }
 
+.more-button:hover {
+  background: var(--shade);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.action-pane .more-button {
+  width: 100%;
+}
+
 .round-down {
-  margin-top: calc(var(--gap) * 1.5);
-  padding-top: var(--gap);
-  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.round-down label {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.round-down .money-field--inline {
+  min-width: 8rem;
+  flex: 1 1 8rem;
 }
 
 .results {
   list-style: none;
   padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 /* The money box ---------------------------------------------------- */
@@ -620,22 +950,22 @@ a.pay {
   display: flex;
   align-items: stretch;
   gap: 0.4rem;
-  max-width: 22rem;
+  max-width: 24rem;
   border: 2px solid var(--accent);
   background: var(--money-tint);
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 
 .money-field:focus-within {
   outline: 3px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .money-row {
   display: flex;
   align-items: stretch;
   gap: 0.5rem;
-  max-width: 22rem;
+  max-width: 100%;
 }
 
 .money-row .money-field {
@@ -671,6 +1001,7 @@ a.pay {
   min-width: 0;
   width: 0;
   max-width: none;
+  margin-top: 0;
   padding: 0.55rem 0.7rem 0.55rem 0.5rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -705,7 +1036,7 @@ a.pay {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  max-width: 22rem;
+  max-width: 24rem;
 }
 
 .drawer-form .pay {
@@ -715,7 +1046,7 @@ a.pay {
 /* Credit is a payment method like the others, not a special case. The name
    and phone only appear once Credit has been pressed. */
 .credit-action {
-  max-width: 22rem;
+  max-width: 24rem;
   margin-bottom: calc(var(--gap) * 2);
 }
 
@@ -731,7 +1062,8 @@ a.pay {
   margin-bottom: var(--gap);
   padding: var(--gap);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--card-radius);
+  background: var(--shade);
 }
 
 /* The price is edited in place, so the cell holds a field rather than text. */
@@ -749,7 +1081,15 @@ a.pay {
    so the rest of the page stays put. */
 @media (max-width: 900px) {
   body {
-    padding: var(--gap);
+    padding: 0.85rem;
+  }
+
+  body.auth-page {
+    padding-top: 1.25rem;
+  }
+
+  .auth-card {
+    padding: 1.25rem;
   }
 
   h1 {
@@ -766,6 +1106,10 @@ a.pay {
 
   .cart .money-field--inline {
     min-width: 7rem;
+  }
+
+  .card-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .nav-group + .nav-group {

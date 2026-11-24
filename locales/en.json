@@ -503,6 +503,8 @@
   "envFile.badValue": "That passphrase cannot be saved: it has a line break, all three kinds of quote mark, or ends in a backslash. Change it and try again.",
   "setup.title": "Set up the till",
   "setup.help": "Nobody has been set up on this till yet. Make the owner's account, and choose the passphrase that locks the shop's backups.",
+  "setup.accountStep": "1. Owner account",
+  "setup.backupStep": "2. Backup lock",
   "setup.ownerName": "Owner's name",
   "setup.pin": "Owner's PIN (at least four digits)",
   "setup.pinAgain": "Same PIN again",
