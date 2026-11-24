@@ -93,5 +93,73 @@ export function settingsRoutes(db) {
     return response.redirect('/settings?saved=1');
   });
 
+  const listCategories = () =>
+    db.prepare('SELECT id, name, default_markup_pct FROM categories ORDER BY name').all();
+
+  const parseMarkup = (raw) => {
+    const text = String(raw ?? '').trim();
+    if (!/^\d{1,4}$/.test(text)) return null;
+    const value = Number(text);
+    return value >= 0 && value <= 1000 ? value : null;
+  };
+
+  const showCategories = (response, { error = null, status = 200, saved = false, draft = { name: '', markup: '25' } } = {}) =>
+    response.status(status).render('settings/categories', {
+      categories: listCategories(),
+      error,
+      saved,
+      draft,
+      t,
+    });
+
+  router.get('/categories', (request, response) => {
+    if (!ownerOr(request, response)) return undefined;
+    return showCategories(response, { saved: request.query.saved === '1' });
+  });
+
+  router.post('/categories', (request, response) => {
+    if (!ownerOr(request, response)) return undefined;
+    const name = String(request.body.name ?? '').trim();
+    const markupRaw = String(request.body.default_markup_pct ?? '').trim();
+    const markup = parseMarkup(markupRaw);
+    if (name === '') {
+      return showCategories(response, { error: t('categories.nameNeeded'), status: 400, draft: { name, markup: markupRaw } });
+    }
+    if (markup === null) {
+      return showCategories(response, { error: t('categories.badMarkup'), status: 400, draft: { name, markup: markupRaw } });
+    }
+    try {
+      db.prepare('INSERT INTO categories (name, default_markup_pct) VALUES (?, ?)').run(name, markup);
+    } catch (error) {
+      if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        return showCategories(response, { error: t('categories.duplicate'), status: 400, draft: { name, markup: markupRaw } });
+      }
+      throw error;
+    }
+    return response.redirect('/settings/categories?saved=1');
+  });
+
+  router.post('/categories/:id', (request, response) => {
+    if (!ownerOr(request, response)) return undefined;
+    const id = Number(request.params.id);
+    if (!Number.isInteger(id)) return response.status(404).send('Not found');
+    const name = String(request.body.name ?? '').trim();
+    const markup = parseMarkup(request.body.default_markup_pct);
+    if (name === '') return showCategories(response, { error: t('categories.nameNeeded'), status: 400 });
+    if (markup === null) return showCategories(response, { error: t('categories.badMarkup'), status: 400 });
+    try {
+      const result = db
+        .prepare('UPDATE categories SET name = ?, default_markup_pct = ? WHERE id = ?')
+        .run(name, markup, id);
+      if (result.changes === 0) return response.status(404).send('Not found');
+    } catch (error) {
+      if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        return showCategories(response, { error: t('categories.duplicate'), status: 400 });
+      }
+      throw error;
+    }
+    return response.redirect('/settings/categories?saved=1');
+  });
+
   return router;
 }

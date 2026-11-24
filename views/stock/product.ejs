@@ -19,6 +19,22 @@
     <p><small><%= product.sell_by === 'WEIGHT' ? t('stock.qtyHelpWeight') : t('stock.qtyHelpEach') %></small></p>
 
     <% if (canChange) { %>
+    <% if (parentPack) { %>
+    <section class="card">
+      <h2><%= t('stock.breakPack') %></h2>
+      <p>
+        <%= parentPack.name %> — <%= t('stock.onHand') %>: <strong><%= parentPack.level %></strong>
+        (1 pack = <%= product.units_per_parent %> units)
+      </p>
+      <p><small><%= t('stock.breakPackHelp') %></small></p>
+      <form method="post" action="/stock/<%= product.id %>" class="inline">
+        <label for="break-packs"><%= t('stock.breakPackPacks') %></label>
+        <input id="break-packs" name="qty" type="number" min="1" step="1" value="1" autocomplete="off" />
+        <button type="submit" name="kind" value="break_pack"><%= t('stock.breakPack') %></button>
+      </form>
+    </section>
+    <% } %>
+
     <section>
       <h2><%= t('stock.reorder') %></h2>
       <form method="post" action="/stock/<%= product.id %>">

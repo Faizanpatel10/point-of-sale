@@ -6,6 +6,7 @@ import {
   writeOffWaste,
   takeForPersonal,
   countStock,
+  breakPack,
   listStock,
   listMovements,
   formatStockQty,
@@ -43,9 +44,14 @@ export function stockRoutes(db) {
   // the shelf is open to all; changing it is a manager's.
   const canChange = (user) => user.role === 'manager' || user.role === 'owner';
 
-  const showProduct = (response, { product, user, error = null, status = 200 }) =>
-    response.status(status).render('stock/product', {
+  const showProduct = (response, { product, user, error = null, status = 200 }) => {
+    const parentPack =
+      product.parent_product_id != null && product.units_per_parent > 0
+        ? db.prepare('SELECT id, name FROM products WHERE id = ? AND active = 1').get(product.parent_product_id)
+        : null;
+    return response.status(status).render('stock/product', {
       product,
+      parentPack: parentPack ? { ...parentPack, level: stockLevel(db, parentPack.id) } : null,
       canChange: canChange(user),
       level: stockLevel(db, product.id),
       movements: listMovements(db, product.id),
@@ -54,6 +60,7 @@ export function stockRoutes(db) {
       formatWhen,
       t,
     });
+  };
 
   router.get('/', (request, response) => {
     const search = String(request.query.q ?? '').trim();
@@ -94,6 +101,11 @@ export function stockRoutes(db) {
       if (kind === 'reorder') {
         const typed = String(request.body.qty ?? '').trim();
         setReorderLevel(db, { productId: product.id, level: typed === '' ? null : parseQty(product, typed) });
+        return response.redirect(`/stock/${product.id}`);
+      }
+      if (kind === 'break_pack') {
+        const packs = parseUnits(request.body.qty);
+        breakPack(db, { childProductId: product.id, packs, userId: user.id });
         return response.redirect(`/stock/${product.id}`);
       }
       const qty = parseQty(product, request.body.qty);

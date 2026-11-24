@@ -94,6 +94,44 @@ export function countStock(db, { productId, counted, reason, userId, now }) {
   });
 }
 
+// Opens N parent packs into loose child units in one transaction so the parent
+// and child stock levels never drift apart.
+export function breakPack(db, { childProductId, packs, userId, now = new Date() }) {
+  const count = positiveQty(packs);
+  const child = db
+    .prepare('SELECT id, name, parent_product_id, units_per_parent FROM products WHERE id = ? AND active = 1')
+    .get(childProductId);
+  if (!child || child.parent_product_id == null || !(child.units_per_parent > 0)) {
+    throw new Refusal('INVALID', t('stock.breakPackNoParent'));
+  }
+  const parent = db
+    .prepare('SELECT id, name FROM products WHERE id = ? AND active = 1')
+    .get(child.parent_product_id);
+  if (!parent) {
+    throw new Refusal('INVALID', t('stock.breakPackNoParent'));
+  }
+  const looseUnits = count * child.units_per_parent;
+  db.transaction(() => {
+    addMovement(db, {
+      productId: parent.id,
+      type: 'ADJUSTMENT',
+      qtyChange: -count,
+      reason: `Opened for ${child.name} (${count} × ${child.units_per_parent})`,
+      userId,
+      now,
+    });
+    addMovement(db, {
+      productId: child.id,
+      type: 'ADJUSTMENT',
+      qtyChange: looseUnits,
+      reason: `Opened ${count} × ${parent.name}`,
+      userId,
+      now,
+    });
+  })();
+  return { packsOpened: count, unitsAdded: looseUnits };
+}
+
 export function listStock(db, search = '') {
   return db
     .prepare(
