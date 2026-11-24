@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('reports.periodTitle') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <%- include('../partials/bar') %>
+    <h1><%= t('reports.periodTitle') %></h1>
+    <p><a href="/report">← <%= t('reports.title') %></a></p>
+
+    <p class="page-actions">
+      <a class="more-button" href="/report"><%= t('reports.dailyTab') %></a>
+      <a class="more-button" href="/report/period?range=7"><%= t('reports.weekTab') %></a>
+      <a class="more-button" href="/report/period?range=30"><%= t('reports.monthTab') %></a>
+      <a class="more-button" href="/report/prices"><%= t('reports.priceLogTab') %></a>
+    </p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <form method="get" action="/report/period" class="inline">
+      <label for="from-date"><%= t('reports.from') %></label>
+      <input id="from-date" type="date" name="from" value="<%= fromDate %>" />
+      <label for="to-date"><%= t('reports.to') %></label>
+      <input id="to-date" type="date" name="to" value="<%= toDate %>" />
+      <button type="submit"><%= t('reports.show') %></button>
+    </form>
+
+    <% if (report) { %>
+      <p class="total"><%= t('reports.takings') %> <%= formatRands(report.salesTotalCents) %></p>
+      <p><%= t('reports.saleCount') %> <%= report.saleCount %> · <%= t('reports.refunds') %> <%= formatRands(report.refundsCents) %></p>
+
+      <h2><%= t('reports.summaryHeading') %></h2>
+      <div class="table-scroll"><table>
+        <tbody>
+          <tr>
+            <td><%= t('reports.grossProfit') %></td>
+            <td class="amount">
+              <%= formatRands(report.grossProfitCents) %>
+              <% if (report.grossMarginTenths !== null) { %>
+                (<%= formatMarginPct(report.grossMarginTenths) %>)
+              <% } %>
+            </td>
+          </tr>
+          <tr>
+            <td><%= t('reports.creditIssued') %></td>
+            <td class="amount"><%= formatRands(report.creditIssuedCents) %></td>
+          </tr>
+          <tr>
+            <td><%= t('reports.creditCollected') %></td>
+            <td class="amount"><%= formatRands(report.creditCollectedCents) %></td>
+          </tr>
+          <tr>
+            <td><%= t('reports.supplierSpend') %></td>
+            <td class="amount"><%= formatRands(report.supplierSpendCents) %></td>
+          </tr>
+        </tbody>
+      </table></div>
+
+      <h2><%= t('reports.payments') %></h2>
+      <div class="table-scroll"><table>
+        <tbody>
+          <tr><td><%= t('reports.cashToday') %></td><td class="amount"><%= formatRands(report.payments.CASH) %></td></tr>
+          <tr><td><%= t('reports.cardToday') %></td><td class="amount"><%= formatRands(report.payments.CARD) %></td></tr>
+          <tr><td><%= t('reports.eftToday') %></td><td class="amount"><%= formatRands(report.payments.EFT) %></td></tr>
+          <tr><td><%= t('reports.creditToday') %></td><td class="amount"><%= formatRands(report.payments.CREDIT) %></td></tr>
+        </tbody>
+      </table></div>
+
+      <h2><%= t('reports.adjustments') %></h2>
+      <div class="table-scroll"><table>
+        <tbody>
+          <tr><td><%= t('till.roundDown') %></td><td class="amount"><%= formatRands(report.adjustments.ROUNDING) %></td></tr>
+          <tr><td><%= t('till.discount') %></td><td class="amount"><%= formatRands(report.adjustments.DISCOUNT) %></td></tr>
+          <tr><td><%= t('till.giveaway') %></td><td class="amount"><%= formatRands(report.adjustments.GIVEAWAY) %></td></tr>
+        </tbody>
+      </table></div>
+
+      <h2><%= t('reports.dailyTrend') %></h2>
+      <% if (report.dailyTrend.length === 0) { %>
+        <p><%= t('reports.noneSold') %></p>
+      <% } else { %>
+        <div class="table-scroll"><table>
+          <thead>
+            <tr>
+              <th><%= t('sales.when') %></th>
+              <th class="amount"><%= t('reports.saleCount') %></th>
+              <th class="amount"><%= t('sales.total') %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% report.dailyTrend.forEach(function (day) { %>
+              <tr>
+                <td><a href="/report?date=<%= day.date %>"><%= day.date %></a></td>
+                <td class="amount"><%= day.saleCount %></td>
+                <td class="amount"><%= formatRands(day.totalCents) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table></div>
+      <% } %>
+
+      <h2><%= t('reports.topSellers') %></h2>
+      <% if (report.topSellers.length === 0) { %>
+        <p><%= t('reports.noneSold') %></p>
+      <% } else { %>
+        <div class="table-scroll"><table>
+          <thead>
+            <tr>
+              <th><%= t('products.name') %></th>
+              <th class="amount"><%= t('sales.total') %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% report.topSellers.forEach(function (row) { %>
+              <tr>
+                <td><%= row.description %></td>
+                <td class="amount"><%= formatRands(row.cents) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table></div>
+      <% } %>
+
+      <h2><%= t('reports.slowMovers') %></h2>
+      <% if (report.slowMovers.length === 0) { %>
+        <p><%= t('reports.noSlowMovers') %></p>
+      <% } else { %>
+        <div class="table-scroll"><table>
+          <thead>
+            <tr>
+              <th><%= t('products.name') %></th>
+              <th class="amount"><%= t('stock.onHand') %></th>
+              <th class="amount"><%= t('reports.soldInPeriod') %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% report.slowMovers.forEach(function (item) { %>
+              <tr>
+                <td><a href="/stock/<%= item.id %>"><%= item.name %></a></td>
+                <td class="amount"><%= formatStockQty(item.sell_by, item.stock_level) %></td>
+                <td class="amount"><%= formatStockQty(item.sell_by, item.sold_qty) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table></div>
+      <% } %>
+    <% } %>
+  </body>
+</html>
