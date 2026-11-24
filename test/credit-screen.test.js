@@ -479,7 +479,8 @@ test('a statement lists every line oldest first, with the balance and how old it
     assert.ok(html.indexOf(shopDate(daysAgo(70).toISOString())) < html.indexOf(shopDate(daysAgo(3).toISOString())), 'oldest first');
     assert.match(html, /R125\.00/, 'what is owed');
     assert.match(html, /Over 60 days[\s\S]*R100\.00/);
-    assert.match(html, /window\.print\(\)/);
+    assert.match(html, /data-print/);
+    assert.match(html, /<script src="\/app\.js"/);
   } finally {
     await stopApp(server, db);
   }

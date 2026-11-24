@@ -127,19 +127,5 @@
 
       <button type="submit"><%= t('products.save') %></button>
     </form>
-
-    <script>
-      // The units field only means anything once a pack is chosen. Without
-      // JavaScript both stay visible, which is harmless.
-      (function () {
-        var select = document.getElementById('parent-select');
-        var row = document.getElementById('units-row');
-        function sync() {
-          row.hidden = select.value === '';
-        }
-        select.addEventListener('change', sync);
-        sync();
-      })();
-    </script>
   </body>
 </html>

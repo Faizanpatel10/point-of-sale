@@ -161,12 +161,14 @@ test('keys typed into a field are never read as a scan', async () => {
 
   try {
     const html = await till(base);
+    assert.match(html, /<script src="\/app\.js"/);
+    const script = await (await fetch(`${base}/app.js`)).text();
 
     // The scanner listener buffers fast keystrokes from anywhere on the page.
     // Characters landing in a field are someone typing — hijacking them stole
     // the customer's name out of the name box and rang it up as an item.
     assert.match(
-      html,
+      script,
       /addEventListener\('keydown'[\s\S]{0,300}closest\('input, textarea, select'\)/,
       'the keydown listener leaves field input alone'
     );
@@ -181,10 +183,12 @@ test('the script follows whatever is asking, rather than always the item box', a
 
   try {
     const html = await till(base);
+    assert.match(html, /<script src="\/app\.js"/);
+    const script = await (await fetch(`${base}/app.js`)).text();
 
-    assert.match(html, /querySelector\('\[data-focus\]'\)/, 'it looks for the asking field');
+    assert.match(script, /querySelector\('\[data-focus\]'\)/, 'it looks for the asking field');
     // The old unconditional grab is gone.
-    assert.doesNotMatch(html, /^\s*entry\.focus\(\);\s*$/m);
+    assert.doesNotMatch(script, /^\s*entry\.focus\(\);\s*$/m);
   } finally {
     await stopApp(server, db);
   }

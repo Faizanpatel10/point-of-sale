@@ -10,6 +10,7 @@ import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
 const CSS = () => readFileSync(join(import.meta.dirname, '..', 'public', 'style.css'), 'utf8');
+const SCRIPT = () => readFileSync(join(import.meta.dirname, '..', 'public', 'app.js'), 'utf8');
 
 // The till turns anyone without a session away to /login, so a fixture that
 // wants the page rendered needs a cashier to be on shift first.
@@ -84,16 +85,18 @@ test('every till button meets the 48px touch target, pay and keypad larger', () 
 
 test('scans are caught by a timing-based global listener, not a focused box', async () => {
   const html = await tillPage();
+  const script = SCRIPT();
 
   // The listener lives on the document, so it keeps working while a dialog
   // or any input has focus — the case the old approach lost scans in.
-  assert.match(html, /document\.addEventListener\('keydown'/);
+  assert.match(html, /<script src="\/app\.js"/);
+  assert.match(script, /document\.addEventListener\('keydown'/);
   assert.match(html, /id="entry-form"/, 'with a form for it to submit');
 
   // The separate barcode box is gone entirely: there is one input now, and
   // the listener only takes over when the cursor is somewhere else.
   assert.doesNotMatch(html, /name="barcode"/);
-  assert.match(html, /document\.activeElement !== entry/, 'it defers to the box when focused');
+  assert.match(script, /document\.activeElement !== entry/, 'it defers to the box when focused');
 });
 
 // Pull a font-size in rem out of a CSS rule, so these compare what the eye
@@ -154,7 +157,8 @@ test('a cart line has a bare quantity field and no Change button', async () => {
     assert.doesNotMatch(row, /<button[^>]*>\s*Change/, 'no per-line Change button');
 
     // Typing a number and moving on has to save it, or the edit is silently lost.
-    assert.match(html, /addEventListener\('change'/, 'the field submits when it changes');
+    assert.match(html, /<script src="\/app\.js"/);
+    assert.match(SCRIPT(), /addEventListener\('change'/, 'the field submits when it changes');
   } finally {
     server.close();
     await once(server, 'close');

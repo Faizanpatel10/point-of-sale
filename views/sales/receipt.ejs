@@ -21,7 +21,7 @@
     <% } %>
 
     <p class="no-print">
-      <button type="button" onclick="window.print()"><%= t('receipt.print') %></button>
+      <button type="button" data-print><%= t('receipt.print') %></button>
       <a href="/sales/<%= saleId %>/receipt.escpos"><%= t('receipt.printerFile') %></a>
     </p>
 

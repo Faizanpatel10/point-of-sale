@@ -10,7 +10,7 @@
     <%- include('../partials/bar') %>
     <p class="no-print">
       <a href="/credit/<%= customer.id %>">← <%= customer.name %></a>
-      <button type="button" onclick="window.print()"><%= t('receipt.print') %></button>
+      <button type="button" data-print><%= t('receipt.print') %></button>
     </p>
 
     <h1><%= t('credit.statement') %></h1>

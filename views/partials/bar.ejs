@@ -29,16 +29,5 @@
     </a>
     <span id="shop-clock" class="shop-clock" aria-label="<%= t('till.clock') %>"></span>
   </nav>
-  <script>
-    (function () {
-      var clock = document.getElementById('shop-clock');
-      function pad(n) { return n < 10 ? '0' + n : String(n); }
-      function tick() {
-        var now = new Date();
-        clock.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
-      }
-      tick();
-      setInterval(tick, 1000);
-    })();
-  </script>
+  <script src="/app.js" defer></script>
 <% } %>

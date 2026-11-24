@@ -255,7 +255,8 @@ test('the low-stock list is reachable from stock, shows what to order, and anyon
     assert.match(html, /Brown bread/);
     assert.doesNotMatch(html, /Tomatoes/, '10 kg is well above 2 kg');
     assert.match(html, new RegExp(`href="/stock/${bread}"`));
-    assert.match(html, /window\.print\(\)/);
+    assert.match(html, /data-print/);
+    assert.match(html, /<script src="\/app\.js"/);
   } finally {
     await stopApp(server, db);
   }

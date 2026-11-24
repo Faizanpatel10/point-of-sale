@@ -38,12 +38,12 @@ import { afterTillBind } from './lib/open-browser.js';
 const LOCAL_HOSTNAMES = ['127.0.0.1', 'localhost'];
 const MAX_FIELD_LENGTH = 1000;
 
-// Inline scripts and styles are the views' own; nothing is loaded from
-// anywhere but this PC.
+// Nothing is loaded from anywhere but this PC, and no view uses inline
+// scripts or styles.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
+  "style-src 'self'",
   "img-src 'self' data:",
   "form-action 'self'",
   "base-uri 'none'",

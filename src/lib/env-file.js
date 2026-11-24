@@ -26,6 +26,6 @@ export function setEnvValue(path, key, value) {
   } else {
     lines[at] = lines[at].endsWith('\r') ? `${line}\r` : line;
   }
-  writeFileSync(`${path}.part`, lines.join('\n'));
+  writeFileSync(`${path}.part`, lines.join('\n'), { mode: 0o600 });
   renameSync(`${path}.part`, path);
 }

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
@@ -122,9 +123,10 @@ test('the browser is told to load and post to this PC only', async () => {
   try {
     const { headers } = await send(port, { headers: HOST(port) });
     const policy = headers['content-security-policy'];
-    for (const rule of ["default-src 'self'", "form-action 'self'", "base-uri 'none'", "object-src 'none'"]) {
+    for (const rule of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "form-action 'self'", "base-uri 'none'", "object-src 'none'"]) {
       assert.ok(policy.includes(rule), rule);
     }
+    assert.ok(!policy.includes('unsafe-inline'), 'no unsafe-inline in CSP');
     assert.equal(headers['referrer-policy'], 'same-origin');
   } finally {
     await stopApp(server, db);
@@ -214,6 +216,32 @@ test('an absurdly long field is refused before any screen sees it', async () => 
     assert.equal(response.status, 400);
   } finally {
     await stopApp(server, db);
+  }
+});
+
+function ejsFiles(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...ejsFiles(full));
+    else if (entry.name.endsWith('.ejs')) out.push(full);
+  }
+  return out;
+}
+
+test('views have no inline scripts, inline event handlers, or unescaped variable tags', () => {
+  const viewsDir = join(import.meta.dirname, '..', 'views');
+  for (const file of ejsFiles(viewsDir)) {
+    const text = readFileSync(file, 'utf8');
+    assert.ok(!/<script(?:\s[^>]*)?>[\s\S]+?<\/script>/i.test(text), `inline script in ${file}`);
+    assert.ok(!/\bon[a-z]+\s*=/i.test(text), `inline event handler in ${file}`);
+    for (const match of text.matchAll(/<%-([\s\S]*?)%>/g)) {
+      const expr = match[1].trim();
+      assert.ok(
+        expr.startsWith('include(') || expr.startsWith('here('),
+        `unexpected unescaped tag <%- ${expr} %> in ${file}`
+      );
+    }
   }
 });
 

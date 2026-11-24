@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'dotenv';
@@ -68,6 +68,17 @@ test('a value that cannot be written safely is refused and the file is untouched
       assert.throws(() => setEnvValue(path, 'BACKUP_PASSPHRASE', value), (error) => isRefusal(error, 'BAD_VALUE'));
     }
     assert.equal(readFileSync(path, 'utf8'), 'PORT=3000\n');
+  } finally {
+    done();
+  }
+});
+
+test('the .env file is written readable only by its owner on POSIX systems', () => {
+  if (process.platform === 'win32') return;
+  const { path, done } = folder();
+  try {
+    setEnvValue(path, 'BACKUP_PASSPHRASE', 'brown bread at seven');
+    assert.equal(statSync(path).mode & 0o777, 0o600);
   } finally {
     done();
   }

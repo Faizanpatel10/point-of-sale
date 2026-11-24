@@ -80,7 +80,7 @@ test('a refusal names the page that was closed', async () => {
     assert.match(prices, /<h1>Change prices<\/h1>/);
     assert.match(prices, /Only the owner can change prices/);
     const report = await page(base, '/report', cookie);
-    assert.match(report, /<h1>Day's figures<\/h1>/);
+    assert.match(report, /<h1>Day(&#39;|')s figures<\/h1>/);
   } finally {
     await stop(server, db);
   }
