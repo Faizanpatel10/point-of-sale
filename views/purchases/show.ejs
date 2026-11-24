@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('purchases.invoice') %> <%= purchase.invoice_number %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <%- include('../partials/bar') %>
+    <h1><%= purchase.supplier_name %> — <%= purchase.invoice_number %></h1>
+    <p><a href="/purchases">← <%= t('purchases.title') %></a></p>
+
+    <p><%= purchase.date %> · <%= t('credit.recordedBy') %>: <%= purchase.user_name %></p>
+    <p class="total"><%= formatRands(purchase.total_cents) %></p>
+
+    <% if (squeezed.length > 0) { %>
+      <div class="notice">
+        <strong><%= t('purchases.marginAlerts') %></strong>
+        <ul>
+          <% squeezed.forEach(function (item) { %>
+            <li>
+              <%= item.product_name %>: <%= t('products.cost') %> <%= formatRands(item.unit_cost_cents) %>,
+              <%= t('products.price') %> <%= formatRands(item.current_price_cents) %>
+              (<%= t('purchases.margin') %> <%= formatMarginPct(item.marginTenths) %>,
+              <%= t('purchases.suggested') %> <%= formatRands(item.suggestedPriceCents) %>)
+              — <a href="/products/<%= item.product_id %>/edit"><%= t('products.edit') %></a>
+            </li>
+          <% }); %>
+        </ul>
+      </div>
+    <% } %>
+
+    <div class="table-scroll"><table>
+      <thead>
+        <tr>
+          <th><%= t('products.name') %></th>
+          <th class="amount"><%= t('purchases.packs') %></th>
+          <th class="amount"><%= t('purchases.packSize') %></th>
+          <th class="amount"><%= t('purchases.costPerPack') %></th>
+          <th class="amount"><%= t('purchases.unitCost') %></th>
+          <th class="amount"><%= t('products.price') %></th>
+          <th class="amount"><%= t('purchases.margin') %></th>
+          <th class="amount"><%= t('purchases.suggested') %></th>
+          <th class="amount"><%= t('sales.total') %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% purchase.items.forEach(function (item) { %>
+          <tr>
+            <td><%= item.product_name %></td>
+            <td class="amount"><%= item.qty_packs %></td>
+            <td class="amount"><%= item.pack_size %></td>
+            <td class="amount"><%= formatRands(item.cost_per_pack_cents) %></td>
+            <td class="amount"><%= formatRands(item.unit_cost_cents) %></td>
+            <td class="amount"><%= formatRands(item.current_price_cents) %></td>
+            <td class="amount"><%= formatMarginPct(item.marginTenths) %></td>
+            <td class="amount"><%= formatRands(item.suggestedPriceCents) %></td>
+            <td class="amount"><%= formatRands(item.line_total_cents) %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table></div>
+  </body>
+</html>

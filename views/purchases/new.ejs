@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('purchases.new') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <%- include('../partials/bar') %>
+    <h1><%= t('purchases.new') %></h1>
+    <p><a href="/purchases">← <%= t('purchases.title') %></a></p>
+    <p class="lead"><%= t('purchases.newHelp') %></p>
+
+    <% if (error) { %>
+      <p role="alert"><%= error %></p>
+    <% } %>
+
+    <form method="post" action="/purchases">
+      <div class="card">
+        <p>
+          <label>
+            <%= t('purchases.supplier') %>
+            <input name="supplier_name" list="supplier-list" value="<%= draft.supplier_name %>" autocomplete="off" autofocus required />
+          </label>
+          <datalist id="supplier-list">
+            <% suppliers.forEach(function (supplier) { %>
+              <option value="<%= supplier.name %>"></option>
+            <% }); %>
+          </datalist>
+        </p>
+        <p>
+          <label>
+            <%= t('purchases.invoice') %>
+            <input name="invoice_number" value="<%= draft.invoice_number %>" autocomplete="off" required />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('reports.date') %>
+            <input type="date" name="date" value="<%= draft.date %>" required />
+          </label>
+        </p>
+      </div>
+
+      <h2><%= t('purchases.lines') %></h2>
+      <div class="table-scroll"><table>
+        <thead>
+          <tr>
+            <th><%= t('products.name') %></th>
+            <th><%= t('purchases.packs') %></th>
+            <th><%= t('purchases.packSize') %></th>
+            <th><%= t('purchases.costPerPack') %></th>
+            <th><%= t('purchases.newPriceOptional') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% for (let i = 0; i < slots; i += 1) { %>
+            <tr>
+              <td>
+                <select name="product_id_<%= i %>" aria-label="<%= t('products.name') %>">
+                  <option value="">—</option>
+                  <% products.forEach(function (product) { %>
+                    <option value="<%= product.id %>"><%= product.name %> (<%= formatRands(product.price_cents) %>)</option>
+                  <% }); %>
+                </select>
+              </td>
+              <td><input name="qty_packs_<%= i %>" type="number" min="1" step="1" autocomplete="off" aria-label="<%= t('purchases.packs') %>" /></td>
+              <td><input name="pack_size_<%= i %>" type="number" min="1" step="1" value="1" autocomplete="off" aria-label="<%= t('purchases.packSize') %>" /></td>
+              <td>
+                <span class="money-field money-field--inline">
+                  <span class="money-prefix" aria-hidden="true">R</span>
+                  <input class="money-box" name="cost_per_pack_<%= i %>" inputmode="decimal" autocomplete="off" aria-label="<%= t('purchases.costPerPack') %>" />
+                </span>
+              </td>
+              <td>
+                <span class="money-field money-field--inline">
+                  <span class="money-prefix" aria-hidden="true">R</span>
+                  <input class="money-box" name="new_price_<%= i %>" inputmode="decimal" autocomplete="off" aria-label="<%= t('purchases.newPriceOptional') %>" />
+                </span>
+              </td>
+            </tr>
+          <% } %>
+        </tbody>
+      </table></div>
+
+      <button type="submit"><%= t('purchases.save') %></button>
+    </form>
+  </body>
+</html>

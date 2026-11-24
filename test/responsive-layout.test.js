@@ -141,7 +141,7 @@ test('the till bar is in groups: selling, then stock, then running the shop', as
 
     assert.deepEqual(links, [
       '/till', '/sales', '/credit', '/report',
-      '/products', '/prices', '/stock',
+      '/products', '/prices', '/stock', '/purchases',
       '/users', '/audit', '/backup', '/settings', '/checks',
     ]);
   } finally {

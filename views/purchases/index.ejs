@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= t('purchases.title') %></title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <%- include('../partials/bar') %>
+    <h1><%= t('purchases.title') %></h1>
+    <p><a href="/till">← <%= t('till.back') %></a></p>
+
+    <p class="page-actions">
+      <a class="more-button" href="/purchases/new"><%= t('purchases.new') %></a>
+    </p>
+
+    <% if (alerts.length > 0) { %>
+      <section class="card">
+        <h2><%= t('purchases.marginAlerts') %></h2>
+        <p class="notice"><%= t('purchases.marginAlertsHelp') %></p>
+        <div class="table-scroll"><table>
+          <thead>
+            <tr>
+              <th><%= t('products.name') %></th>
+              <th class="amount"><%= t('products.cost') %></th>
+              <th class="amount"><%= t('products.price') %></th>
+              <th class="amount"><%= t('purchases.margin') %></th>
+              <th class="amount"><%= t('purchases.suggested') %></th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% alerts.forEach(function (alert) { %>
+              <tr>
+                <td><%= alert.productName %></td>
+                <td class="amount"><%= formatRands(alert.costCents) %></td>
+                <td class="amount"><%= formatRands(alert.priceCents) %></td>
+                <td class="amount"><strong><%= formatMarginPct(alert.marginTenths) %></strong></td>
+                <td class="amount"><%= formatRands(alert.suggestedPriceCents) %></td>
+                <td class="actions"><a href="/products/<%= alert.productId %>/edit"><%= t('products.edit') %></a></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table></div>
+      </section>
+    <% } %>
+
+    <h2><%= t('purchases.history') %></h2>
+    <% if (purchases.length === 0) { %>
+      <p><%= t('purchases.none') %></p>
+    <% } else { %>
+      <div class="table-scroll"><table>
+        <thead>
+          <tr>
+            <th><%= t('sales.when') %></th>
+            <th><%= t('purchases.supplier') %></th>
+            <th><%= t('purchases.invoice') %></th>
+            <th class="amount"><%= t('sales.total') %></th>
+            <th><%= t('credit.recordedBy') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% purchases.forEach(function (purchase) { %>
+            <tr>
+              <td><%= purchase.date %></td>
+              <td><%= purchase.supplier_name %></td>
+              <td><a href="/purchases/<%= purchase.id %>"><%= purchase.invoice_number %></a></td>
+              <td class="amount"><%= formatRands(purchase.total_cents) %></td>
+              <td><%= purchase.user_name %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table></div>
+    <% } %>
+  </body>
+</html>

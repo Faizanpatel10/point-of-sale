@@ -13,6 +13,7 @@
       <a href="/products"<%- here('/products') ? ' aria-current="page"' : '' %>><%= t('products.title') %></a>
       <% if (isOwner) { %><a href="/prices"<%- here('/prices') ? ' aria-current="page"' : '' %>><%= t('prices.title') %></a><% } %>
       <a href="/stock"<%- here('/stock') ? ' aria-current="page"' : '' %>><%= t('stock.title') %></a>
+      <% if (canReport) { %><a href="/purchases"<%- here('/purchases') ? ' aria-current="page"' : '' %>><%= t('purchases.title') %></a><% } %>
     </span>
     <% if (canReport) { %>
       <span class="nav-group">

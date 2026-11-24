@@ -22,6 +22,7 @@ import { pricesRoutes } from './routes/prices.js';
 import { creditRoutes } from './routes/credit.js';
 import { shiftRoutes } from './routes/shift.js';
 import { stockRoutes } from './routes/stock.js';
+import { purchasesRoutes } from './routes/purchases.js';
 import { reportRoutes } from './routes/report.js';
 import { auditRoutes } from './routes/audit.js';
 import { userRoutes, accountRoutes } from './routes/users.js';
@@ -154,6 +155,7 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = 
   app.use('/credit', creditRoutes(db));
   app.use('/shift', shiftRoutes(db));
   app.use('/stock', stockRoutes(db));
+  app.use('/purchases', purchasesRoutes(db));
   app.use('/report', reportRoutes(db));
   app.use('/audit', auditRoutes(db));
   app.use('/users', userRoutes(db));
