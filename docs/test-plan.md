@@ -45,6 +45,7 @@ Sections marked **(live PC)** must be done on the shop's own till PC with its ow
 |---|---|---|---|---|
 | 0.2.1 | Whole suite | In the real till folder: `npm test` | Ends with `fail 0`. Write down the `tests` number: ______ | |
 | 0.2.2 | Automated Python E2E | In the real till folder: `python3 scripts/e2e_setup.py --verify` | Runs isolated first-run setup, categories, products, purchases, break-pack, sales, credit, reports, multi-language switch, and cash-up; ends with `E2E SETUP & VERIFICATION PASSED` | |
+| 0.2.3 | Assisted deploy script | In a temp folder: `python3 scripts/deploy_setup.py --non-interactive --dir <temp> --passphrase "<12+ chars>" --skip-install --push --dry-run` | Ends with `DEPLOY CONFIG WRITTEN`. Prints a private `gh repo create` and `git push`. Does not print the passphrase. `.env` is mode `600` and is not part of the push. `docs/` is. | |
 
 ---
 

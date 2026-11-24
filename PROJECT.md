@@ -18,7 +18,7 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 | 5 | Reports | Code complete: daily report (`/report`), weekly/monthly/custom period reports (`/report/period` — gross profit & margin, credit issued vs collected, supplier spend, daily trend, slow-moving stock), debtors ageing, and price-change log (`/report/prices`) | not written |
 | 6 | Cloud | Not started. Sealed hourly backups and weekly encrypted USB copies stand in for now | not written |
 | 7 | VAT | Not used. The shop does not charge or show it. The old columns stay in the database | not written |
-| 8 | Hardening | Partly built: automated E2E Python setup & verification (`scripts/e2e_setup.py`), multi-language support (English, Gujarati native & romanised, Hindi native & romanised), restore tool, manual test plan, shop procedures | not written |
+| 8 | Hardening | Partly built: assisted install and private-repo push (`scripts/deploy_setup.py`), automated E2E Python verification (`scripts/e2e_setup.py`), multi-language support (English, Gujarati native & romanised, Hindi native & romanised), restore tool, manual test plan, shop procedures | not written |
 
 ## Where things live
 
@@ -30,8 +30,8 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 | `views/` | EJS templates, grouped by area |
 | `locales/` | User-facing strings: `en.json`, `gu.json` (Gujarati native), `gu-Latn.json` (Gujarati romanised), `hi.json` (Hindi native), `hi-Latn.json` (Hindi romanised). Receipts always print in English. |
 | `migrations/` | Numbered, forward-only SQL (`001`–`030`). Never edit one that has run in the shop. |
-| `test/` | `node:test`, one file per module (834 automated tests) |
-| `scripts/` | Maintenance & automation scripts (`add-user.mjs`, `backup-db.mjs`, `restore-db.mjs`, `import-products.mjs`, `install-autostart.mjs`, `start-till.cmd`, and `e2e_setup.py`) |
+| `test/` | `node:test`, one file per module (837 automated tests) |
+| `scripts/` | Maintenance & automation scripts (`add-user.mjs`, `backup-db.mjs`, `restore-db.mjs`, `import-products.mjs`, `install-autostart.mjs`, `start-till.cmd`, `e2e_setup.py`, and `deploy_setup.py`) |
 | `docs/` | The specification, phase plans, test plan, testing script, and shop procedures |
 | `data/` | The SQLite database. Gitignored — it is the shop's real data. |
 | `backups/` | Hourly backups while the till runs, and `npm run backup-db`. Sealed as `.db.enc` when `BACKUP_PASSPHRASE` is set. Gitignored. |
@@ -55,7 +55,31 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 
 ## How to run it
 
-### Option 1: Automated E2E setup & verification (Python 3 stdlib)
+### Option 1: Assisted install, deployment config, and private repo (Python 3 stdlib)
+
+On a new PC this installs Node dependencies, asks you for the deployment settings, and can push the code — including `docs/` — to a private GitHub repo. It never invents the backup passphrase, shop name, owner, or PIN. `.env`, `data/`, and `backups/` are not pushed.
+
+```bash
+python3 scripts/deploy_setup.py
+# or
+npm run deploy-setup
+```
+
+On a terminal it asks for `PORT`, `DB_PATH`, and `BACKUP_PASSPHRASE` (typed twice, not shown), then asks whether to push. You still open the till and finish first-run `/setup` yourself (shop name, owner, PIN, language). If GitHub is not logged in, the script stops and tells you to run `gh auth login -h github.com -s repo` yourself. It will not create or push to a public repo, and it will not commit for you.
+
+Non-interactive check of the same steps, with no install and no network:
+
+```bash
+python3 scripts/deploy_setup.py \
+  --non-interactive \
+  --dir ./scratch/deploy-check \
+  --passphrase "fresh bread at dawn 2026" \
+  --skip-install \
+  --push \
+  --dry-run
+```
+
+### Option 2: Automated E2E setup & verification (Python 3 stdlib)
 
 Runs `npm install` if needed, prepares `.env` and folders, starts the till, drives first-run `/setup`, and optionally executes a full multi-phase E2E verification across setup, categories, products, supplier invoices, break-pack, sales, credit, reports, multi-language switching, cash-up, audit, and health checks:
 
@@ -77,7 +101,7 @@ python3 scripts/e2e_setup.py \
   --serve
 ```
 
-### Option 2: Manual setup
+### Option 3: Manual setup
 
 ```bash
 npm install

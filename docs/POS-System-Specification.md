@@ -6,7 +6,7 @@
 
 *1.2 records that there is no card surcharge, that stock has no column of its own, one sale per signed-in person, product changes for managers and owners only, sealed hourly backups, and the USB copy as a weekly target. Later in November: whole-number money enforced by the database, a sealed before-restore copy, a first-run setup page (§8.9), and the hourly-backup passphrase set from the till (§8.13). The shop does not charge or show VAT (§8.6).*
 
-*1.3 records everything completed through Phase 5 and multi-language support: optional shop name and language picker on first-run `/setup`, editable manager PIN threshold on `/settings`, owner **Categories & markups** editor (`/settings/categories`), atomic **Open packs** break-pack action on Stock, full Phase 4 supplier invoice capture (`/purchases`) with pack-size cost calculation and <10% margin-squeeze alerts, full Phase 5 weekly/monthly/custom period reports (`/report/period`) and shop-wide price-change log (`/report/prices`), past-sales date filtering (`/sales?date=`), `GIVEAWAY` stock/audit tracking, Gujarati and Hindi UI support in **both native and romanised scripts** (per-user preference + first-run setup + browser `Accept-Language` default, with English-only receipts), unified two-tier navigation and button sizing, and automated Python E2E setup & verification (`scripts/e2e_setup.py`).*
+*1.3 records everything completed through Phase 5 and multi-language support: optional shop name and language picker on first-run `/setup`, editable manager PIN threshold on `/settings`, owner **Categories & markups** editor (`/settings/categories`), atomic **Open packs** break-pack action on Stock, full Phase 4 supplier invoice capture (`/purchases`) with pack-size cost calculation and <10% margin-squeeze alerts, full Phase 5 weekly/monthly/custom period reports (`/report/period`) and shop-wide price-change log (`/report/prices`), past-sales date filtering (`/sales?date=`), `GIVEAWAY` stock/audit tracking, Gujarati and Hindi UI support in **both native and romanised scripts** (per-user preference + first-run setup + browser `Accept-Language` default, with English-only receipts), unified two-tier navigation and button sizing, automated Python E2E verification (`scripts/e2e_setup.py`), and an assisted install that writes deployment config only from answers you give and can push the code plus `docs/` to a private GitHub repo (`scripts/deploy_setup.py`). `.env`, the database, and backups are never part of that push.*
 
 ---
 
@@ -87,7 +87,7 @@ Every dependency is a thing that can break at 7am on a Saturday. Fewer is better
 | Remote dashboard | Cloudflare Workers + D1 | Free tier, always on |
 | Backups | Encrypted push to Cloudflare R2 | Free tier, 10 GB |
 | Remote access to the PC | Tailscale (Personal plan, free) | Private network, no port forwarding |
-| Version control | Git + private GitHub repo | |
+| Version control | Git + private GitHub repo | `scripts/deploy_setup.py` installs dependencies, asks for deployment settings, and pushes only to a private repo (docs included; `.env`, database, and backups excluded). It does not commit, and it does not choose the owner PIN. |
 
 ### Note on the alternative
 

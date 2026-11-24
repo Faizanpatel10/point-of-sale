@@ -12,6 +12,7 @@ On a new or replacement PC:
 - [ ] Copy the till software folder onto the PC (from the developer's copy of the code).
 - [ ] In a PowerShell window in that folder: `npm install`
 - [ ] Copy `.env.example` to `.env`. It holds `PORT=3000` and `DB_PATH=./data/pos.db`. Never put `.env` in the code repository.
+- [ ] *(Optional, instead of the two lines above)* On a PC with Python 3, run `python3 scripts/deploy_setup.py`. It runs `npm install`, asks you for the port, database path, and backup passphrase (it does not invent them), and writes `.env` so only you can read it. It can also push the code, including `docs/`, to a **private** GitHub repo. It does not choose the owner PIN: you still fill in the setup page. `.env`, `data/`, and `backups/` are never pushed. If GitHub is not logged in it stops and tells you to run `gh auth login` yourself.
 - [ ] Either restore the shop's data (see the [incident plan](incident-plan.md)), **or**, for a brand-new shop, start the till and fill in the **setup** page it opens on: optional shop name, the owner's real name, preferred language (English, Gujarati or Hindi — native or romanised), a PIN that is not obvious, and the hourly-backup passphrase (at least 12 characters). The page only appears while the till has nobody in it.
 - [ ] *(Optional automated verification on a fresh copy before go-live)* Run `python3 scripts/e2e_setup.py --verify` (uses Python 3 stdlib only, works offline) to confirm setup, encrypted backups, purchases, sales, credit, reports, multi-language switching, and cash-up all pass end-to-end.
 - [ ] The hourly-backup passphrase is set: on the setup page, or for a restored shop by the owner under **Hourly backups** on the **USB backup** screen. Write it down and keep it at home with the USB passphrase: without it the hourly backups cannot be restored. Until it is set the light stays red.
@@ -52,7 +53,7 @@ The till does not need the internet to sell. It only accepts connections from th
 - [ ] The owner has a **USB drive** for the shop, and a **passphrase** written down and kept at home.
 - [ ] A **USB copy** is made at least once a week (**USB backup** on the top bar), and the drive goes home with the owner.
 - [ ] The **monthly restore test** in the [incident plan](incident-plan.md) is done, and the date written down.
-- [ ] A copy of the **till software's code** is kept off the PC (a private online repository, or on the USB drive). Without it, a replacement PC has nothing to install.
+- [ ] A copy of the **till software's code** is kept off the PC (a private online repository, or on the USB drive). Without it, a replacement PC has nothing to install. `python3 scripts/deploy_setup.py` can do that push when you say yes; it refuses a public repo. The copy includes `docs/`. It does not include `.env`, the database, or backups.
 
 ## 5. People
 

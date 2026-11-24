@@ -10,6 +10,8 @@ Date: __________   Who: __________
 
 ## 0. Before you start
 
+The till PC is already installed. A new PC is set up with `python3 scripts/deploy_setup.py` (it asks for the port and backup passphrase, then you finish `/setup` in the browser) or by hand, as in the [PC checklist](procedures/pc-and-network-checklist.md). That script can also push the code and these docs to a private GitHub repo. It never pushes `.env` or the shop database.
+
 - [ ] Yes / [ ] No — Close any old till window (Ctrl+C, then wait for the prompt).
 - [ ] Yes / [ ] No — Open the till the normal way you will use in the shop (Spaza POS after Windows sign-in, or `scripts\start-till.cmd`).
 - [ ] Yes / [ ] No — A black console window stays open. Do not close it.
