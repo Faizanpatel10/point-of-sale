@@ -20,6 +20,12 @@
           <legend><%= t('setup.accountStep') %></legend>
           <p>
             <label>
+              <%= t('setup.shopName') %>
+              <input name="shop_name" value="<%= shopName %>" autocomplete="off" />
+            </label>
+          </p>
+          <p>
+            <label>
               <%= t('setup.ownerName') %>
               <input name="name" value="<%= name %>" autocomplete="off" autofocus required />
             </label>

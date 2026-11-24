@@ -50,6 +50,22 @@
         <small><%= t('settings.paperHelp') %></small>
       </p>
 
+      <p>
+        <label for="adjustment-threshold"><%= t('settings.threshold') %></label>
+        <span class="money-field">
+          <span class="money-prefix" aria-hidden="true">R</span>
+          <input
+            id="adjustment-threshold"
+            class="money-box"
+            name="adjustment_threshold"
+            inputmode="decimal"
+            autocomplete="off"
+            value="<%= thresholdInput %>"
+          />
+        </span>
+        <small><%= t('settings.thresholdHelp') %></small>
+      </p>
+
       <button type="submit"><%= t('settings.save') %></button>
     </form>
   </body>

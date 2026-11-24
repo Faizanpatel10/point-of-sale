@@ -1,6 +1,7 @@
 import express from 'express';
 import { backupDatabase, backupPassphraseSet, saveBackupPassphrase, sealingPassphrase } from '../lib/backup.js';
 import { createUser } from '../lib/users.js';
+import { saveSettings } from '../lib/settings.js';
 import { MIN_PASSPHRASE } from '../lib/usb-backup.js';
 import { isRefusal } from '../lib/refusal.js';
 import { t } from '../lib/strings.js';
@@ -13,18 +14,19 @@ export function setupRoutes(db, { envPath, backupDir }) {
   const router = express.Router();
   const nobodyYet = () => !db.prepare('SELECT 1 FROM users').get();
 
-  const show = (response, { error = null, status = 200, name = '' } = {}) =>
+  const show = (response, { error = null, status = 200, name = '', shopName = '' } = {}) =>
     response
       .status(status)
-      .render('setup', { error, name, askPassphrase: !backupPassphraseSet(), minLength: MIN_PASSPHRASE, t });
+      .render('setup', { error, name, shopName, askPassphrase: !backupPassphraseSet(), minLength: MIN_PASSPHRASE, t });
 
   router.get('/', (request, response) => (nobodyYet() ? show(response) : response.redirect('/login')));
 
   router.post('/', (request, response) => {
     if (!nobodyYet()) return response.status(403).type('text').send(t('setup.closed'));
 
+    const shopName = String(request.body.shop_name ?? '').trim();
     const name = String(request.body.name ?? '').trim();
-    const refuse = (error) => show(response, { error, status: 400, name });
+    const refuse = (error) => show(response, { error, status: 400, name, shopName });
 
     if (name === '') return refuse(t('users.nameNeeded'));
     const pinError = newPinError(request.body.pin, request.body.pin_again);
@@ -41,6 +43,7 @@ export function setupRoutes(db, { envPath, backupDir }) {
       }
     }
 
+    if (shopName !== '') saveSettings(db, { shop_name: shopName });
     createUser(db, { name, pin: String(request.body.pin), role: 'owner' });
     // The first backup: none was taken while the till was empty. A backup
     // that cannot be written must not undo the setup; the hourly one tries

@@ -71,7 +71,7 @@
                 <% if (product.lastChange) { %>
                   <%= formatRands(product.lastChange.old_price_cents) %>
                   <small>
-                    <%= product.lastChange.changed_at.slice(0, 10) %>
+                    <%= shopDate(product.lastChange.changed_at) %>
                     <%= product.lastChange.changed_by ? '— ' + product.lastChange.changed_by : '' %>
                   </small>
                 <% } %>

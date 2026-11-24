@@ -1,5 +1,6 @@
 import { formatRands } from './money.js';
 import { getSettings, receiptColumns } from './settings.js';
+import { shopDate, shopTime } from './when.js';
 
 // Receipts are tax documents and are always in English, whatever language the
 // till itself speaks — so nothing in here goes through t(), deliberately.
@@ -47,15 +48,10 @@ export function receiptData(db, saleId) {
   };
 }
 
-// Stored as UTC ISO; printed in shop-local time, because the paper is read
-// against the clock on the wall. Formatting only — no arithmetic on it.
+// Stored as UTC ISO; printed in shop-local time (Africa/Johannesburg), because
+// the paper is read against the clock on the wall. Formatting only.
 function localStamp(iso) {
-  const date = new Date(iso);
-  const pad = (value) => String(value).padStart(2, '0');
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
-    ` ${pad(date.getHours())}:${pad(date.getMinutes())}`
-  );
+  return `${shopDate(iso)} ${shopTime(iso).slice(0, 5)}`;
 }
 
 // An adjustment stores the amount not collected as positive, so on paper it

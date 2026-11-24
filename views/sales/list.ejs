@@ -21,6 +21,15 @@
       <button type="submit"><%= t('sales.findSubmit') %></button>
     </form>
 
+    <form method="get" action="/sales" class="inline">
+      <label for="sales-date"><%= t('sales.byDate') %></label>
+      <input id="sales-date" type="date" name="date" value="<%= date %>" />
+      <button type="submit" class="quiet"><%= t('sales.showDate') %></button>
+      <% if (date) { %>
+        <a class="more-button" href="/sales"><%= t('sales.showRecent') %></a>
+      <% } %>
+    </form>
+
     <% if (sales.length === 0) { %>
       <p><%= t('sales.none') %></p>
     <% } else { %>

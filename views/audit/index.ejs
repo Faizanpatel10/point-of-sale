@@ -37,7 +37,7 @@
                   <%= formatRands(entry.before.price_cents) %> → <%= formatRands(entry.after.price_cents) %>
                 <% } else if (entry.action === 'VOID') { %>
                   <%= entry.after.sale_number %> — <%= entry.after.reason %>
-                <% } else if (entry.action === 'DISCOUNT') { %>
+                <% } else if (entry.action === 'DISCOUNT' || entry.action === 'GIVEAWAY') { %>
                   <%= formatRands(entry.after.amount_cents) %><% if (entry.after.reason) { %> — <%= entry.after.reason %><% } %>
                 <% } else if (entry.action === 'CREDIT_LIMIT') { %>
                   <%= entry.after.name %>

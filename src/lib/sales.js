@@ -50,9 +50,13 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
           line_total_cents, original_unit_price_cents, price_overridden)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
+    const movementType =
+      payments.length === 0 && adjustments.length > 0 && adjustments.every((a) => a.type === 'GIVEAWAY')
+        ? 'GIVEAWAY'
+        : 'SALE';
     const addMovement = db.prepare(
       `INSERT INTO stock_movements (product_id, type, qty_change, reference, datetime, user_id)
-       VALUES (?, 'SALE', ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?)`
     );
 
     for (const line of cart) {
@@ -80,7 +84,7 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
       // decrement. Inventing a movement would corrupt the one number the shop
       // trusts — stock is the sum of these rows.
       if (line.product_id != null) {
-        addMovement.run(line.product_id, -line.qty, saleNumber, now.toISOString(), userId);
+        addMovement.run(line.product_id, movementType, -line.qty, saleNumber, now.toISOString(), userId);
       }
     }
 
@@ -158,10 +162,10 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
         adjustment.reason ?? null,
         adjustment.authorised_by
       );
-      if (adjustment.type === 'DISCOUNT') {
+      if (adjustment.type === 'DISCOUNT' || adjustment.type === 'GIVEAWAY') {
         recordAudit(db, {
           userId: adjustment.authorised_by,
-          action: 'DISCOUNT',
+          action: adjustment.type,
           entity: 'sale',
           entityId: saleId,
           after: {

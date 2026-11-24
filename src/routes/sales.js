@@ -9,7 +9,7 @@ import { returnSale, returnedQty } from '../lib/returns.js';
 import { formatStockQty } from '../lib/stock.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
-import { shopDate, shopTime } from '../lib/when.js';
+import { shopDate, shopTime, shopDayBounds } from '../lib/when.js';
 
 // Change is passed in the address only for the freshly completed sale, and
 // only digits are accepted: a reprint has no change to show, and a crafted
@@ -31,7 +31,8 @@ export function salesRoutes(db) {
 
   router.get('/', (request, response) => {
     const search = String(request.query.q ?? '').trim();
-    const list = () =>
+    const date = String(request.query.date ?? '').trim();
+    const listRecent = () =>
       db
         .prepare(
           `SELECT id, sale_number, datetime, total_cents, status
@@ -48,8 +49,9 @@ export function salesRoutes(db) {
         .get(search, padded);
       if (!sale) {
         return response.status(400).render('sales/list', {
-          sales: list(),
+          sales: listRecent(),
           search,
+          date: '',
           error: t('sales.notFound'),
           formatRands,
           shopDate,
@@ -60,9 +62,46 @@ export function salesRoutes(db) {
       return response.redirect(`/sales/${sale.id}/receipt`);
     }
 
+    if (date !== '') {
+      let bounds;
+      try {
+        bounds = shopDayBounds(date);
+      } catch {
+        return response.status(400).render('sales/list', {
+          sales: listRecent(),
+          search: '',
+          date,
+          error: t('reports.badDate'),
+          formatRands,
+          shopDate,
+          shopTime,
+          t,
+        });
+      }
+      const sales = db
+        .prepare(
+          `SELECT id, sale_number, datetime, total_cents, status
+             FROM sales
+            WHERE datetime >= ? AND datetime < ?
+            ORDER BY id DESC`
+        )
+        .all(bounds.from, bounds.to);
+      return response.render('sales/list', {
+        sales,
+        search: '',
+        date,
+        error: null,
+        formatRands,
+        shopDate,
+        shopTime,
+        t,
+      });
+    }
+
     return response.render('sales/list', {
-      sales: list(),
+      sales: listRecent(),
       search: '',
+      date: '',
       error: null,
       formatRands,
       shopDate,

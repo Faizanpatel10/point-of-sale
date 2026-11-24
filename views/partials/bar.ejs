@@ -19,6 +19,7 @@
         <% if (isOwner) { %><a href="/users"<%- here('/users') ? ' aria-current="page"' : '' %>><%= t('users.title') %></a><% } %>
         <a href="/audit"<%- here('/audit') ? ' aria-current="page"' : '' %>><%= t('audit.title') %></a>
         <% if (isOwner) { %><a href="/backup"<%- here('/backup') ? ' aria-current="page"' : '' %>><%= t('usb.title') %></a><% } %>
+        <% if (isOwner) { %><a href="/settings"<%- here('/settings') ? ' aria-current="page"' : '' %>><%= t('settings.title') %></a><% } %>
       </span>
     <% } %>
     <span class="signed-in"><%= currentUser.name %> (<%= t('users.role_' + currentUser.role) %>)</span>
