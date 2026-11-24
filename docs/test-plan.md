@@ -44,6 +44,7 @@ Sections marked **(live PC)** must be done on the shop's own till PC with its ow
 | ID | Test | Steps | Expected | ✓ |
 |---|---|---|---|---|
 | 0.2.1 | Whole suite | In the real till folder: `npm test` | Ends with `fail 0`. Write down the `tests` number: ______ | |
+| 0.2.2 | Automated Python E2E | In the real till folder: `python3 scripts/e2e_setup.py --verify` | Runs isolated first-run setup, categories, products, purchases, break-pack, sales, credit, reports, multi-language switch, and cash-up; ends with `E2E SETUP & VERIFICATION PASSED` | |
 
 ---
 
@@ -202,7 +203,7 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 7.1 | Contents | Print a receipt for a split cash + card sale | Shop name and address at the top; sale number and date/time; cashier; each line with qty and price; total; each payment; change. No tax wording | |
 | 7.2 | Weighed line | Receipt with tomatoes | Shows grams and price per kg | |
 | 7.3 | Adjustments | Receipt with a discount | Discount shown as a minus, with the right amount | |
-| 7.4 | Always English | (When other languages exist) set the till to another language | Receipt still English | |
+| 7.4 | Always English | Switch your language under **More → Change my PIN** to Gujarati (`gu` / `gu-Latn`) or Hindi (`hi` / `hi-Latn`), then print a receipt | Till UI changes language, receipt stays strictly English | |
 | 7.5 | Reprint | **Past sales** → a sale → **Receipt** → Print | Same as the original | |
 | 7.6 | Void stamp | Receipt for a voided sale | `*** VOID ***` and the reason | |
 | 7.7 | No shop name | (Test copy) clear the shop name in Settings | Receipt says SET SHOP NAME IN SETTINGS, never blank. Put it back | |
@@ -302,7 +303,12 @@ Start each test with an empty sale and one loaf (R17.50) unless it says otherwis
 | 11.11 | Import without a tax column | A list whose first line is only `name,price` | The products are added | |
 | 11.12 | Import, barcode exists | A line with the bread's barcode | Whole list refused | |
 | 11.13 | Import, bad price | Price `abc` | Whole list refused | |
-| 11.14 | Pack links | Link a single cigarette to a pack of 20 at R43.00 | Unit cost R2.15. **Known gap:** there is no Break a pack button on Stock | |
+| 11.14 | Pack links & break-pack | Link a single cigarette to a pack of 20 at R43.00; on **Stock → Single Cigarette**, open 1 pack via **Open packs** | Unit cost R2.15; pack stock drops by 1 and single stock increases by 20 atomically (`Broke a pack`) | |
+| 11.15 | Categories & markups | Olivia → **Shop settings → Categories & markups**: add a category with 25% markup; edit a product with a cost in that category | Suggested shelf price displays next to the price box without overwriting it | |
+| 11.16 | Manager threshold | Olivia → **Shop settings**: change **Manager PIN needed from** to R15.00 and save | Discounts or price cuts of R15.00+ now require a manager PIN | |
+| 11.17 | Supplier invoice & margin alert | Mandla → **Purchases → Capture supplier invoice**: capture 2 packs × 10 bread at R165.00/pack (unit cost R16.50 vs R17.50 shelf price) | Stock increases by 20 (`Delivery`), bread cost updates to R16.50, and bread appears in **Margin alerts** (<10% margin) | |
+| 11.18 | Period & price-change reports | Mandla → **Day's figures**: open **Last 7 days**, **Last 30 days**, and **Price changes** tabs | Shows gross profit & margin on costed items, credit issued vs collected, supplier spend, slow-moving stock, and chronological price-change history | |
+| 11.19 | Multi-language | On **More → Change my PIN**, switch between `en`, `gu`, `gu-Latn`, `hi`, and `hi-Latn`; verify **People** lets owner set staff language | UI renders in the chosen language/script; receipts always stay English | |
 
 ---
 
@@ -474,12 +480,13 @@ These are not built yet, or are known problems. Test them so the list stays hone
 | 20.2 | Receipts used to show tax wording | Removed. Test 7.10 | ✓ |
 | 20.3 | Quick-add used to ask for a tax code | Removed. Test 4.13 | ✓ |
 | 20.4 | Managers can change shelf prices on the product form, though the Prices screen is owner only | Test 3.9 | |
-| 20.5 | Gujarati and Hindi: only English exists | Spec §11 | |
-| 20.6 | The R20 manager threshold has no settings screen | Spec §8.9 | |
+| 20.5 | Gujarati and Hindi (native & romanised scripts, per-user preference, setup, browser language) | Spec §11. Test 7.4 & 11.19 | ✓ |
+| 20.6 | Manager PIN threshold (`adjustment_threshold_cents`) editable on Shop settings | Spec §8.9. Test 11.16 | ✓ |
 | 20.7 | No encrypted cloud backup or phone dashboard yet | Spec Phase 6 | |
 | 20.8 | Printer is not on the health light | Spec §8.14 | |
 | 20.9 | Spec §4 and §8.1 still describe a 3% card surcharge, which migration 010 removed because surcharging is prohibited | **Fixed in spec 1.2** | ✓ |
 | 20.10 | Tax on a discounted sale | Not used. The shop does not show tax | ✓ |
+| 20.11 | Categories & markups editor, atomic Open packs, supplier purchases & margin alerts, weekly/monthly reports & price log | Spec Phases 1, 4 & 5. Tests 11.14–11.18 | ✓ |
 
 ---
 

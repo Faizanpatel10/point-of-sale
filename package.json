@@ -14,7 +14,8 @@
     "backup-db": "node scripts/backup-db.mjs",
     "restore-db": "node scripts/restore-db.mjs",
     "add-user": "node scripts/add-user.mjs",
-    "import-products": "node scripts/import-products.mjs"
+    "import-products": "node scripts/import-products.mjs",
+    "e2e-setup": "python3 scripts/e2e_setup.py"
   },
   "keywords": [],
   "author": "",

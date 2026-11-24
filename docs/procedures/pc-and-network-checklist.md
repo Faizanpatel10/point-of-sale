@@ -12,7 +12,8 @@ On a new or replacement PC:
 - [ ] Copy the till software folder onto the PC (from the developer's copy of the code).
 - [ ] In a PowerShell window in that folder: `npm install`
 - [ ] Copy `.env.example` to `.env`. It holds `PORT=3000` and `DB_PATH=./data/pos.db`. Never put `.env` in the code repository.
-- [ ] Either restore the shop's data (see the [incident plan](incident-plan.md)), **or**, for a brand-new shop, start the till and fill in the **setup** page it opens on: the owner's real name, a PIN that is not obvious, and the hourly-backup passphrase (at least 12 characters). The page only appears while the till has nobody in it.
+- [ ] Either restore the shop's data (see the [incident plan](incident-plan.md)), **or**, for a brand-new shop, start the till and fill in the **setup** page it opens on: optional shop name, the owner's real name, preferred language (English, Gujarati or Hindi — native or romanised), a PIN that is not obvious, and the hourly-backup passphrase (at least 12 characters). The page only appears while the till has nobody in it.
+- [ ] *(Optional automated verification on a fresh copy before go-live)* Run `python3 scripts/e2e_setup.py --verify` (uses Python 3 stdlib only, works offline) to confirm setup, encrypted backups, purchases, sales, credit, reports, multi-language switching, and cash-up all pass end-to-end.
 - [ ] The hourly-backup passphrase is set: on the setup page, or for a restored shop by the owner under **Hourly backups** on the **USB backup** screen. Write it down and keep it at home with the USB passphrase: without it the hourly backups cannot be restored. Until it is set the light stays red.
 - [ ] `npm run install-autostart`. The till now starts when anyone signs in to Windows.
 - [ ] Restart the PC. The till should open in the browser by itself. Sign in. The light on the top bar stays red until the first USB copy is made, then goes green.

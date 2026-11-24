@@ -185,7 +185,7 @@ Do **not** use a real customer. Use `TEST DoNotKeep`.
 
 ## 13. Past sales, reprint, returns
 
-- [ ] Yes / [ ] No — **Past sales** lists today’s sales with number, time, total, who, Complete or VOID.
+- [ ] Yes / [ ] No — **Past sales** lists today's sales with number, time, total, who, Complete or VOID. Filtering by **Or show a day** shows all sales from that date.
 - [ ] Yes / [ ] No — **Find a sale** with a real number → opens it.
 - [ ] Yes / [ ] No — Find a number that does not exist → **No sale with that number.**
 - [ ] Yes / [ ] No — **Receipt** on a past sale → reprint matches the original. Always English.
@@ -237,9 +237,10 @@ Do **not** use a real customer. Use `TEST DoNotKeep`.
 - [ ] Yes / [ ] No — A list whose first line is only name and price → the products are added.
 - [ ] Yes / [ ] No — Import line with a barcode already in the shop → whole list refused. Price unchanged.
 - [ ] Yes / [ ] No — Import line with price `abc` → whole list refused.
-- [ ] Yes / [ ] No — Pack: single linked to a pack of 20 at R43.00 → **Unit cost R2.15**. There is no Break-a-pack button on Stock.
-- [ ] Yes / [ ] No — Owner **Products → Shop settings**: shop name, address, paper 58 or 80 → Save. Name and address show on the next receipt.
+- [ ] Yes / [ ] No — Pack: single linked to a pack of 20 at R43.00 → **Unit cost R2.15**. On **Stock → Single**, **Open packs** opens 1 pack → pack stock −1, single stock +20.
+- [ ] Yes / [ ] No — Owner **Shop settings** (on the top bar under **Shop**): shop name, address, paper 58 or 80, manager PIN threshold → Save. **Categories & markups** adds/updates category default markup percentages.
 - [ ] Yes / [ ] No — Cashier / manager opening Shop settings → refused.
+- [ ] Yes / [ ] No — Manager: **Purchases → Capture supplier invoice**: enter supplier, invoice number, packs, pack size, cost/pack → stock increases, unit cost updates, and items under 10% margin show in **Margin alerts**.
 - [ ] Yes / [ ] No — Manager: Products → **Tiles** → put Sweets first → the till shows the tile grid under the item box in that order. Tap a tile → added.
 
 ---
@@ -283,7 +284,7 @@ Write the numbers. Example day: float 500, cash sale 17.50, card sale 32.00, cas
 
 ## 18. Day’s figures and audit log
 
-- [ ] Yes / [ ] No — Manager **Day’s figures** today → takings, sales count, cash / card / EFT / credit today, returned, adjustments, cash-up. Matches what you did.
+- [ ] Yes / [ ] No — Manager **Day’s figures** today → takings, sales count, cash / card / EFT / credit today, returned, adjustments, cash-up. **Last 7 days**, **Last 30 days**, and **Price changes** tabs show period profit/margin, credit flow, supplier spend, slow movers, and price history.
 - [ ] Yes / [ ] No — Pick a day the till was not opened → **No till was opened this day.**
 - [ ] Yes / [ ] No — Cashier opening Day’s figures or Audit log → refused.
 - [ ] Yes / [ ] No — Audit log is in words (not codes). Right person on each line.
@@ -294,6 +295,7 @@ Write the numbers. Example day: float 500, cash sale 17.50, card sale 32.00, cas
 
 ## 19. People and PIN (owner)
 
+- [ ] Yes / [ ] No — **Change my PIN** (under **More**): switch language to Gujarati (`gu` / `gu-Latn`) or Hindi (`hi` / `hi-Latn`) → screens switch language; printed receipts stay strictly English. Switch back to English.
 - [ ] Yes / [ ] No — **Change my PIN**: current right, new twice → saved. Old PIN dead, new works. Change it back.
 - [ ] Yes / [ ] No — Wrong current PIN → nothing changes.
 - [ ] Yes / [ ] No — New PIN `1111`, `1234`, `4321`, `1212`, `123` → each refused.
@@ -353,11 +355,10 @@ Write the numbers. Example day: float 500, cash sale 17.50, card sale 32.00, cas
 
 ## Known gaps (not a No)
 
-These are not built. Do not fail the till for them.
+These are not built yet (Phase 6 / hardware). Do not fail the till for them.
 
-- No Gujarati / Hindi yet.
-- No Break-a-pack button on Stock.
-- No cloud backup.
+- No cloud backup or remote phone dashboard yet (Phase 6).
+- Printer status is not on the health light (receipts print via browser).
 
 ---
 

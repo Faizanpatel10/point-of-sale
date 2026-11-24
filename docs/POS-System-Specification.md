@@ -1,10 +1,12 @@
 # Spaza Shop POS System — Full Specification
 
-**Version 1.2 · Drafted August 2026, updated November 2026 · South Africa**
+**Version 1.3 · Drafted August 2026, updated November 2026 · South Africa**
 
 *1.1 adds what was decided and built for access control, credit, closing the day, stock reordering, the health light and USB backups, and links the shop's written procedures (§17).*
 
 *1.2 records that there is no card surcharge, that stock has no column of its own, one sale per signed-in person, product changes for managers and owners only, sealed hourly backups, and the USB copy as a weekly target. Later in November: whole-number money enforced by the database, a sealed before-restore copy, a first-run setup page (§8.9), and the hourly-backup passphrase set from the till (§8.13). The shop does not charge or show VAT (§8.6).*
+
+*1.3 records everything completed through Phase 5 and multi-language support: optional shop name and language picker on first-run `/setup`, editable manager PIN threshold on `/settings`, owner **Categories & markups** editor (`/settings/categories`), atomic **Open packs** break-pack action on Stock, full Phase 4 supplier invoice capture (`/purchases`) with pack-size cost calculation and <10% margin-squeeze alerts, full Phase 5 weekly/monthly/custom period reports (`/report/period`) and shop-wide price-change log (`/report/prices`), past-sales date filtering (`/sales?date=`), `GIVEAWAY` stock/audit tracking, Gujarati and Hindi UI support in **both native and romanised scripts** (per-user preference + first-run setup + browser `Accept-Language` default, with English-only receipts), unified two-tier navigation and button sizing, and automated Python E2E setup & verification (`scripts/e2e_setup.py`).*
 
 ---
 
@@ -373,7 +375,7 @@ Login is a 4-digit PIN. Every sale, adjustment, price change and stock movement 
 - The owner adds people, changes roles, resets PINs and retires people on the **People** screen. Each person can change their own PIN. The shop must always keep at least one active owner.
 - People are **retired**, never deleted: their name stays on everything they did. The same is true of products and credit customers. Money records are never deleted; mistakes are corrected by voids and returns.
 - Changing PINs every three months is a procedure, not enforced by the till ([checklist](procedures/pc-and-network-checklist.md)).
-- The R20 threshold is stored in the `settings` table (`adjustment_threshold_cents`). There is no screen for it yet. It is counted per sale, not per adjustment (§8.2).
+- The R20 threshold is stored in the `settings` table (`adjustment_threshold_cents`) and editable by the owner on **Shop settings** (`/settings`). It is counted per sale, not per adjustment (§8.2).
 - A wrong PIN typed for a real manager, when authorising something, is on the audit log with the manager's name. The PIN typed is never recorded.
 - `npm run add-user -- "Name" role` asks for the PIN twice without showing it. A PIN on the command line is refused, because the shell keeps a history of it.
 
@@ -393,11 +395,11 @@ Over a month this tells you which shifts consistently balance and which do not �
 
 ### 8.11 Reports
 
-**Daily** — sales total, split by cash / card / EFT / credit; adjustments by type; cash-up variance; top sellers.
-
-**Weekly and monthly** — sales trend, gross margin, credit issued versus collected, giveaway and discount totals, slow-moving stock, supplier spend.
-
-**Standing** — debtors ageing, low stock, margin squeeze alerts, price change log.
+**As built** (tabs at the top of **Day's figures**):
+- **Daily (`/report`)** — sales total, split by cash / card / EFT / credit; adjustments by type; cash-up variance; top sellers.
+- **Weekly, monthly & custom period (`/report/period`)** — 7-day, 30-day, or custom date range showing sales total, refunds, gross profit & margin on costed items, credit issued vs collected, supplier spend, payment and adjustment splits, daily sales trend, top sellers, and slow-moving stock.
+- **Price change log (`/report/prices`)** — chronological shop-wide history of shelf price changes (old price, new price, who, Johannesburg timestamp).
+- **Standing** — debtors ageing (`/credit`), low stock (`/stock/low`), and <10% margin-squeeze alerts (`/purchases`).
 
 ### 8.12 Remote dashboard
 
@@ -511,11 +513,11 @@ Three languages: English, Gujarati, Hindi. Built in from the start — retrofitt
 
 - Language is a per-user setting, applied at login
 - All UI strings live in translation files, never hardcoded
-- Product names can carry Gujarati and Hindi variants alongside English
-- Fonts must include Devanagari and Gujarati script coverage — Noto Sans Devanagari and Noto Sans Gujarati, bundled locally, not loaded from the web
+- Product names can carry Gujarati (`name_gu`) and Hindi (`name_hi`) variants alongside English (editable under **More options** on the product form)
+- Local/system Devanagari and Gujarati fonts are included in `public/style.css` — nothing is loaded from the web
 - **Receipts stay in English** — they are tax documents
 
-**Open decision:** whether the Gujarati and Hindi options should use their native scripts or romanised text. Many speakers in South Africa read romanised more fluently than the script. Ask the actual users before building this.
+**Decided and built:** Both native script **and** romanised text are supported (`en`, `gu`, `gu-Latn`, `hi`, `hi-Latn`). The language defaults from the browser's `Accept-Language` header before sign-in and on first-time `/setup`, is saved per user on `users.language`, and can be changed anytime on **More → Change my PIN** or the owner's **People** screen.
 
 ---
 
@@ -587,15 +589,15 @@ The last one on the list deserves emphasis. **The most likely cause of failure i
 
 ## 15. Open questions
 
-Still to be answered before Phase 1:
+All original pre-build questions have been answered and implemented:
 
-1. Should Gujarati and Hindi appear in native script or romanised?
+1. Should Gujarati and Hindi appear in native script or romanised? **Answered: both.** Users pick `en`, `gu` (native), `gu-Latn` (romanised), `hi` (native), or `hi-Latn` (romanised) on first-time setup or in their account settings, with browser `Accept-Language` used before sign-in.
 2. Is the 3% card surcharge permitted under the current card provider's agreement? **Answered: no.** Surcharging is prohibited, so the till does not add one.
-3. Do staff or family take stock for personal use? If so it needs its own adjustment type, separate from giveaways.
-4. Are any goods sold by weight?
-5. Are single cigarettes ("loosies") or other broken-pack items sold? These need pack-breaking logic.
-6. Who is allowed to authorise a discount, and above what amount should a manager PIN be required?
-7. How many people work the till, and how many at once?
+3. Do staff or family take stock for personal use? **Answered: yes.** Recorded as `PERSONAL` stock movements, separate from `WASTE` and `GIVEAWAY`.
+4. Are any goods sold by weight? **Answered: yes.** Supported in integer grams (`WEIGHT`, priced per kg).
+5. Are single cigarettes ("loosies") or other broken-pack items sold? **Answered: yes.** One-level-deep parent/child pack links plus atomic **Open packs** (`BREAK_PACK`) on Stock.
+6. Who is allowed to authorise a discount, and above what amount should a manager PIN be required? **Answered:** manager or owner, default R20.00 per sale, configurable in **Shop settings** (`adjustment_threshold_cents`).
+7. How many people work the till, and how many at once? **Answered:** one till PC with per-user sessions/carts, shared held sales, and per-person PINs.
 
 ---
 

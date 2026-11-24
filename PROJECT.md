@@ -11,28 +11,28 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 | # | Name | Status | Plan |
 |---|---|---|---|
 | 0 | Foundation | Complete — verified offline 2026-08-01 | [docs/plans/2026-08-01-phase-0-foundation.md](docs/plans/2026-08-01-phase-0-foundation.md) |
-| 1 | Catalogue | Code complete. Seeding 150 real products and the data-dependent done checks are outstanding, and are the shopkeeper's to do. | [docs/plans/2026-08-01-phase-1-catalogue.md](docs/plans/2026-08-01-phase-1-catalogue.md) |
-| 2 | Till | Code complete. The manual checks in [docs/test-plan.md](docs/test-plan.md) are outstanding. | [docs/plans/2026-08-02-phase-2-till.md](docs/plans/2026-08-02-phase-2-till.md) |
-| 3 | Credit | Code complete — **go-live** once the manual checks pass and the two-week parallel run with the paper book is done | not written |
-| 4 | Purchases | Partly built: receiving stock, pack links, suggested price from the category markup. Supplier invoice capture is not started | not written |
-| 5 | Reports | Partly built: the daily report and debtors ageing. Weekly and monthly are not started | not written |
-| 6 | Cloud | Not started. Hourly sealed backups and the USB copy stand in for now | not written |
+| 1 | Catalogue | Code complete (including Categories & default markups at `/settings/categories`, pack links, and optional Gujarati/Hindi product names). Seeding 150 real products and hardware checks are the shopkeeper's to do. | [docs/plans/2026-08-01-phase-1-catalogue.md](docs/plans/2026-08-01-phase-1-catalogue.md) |
+| 2 | Till | Code complete (including unified button & two-tier navigation layout, past-sales date filter, configurable manager PIN threshold, and Johannesburg shop timestamps). | [docs/plans/2026-08-02-phase-2-till.md](docs/plans/2026-08-02-phase-2-till.md) |
+| 3 | Credit | Code complete — **go-live** once the live-PC checks in [docs/test-plan.md](docs/test-plan.md) pass and the two-week parallel run with the paper book is done | not written |
+| 4 | Purchases | Code complete: supplier invoice capture (`/purchases`), automatic `PURCHASE` stock movements, integer-cent unit cost from pack size, category markup suggestions, <10% margin-squeeze alerts, and atomic `Open packs` break-pack action on Stock | not written |
+| 5 | Reports | Code complete: daily report (`/report`), weekly/monthly/custom period reports (`/report/period` — gross profit & margin, credit issued vs collected, supplier spend, daily trend, slow-moving stock), debtors ageing, and price-change log (`/report/prices`) | not written |
+| 6 | Cloud | Not started. Sealed hourly backups and weekly encrypted USB copies stand in for now | not written |
 | 7 | VAT | Not used. The shop does not charge or show it. The old columns stay in the database | not written |
-| 8 | Hardening | Partly built: restore tool, manual test plan, shop procedures | not written |
+| 8 | Hardening | Partly built: automated E2E Python setup & verification (`scripts/e2e_setup.py`), multi-language support (English, Gujarati native & romanised, Hindi native & romanised), restore tool, manual test plan, shop procedures | not written |
 
 ## Where things live
 
 | Path | What |
 |---|---|
-| `src/lib/` | Everything that is not HTTP: money and weight arithmetic, `vat.js`, the cart and sales, credit, stock, shifts, backups and restore, sessions and PINs, the health light |
-| `src/routes/` | Express routers, one file per area |
-| `src/server.js` | `createApp(db)`, and the boot block that reads `.env` |
+| `src/lib/` | Everything that is not HTTP: money and weight arithmetic, `vat.js`, the cart and sales, credit, stock, purchases, reports, shifts, backups and restore, sessions and PINs, locales, the health light |
+| `src/routes/` | Express routers, one file per area (`/till`, `/sales`, `/credit`, `/products`, `/prices`, `/stock`, `/purchases`, `/report`, `/settings`, `/users`, `/account`, `/audit`, `/backup`, `/checks`, `/setup`) |
+| `src/server.js` | `createApp(db)`, per-request language resolution, and the boot block that reads `.env` |
 | `views/` | EJS templates, grouped by area |
-| `locales/` | Every user-facing string. Never hardcode one in a template. |
-| `migrations/` | Numbered, forward-only SQL. Never edit one that has run in the shop. |
-| `test/` | `node:test`, one file per module |
-| `scripts/` | Maintenance commands invoked through npm, e.g. `backup-db` |
-| `docs/` | The specification and the phase plans |
+| `locales/` | User-facing strings: `en.json`, `gu.json` (Gujarati native), `gu-Latn.json` (Gujarati romanised), `hi.json` (Hindi native), `hi-Latn.json` (Hindi romanised). Receipts always print in English. |
+| `migrations/` | Numbered, forward-only SQL (`001`–`030`). Never edit one that has run in the shop. |
+| `test/` | `node:test`, one file per module (834 automated tests) |
+| `scripts/` | Maintenance & automation scripts (`add-user.mjs`, `backup-db.mjs`, `restore-db.mjs`, `import-products.mjs`, `install-autostart.mjs`, `start-till.cmd`, and `e2e_setup.py`) |
+| `docs/` | The specification, phase plans, test plan, testing script, and shop procedures |
 | `data/` | The SQLite database. Gitignored — it is the shop's real data. |
 | `backups/` | Hourly backups while the till runs, and `npm run backup-db`. Sealed as `.db.enc` when `BACKUP_PASSPHRASE` is set. Gitignored. |
 | `scratch/` | Throwaway verification scripts. Gitignored. Nothing here is ever depended on. |
@@ -49,22 +49,46 @@ Go-live is at the end of Phase 3 — credit is how this shop trades, so a till w
 
 **The shop does not charge or show VAT.** Nothing on a screen or a receipt mentions it, and a sale of any size is paid without a tax invoice. The old database columns are still there; new products store `ZER` so those rows stay valid. `src/lib/vat.js` is unused.
 
-**Pack breaking is one level deep.** A carton and the single sold out of it are two linked product rows joined by `parent_product_id` and `units_per_parent`. The depth limit is enforced from both ends: a pack that is already a broken unit cannot be a parent, and a product that already has children cannot become one.
+**Pack breaking is one level deep.** A carton and the single sold out of it are two linked product rows joined by `parent_product_id` and `units_per_parent`. The depth limit is enforced from both ends: a pack that is already a broken unit cannot be a parent, and a product that already has children cannot become one. Opening packs (`Open packs` on Stock) records both `BREAK_PACK` movements atomically in one transaction.
+
+**Multi-language with English receipts.** Every user chooses their UI language (`en`, `gu`, `gu-Latn`, `hi`, `hi-Latn`) during first-time setup, on **More → Change my PIN**, or via the owner's **People** screen. Before sign-in, the browser's `Accept-Language` header selects the default language. Receipts always remain English.
 
 ## How to run it
 
+### Option 1: Automated E2E setup & verification (Python 3 stdlib)
+
+Runs `npm install` if needed, prepares `.env` and folders, starts the till, drives first-run `/setup`, and optionally executes a full multi-phase E2E verification across setup, categories, products, supplier invoices, break-pack, sales, credit, reports, multi-language switching, cash-up, audit, and health checks:
+
+```bash
+# Run a full isolated E2E setup & verification in a temporary directory:
+python3 scripts/e2e_setup.py --verify
+# (or via npm)
+npm run e2e-setup -- --verify
+
+# Set up a specific folder and keep the till running:
+python3 scripts/e2e_setup.py \
+  --dir ./scratch/my-shop \
+  --port 3001 \
+  --shop-name "Corner Shop" \
+  --owner "Ayesha" \
+  --pin 4826 \
+  --passphrase "fresh bread at dawn 2026" \
+  --language en \
+  --serve
 ```
+
+### Option 2: Manual setup
+
+```bash
 npm install
 cp .env.example .env     # PORT, DB_PATH, BACKUP_PASSPHRASE; .env is gitignored
-npm run add-user -- "Ayesha" owner   # asks for the PIN, never on the command line
-npm run dev              # http://localhost:3000
-npm test                 # node:test, no watch mode
+npm start                # http://127.0.0.1:3000 — opens first-run /setup if no users exist
+npm test                 # node:test, full automated suite
+npm run add-user -- "Ayesha" owner   # CLI alternative: asks for PIN hidden, never on command line
 npm run backup-db        # writes backups/pos-YYYY-MM-DD-HHmm.db.enc (or .db with no passphrase)
 npm run restore-db <file>  # with the till closed; asks for the passphrase of a sealed file
 ```
 
-`.env` is required — `src/server.js` reads `PORT` and `DB_PATH` from it and neither has a default. Copy `.env.example`, which holds the values used in development. Set `BACKUP_PASSPHRASE` to at least 12 characters and keep a copy off the PC: without it the backups are not sealed and the health light stays red; with it lost, no sealed backup can be restored.
+`.env` is required — `src/server.js` reads `PORT` and `DB_PATH` from it and neither has a default. Copy `.env.example`, which holds the values used in development. Set `BACKUP_PASSPHRASE` to at least 12 characters (either on the first-run `/setup` screen, on **USB backup → Hourly backups**, or directly in `.env`) and keep a copy off the PC: without it the backups are not sealed and the health light stays red; with it lost, no sealed backup can be restored.
 
-Migrations run automatically on start. The database is created if it is missing.
-
-The `users` table is empty on a new database, so the sign-in screen has nobody to sign in as until someone is added with `npm run add-user`. The script rather than a migration, so no working PIN is ever in the repository.
+Migrations run automatically on start. The database is created if it is missing. On a brand-new database with no users, opening `http://127.0.0.1:3000` redirects to `/setup` to create the owner account, optional shop name, UI language, and backup passphrase.
