@@ -225,3 +225,39 @@ test('more arranges its options in grouped card grids', async () => {
     await stop(server, db);
   }
 });
+
+test('the navigation bar separates status from grouped links cleanly', async () => {
+  const db = shop();
+  const { server, base } = await start(db);
+  try {
+    const cookie = await signIn(base, 'Ayesha', '4826');
+    const html = await page(base, '/till', cookie);
+    const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
+    assert.ok(nav.includes('class="nav-links"'), 'nav groups live inside .nav-links');
+    assert.ok(nav.includes('class="nav-status"'), 'status indicators live inside .nav-status');
+    assert.ok(nav.includes('class="nav-group-label"'), 'each nav group has a clear label');
+  } finally {
+    await stop(server, db);
+  }
+});
+
+test('till tender helpers and more-screen actions use unified button layouts', async () => {
+  const db = shop();
+  const { server, base } = await start(db);
+  try {
+    const cookie = await signIn(base, 'Ayesha', '4826');
+    const tillHtml = await page(base, '/till', cookie);
+    assert.ok(tillHtml.includes('class="tender-actions"'), 'Clear and Exact sit in a unified equal-width row');
+
+    const moreHtml = await page(base, '/till/more', cookie);
+    assert.ok(moreHtml.includes('class="action-stack"'), 'quick sale actions are unified in one stack');
+    assert.ok(moreHtml.includes('class="btn-pair"'), 'paired actions share equal width');
+    assert.ok(moreHtml.includes('class="help-note"'), 'till tips sit in a quiet note instead of an action card');
+
+    const reportHtml = await page(base, '/report', cookie);
+    assert.ok(reportHtml.includes('class="tab-bar"'), 'report views use a unified tab bar');
+    assert.match(reportHtml, /href="\/report"[^>]*aria-current="page"/, 'active report tab is marked');
+  } finally {
+    await stop(server, db);
+  }
+});

@@ -11,12 +11,12 @@
     <h1><%= t('reports.periodTitle') %></h1>
     <p><a href="/report">← <%= t('reports.title') %></a></p>
 
-    <p class="page-actions">
-      <a class="more-button" href="/report"><%= t('reports.dailyTab') %></a>
-      <a class="more-button" href="/report/period?range=7"><%= t('reports.weekTab') %></a>
-      <a class="more-button" href="/report/period?range=30"><%= t('reports.monthTab') %></a>
-      <a class="more-button" href="/report/prices"><%= t('reports.priceLogTab') %></a>
-    </p>
+    <div class="tab-bar">
+      <a href="/report"><%= t('reports.dailyTab') %></a>
+      <a href="/report/period?range=7"<% if (activeRange === 7) { %> aria-current="page"<% } %>><%= t('reports.weekTab') %></a>
+      <a href="/report/period?range=30"<% if (activeRange === 30) { %> aria-current="page"<% } %>><%= t('reports.monthTab') %></a>
+      <a href="/report/prices"><%= t('reports.priceLogTab') %></a>
+    </div>
 
     <% if (error) { %>
       <p role="alert"><%= error %></p>

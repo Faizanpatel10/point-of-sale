@@ -1,5 +1,9 @@
 {
   "nav.label": "दुकान",
+  "nav.selling": "बिक्री",
+  "nav.inventory": "स्टॉक",
+  "nav.admin": "दुकान",
+  "till.saleActions": "बिक्री विकल्प",
   "till.title": "टिल",
   "till.barcode": "स्कैन",
   "till.add": "जोड़ें",

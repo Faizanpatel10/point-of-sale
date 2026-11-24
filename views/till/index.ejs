@@ -262,6 +262,8 @@
                   <span class="money-prefix" aria-hidden="true">R</span>
                   <input id="amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" />
                 </div>
+              </div>
+              <div class="tender-actions">
                 <button type="button" id="clear-amount" class="quiet"><%= t('till.clearTender') %></button>
                 <button type="button" id="exact-amount" class="quiet" data-amount="<%= formatRands(exactCashCents).slice(1) %>"><%= t('till.exact') %></button>
               </div>

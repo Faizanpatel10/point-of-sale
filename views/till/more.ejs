@@ -20,6 +20,46 @@
     <h2 class="group-heading"><%= t('till.moreSale') %></h2>
 
     <div class="card-grid">
+      <section class="card">
+        <h2><%= t('till.otherPay') %>: <%= t('till.payEft') %></h2>
+        <div class="action-stack">
+          <form method="post" action="/till/pay">
+            <button type="submit" name="method" value="EFT"><%= t('till.payEft') %></button>
+          </form>
+
+          <form method="post" action="/till/hold">
+            <button type="submit" class="quiet"><%= t('till.hold') %></button>
+          </form>
+
+          <form method="post" action="/till/void">
+            <button type="submit" class="void"><%= t('till.void') %></button>
+            <small><%= t('till.voidHelp') %></small>
+          </form>
+        </div>
+
+        <% if (parked.length > 0) { %>
+          <h3><%= t('till.held') %></h3>
+          <ul class="results">
+            <% parked.forEach(function (held) { %>
+              <% if (held.damaged) { %>
+                <li>
+                  <p role="alert"><%= t('till.heldDamagedPrefix') %> <%= held.id %> <%= t('till.heldDamaged') %></p>
+                  <pre><%= held.payload %></pre>
+                </li>
+                <% return; %>
+              <% } %>
+              <% const count = held.cart.length; %>
+              <% const names = held.cart.map(function (line) { return line.description; }).join(', '); %>
+              <li>
+                <form method="post" action="/till/recall/<%= held.id %>">
+                  <button type="submit" class="quiet"><%= t('till.recall') %> — <%= count %> <%= count === 1 ? t('till.item') : t('till.items') %>: <%= names %></button>
+                </form>
+              </li>
+            <% }); %>
+          </ul>
+        <% } %>
+      </section>
+
       <%# The one adjustment used daily, parked here so the till stays the sale. %>
       <% const roundingNeedsManager = needManager && needManager.type === 'ROUNDING'; %>
       <section class="card">
@@ -79,55 +119,10 @@
             </label>
             <small><%= t('till.managerHelp') %></small>
           </p>
-          <div class="page-actions">
+          <div class="btn-pair">
             <button type="submit" name="type" value="DISCOUNT"><%= t('till.discount') %></button>
-            <button type="submit" name="type" value="GIVEAWAY"><%= t('till.giveaway') %></button>
+            <button type="submit" class="quiet" name="type" value="GIVEAWAY"><%= t('till.giveaway') %></button>
           </div>
-        </form>
-      </section>
-
-      <section class="card">
-        <h2><%= t('till.otherPay') %>: <%= t('till.payEft') %></h2>
-        <form method="post" action="/till/pay">
-          <button type="submit" name="method" value="EFT"><%= t('till.payEft') %></button>
-        </form>
-      </section>
-
-      <section class="card">
-        <h2><%= t('till.hold') %></h2>
-        <p><%= t('till.holdHelp') %></p>
-        <form method="post" action="/till/hold">
-          <button type="submit" class="quiet"><%= t('till.hold') %></button>
-        </form>
-
-        <% if (parked.length > 0) { %>
-          <h3><%= t('till.held') %></h3>
-          <ul class="results">
-            <% parked.forEach(function (held) { %>
-              <% if (held.damaged) { %>
-                <li>
-                  <p role="alert"><%= t('till.heldDamagedPrefix') %> <%= held.id %> <%= t('till.heldDamaged') %></p>
-                  <pre><%= held.payload %></pre>
-                </li>
-                <% return; %>
-              <% } %>
-              <% const count = held.cart.length; %>
-              <% const names = held.cart.map(function (line) { return line.description; }).join(', '); %>
-              <li>
-                <form method="post" action="/till/recall/<%= held.id %>">
-                  <button type="submit" class="quiet"><%= t('till.recall') %> — <%= count %> <%= count === 1 ? t('till.item') : t('till.items') %>: <%= names %></button>
-                </form>
-              </li>
-            <% }); %>
-          </ul>
-        <% } %>
-      </section>
-
-      <section class="card">
-        <h2><%= t('till.void') %></h2>
-        <p><%= t('till.voidHelp') %></p>
-        <form method="post" action="/till/void">
-          <button type="submit" class="void"><%= t('till.void') %></button>
         </form>
       </section>
 
@@ -155,14 +150,6 @@
           </form>
         </section>
       <% } %>
-
-      <%# The how-to lives here so the till shows only what is pressed in a sale. %>
-      <section class="card">
-        <h2><%= t('till.helpTitle') %></h2>
-        <p><%= t('till.entryHelp') %></p>
-        <p><%= t('till.amountToPayHelp') %></p>
-        <p><%= t('till.tenderFirst') %></p>
-      </section>
     </div>
 
     <h2 class="group-heading"><%= t('till.moreDrawer') %></h2>
@@ -171,15 +158,15 @@
       <% if (openShift) { %>
         <section class="card">
           <h2><%= t('shift.closeTitle') %></h2>
-          <div class="page-actions">
+          <div class="btn-pair">
             <a class="more-button" href="/shift/drop"><%= t('shift.dropTitle') %></a>
-            <a class="more-button" href="/shift/close"><%= t('shift.close') %></a>
+            <a class="more-button primary-link" href="/shift/close"><%= t('shift.close') %></a>
           </div>
         </section>
       <% } else { %>
         <section class="card">
           <h2><%= t('shift.openTitle') %></h2>
-          <p><a class="more-button" href="/shift/open"><%= t('shift.open') %></a></p>
+          <a class="more-button primary-link" href="/shift/open"><%= t('shift.open') %></a>
         </section>
       <% } %>
     </div>
@@ -189,7 +176,7 @@
     <div class="card-grid">
       <section class="card">
         <h2><%= t('account.title') %></h2>
-        <p><a class="more-button" href="/account/pin"><%= t('account.title') %></a></p>
+        <a class="more-button" href="/account/pin"><%= t('account.title') %></a>
       </section>
 
       <%# End of shift. Kept here rather than on the till, where it would sit
@@ -202,5 +189,11 @@
         </form>
       </section>
     </div>
+
+    <%# The how-to lives here so the till shows only what is pressed in a sale. %>
+    <aside class="help-note">
+      <h2><%= t('till.helpTitle') %></h2>
+      <p><%= t('till.entryHelp') %> <%= t('till.amountToPayHelp') %> <%= t('till.tenderFirst') %></p>
+    </aside>
   </body>
 </html>

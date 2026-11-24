@@ -593,5 +593,9 @@
   "reports.soldInPeriod": "Sold in period",
   "reports.noSlowMovers": "No stocked products yet.",
   "reports.noPriceChanges": "No price changes recorded yet.",
-  "nav.label": "Shop"
+  "nav.label": "Shop",
+  "nav.selling": "Selling",
+  "nav.inventory": "Stock",
+  "nav.admin": "Shop",
+  "till.saleActions": "Sale actions"
 }

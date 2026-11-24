@@ -19,6 +19,7 @@
     <p><small><%= product.sell_by === 'WEIGHT' ? t('stock.qtyHelpWeight') : t('stock.qtyHelpEach') %></small></p>
 
     <% if (canChange) { %>
+    <div class="card-grid">
     <% if (parentPack) { %>
     <section class="card">
       <h2><%= t('stock.breakPack') %></h2>
@@ -27,34 +28,17 @@
         (1 pack = <%= product.units_per_parent %> units)
       </p>
       <p><small><%= t('stock.breakPackHelp') %></small></p>
-      <form method="post" action="/stock/<%= product.id %>" class="inline">
-        <label for="break-packs"><%= t('stock.breakPackPacks') %></label>
-        <input id="break-packs" name="qty" type="number" min="1" step="1" value="1" autocomplete="off" />
+      <form method="post" action="/stock/<%= product.id %>">
+        <p>
+          <label for="break-packs"><%= t('stock.breakPackPacks') %></label>
+          <input id="break-packs" name="qty" type="number" min="1" step="1" value="1" autocomplete="off" />
+        </p>
         <button type="submit" name="kind" value="break_pack"><%= t('stock.breakPack') %></button>
       </form>
     </section>
     <% } %>
 
-    <section>
-      <h2><%= t('stock.reorder') %></h2>
-      <form method="post" action="/stock/<%= product.id %>">
-        <p>
-          <label>
-            <%= t('stock.reorder') %>
-            <input
-              name="qty"
-              inputmode="decimal"
-              autocomplete="off"
-              value="<%= product.reorder_level == null ? '' : product.sell_by === 'WEIGHT' ? formatStockQty('WEIGHT', product.reorder_level).replace(' kg', '') : product.reorder_level %>"
-            />
-          </label>
-          <small><%= t('stock.reorderHelp') %></small>
-        </p>
-        <button type="submit" name="kind" value="reorder"><%= t('stock.reorderSave') %></button>
-      </form>
-    </section>
-
-    <section>
+    <section class="card">
       <h2><%= t('stock.receive') %></h2>
       <form method="post" action="/stock/<%= product.id %>">
         <p>
@@ -73,7 +57,7 @@
       </form>
     </section>
 
-    <section>
+    <section class="card">
       <h2><%= t('stock.count') %></h2>
       <form method="post" action="/stock/<%= product.id %>">
         <p>
@@ -88,11 +72,30 @@
             <input name="reason" autocomplete="off" />
           </label>
         </p>
-        <button type="submit" name="kind" value="count"><%= t('stock.count') %></button>
+        <button type="submit" class="quiet" name="kind" value="count"><%= t('stock.count') %></button>
       </form>
     </section>
 
-    <section>
+    <section class="card">
+      <h2><%= t('stock.reorder') %></h2>
+      <form method="post" action="/stock/<%= product.id %>">
+        <p>
+          <label>
+            <%= t('stock.reorder') %>
+            <input
+              name="qty"
+              inputmode="decimal"
+              autocomplete="off"
+              value="<%= product.reorder_level == null ? '' : product.sell_by === 'WEIGHT' ? formatStockQty('WEIGHT', product.reorder_level).replace(' kg', '') : product.reorder_level %>"
+            />
+          </label>
+          <small><%= t('stock.reorderHelp') %></small>
+        </p>
+        <button type="submit" class="quiet" name="kind" value="reorder"><%= t('stock.reorderSave') %></button>
+      </form>
+    </section>
+
+    <section class="card">
       <h2><%= t('stock.waste') %></h2>
       <form method="post" action="/stock/<%= product.id %>">
         <p>
@@ -107,11 +110,11 @@
             <input name="reason" autocomplete="off" />
           </label>
         </p>
-        <button type="submit" name="kind" value="waste"><%= t('stock.waste') %></button>
+        <button type="submit" class="void" name="kind" value="waste"><%= t('stock.waste') %></button>
       </form>
     </section>
 
-    <section>
+    <section class="card">
       <h2><%= t('stock.personal') %></h2>
       <form method="post" action="/stock/<%= product.id %>">
         <p>
@@ -126,9 +129,10 @@
             <input name="reason" autocomplete="off" />
           </label>
         </p>
-        <button type="submit" name="kind" value="personal"><%= t('stock.personal') %></button>
+        <button type="submit" class="quiet" name="kind" value="personal"><%= t('stock.personal') %></button>
       </form>
     </section>
+    </div>
     <% } %>
 
     <section>

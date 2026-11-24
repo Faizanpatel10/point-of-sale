@@ -1,5 +1,9 @@
 {
   "nav.label": "Dukaan",
+  "nav.selling": "Bikri",
+  "nav.inventory": "Stock",
+  "nav.admin": "Dukaan",
+  "till.saleActions": "Bikri vikalp",
   "till.title": "Till",
   "till.barcode": "Scan",
   "till.add": "Jodein",
