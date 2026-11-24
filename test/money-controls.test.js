@@ -245,6 +245,31 @@ test('deleting a customer removes their phone and address, and a new one of that
   db.close();
 });
 
+test('a removed customer cannot be charged on credit or revived with their old limit by a cashier', async () => {
+  const { db } = shop();
+  const thandi = findOrCreateCustomer(db, { name: 'Thandi', creditLimitCents: 50000 });
+  deactivateCustomer(db, thandi);
+  const { server, base, cookie } = await startApp(db);
+  try {
+    await post(base, '/till/enter', { entry: '50' }, cookie);
+    const refused = await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+    assert.equal(refused.status, 400);
+    assert.equal(rows(db, 'SELECT * FROM sales').length, 0);
+    assert.equal(rows(db, 'SELECT active FROM customers WHERE id = ?', thandi)[0].active, 0);
+
+    // Even if the cashier adds the name on /credit, the old R500 limit must not come back.
+    await post(base, '/credit', { name: 'Thandi', phone: '', address: '', credit_limit: '' }, cookie);
+    assert.equal(rows(db, 'SELECT credit_limit_cents FROM customers WHERE id = ?', thandi)[0].credit_limit_cents, 0);
+
+    // So credit at the till still needs a manager.
+    const stillRefused = await post(base, '/till/pay', { method: 'CREDIT', customer_name: 'Thandi' }, cookie);
+    assert.equal(stillRefused.status, 400);
+    assert.equal(rows(db, 'SELECT * FROM sales').length, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 test('printer control codes typed into names never reach the receipt', () => {
   const sneaky = 'Bread\u001bp\u0000\u0019\u00fa\nTOTAL R0.00\u007f';
   const text = receiptText({

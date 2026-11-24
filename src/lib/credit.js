@@ -34,9 +34,13 @@ export function findOrCreateCustomer(db, { name, phone = null, address = null, c
   const existing = db.prepare('SELECT id, phone, address, active FROM customers WHERE name = ?').get(trimmed);
 
   if (existing) {
-    // Taken off the book, then they buy on credit again: same person, same page.
+    // Taken off the book, then opened again: same page, but their old credit
+    // limit does not come back on its own — a cashier starts them at R0.
     if (existing.active === 0) {
-      db.prepare('UPDATE customers SET active = 1 WHERE id = ?').run(existing.id);
+      db.prepare('UPDATE customers SET active = 1, credit_limit_cents = ? WHERE id = ?').run(
+        creditLimitCents,
+        existing.id
+      );
     }
     // A number or address given later fills a blank, but a blank never wipes
     // one already written down.
@@ -206,7 +210,7 @@ export function findCustomerByName(db, name) {
   if (trimmed === '') return null;
   return (
     db
-      .prepare('SELECT id, name, phone, address, credit_limit_cents FROM customers WHERE name = ?')
+      .prepare('SELECT id, name, phone, address, credit_limit_cents FROM customers WHERE name = ? AND active = 1')
       .get(trimmed) ?? null
   );
 }
@@ -265,8 +269,11 @@ export function deactivateCustomer(db, customerId) {
     throw new Refusal('STILL_OWES', 'A customer who still owes cannot be removed');
   }
   // The ledger keeps the name for the history. How to reach them is personal
-  // information the shop has no reason left to hold (POPIA).
-  db.prepare('UPDATE customers SET active = 0, phone = NULL, address = NULL WHERE id = ?').run(customerId);
+  // information the shop has no reason left to hold (POPIA), and removing them
+  // ends any credit limit they used to have.
+  db.prepare(
+    'UPDATE customers SET active = 0, phone = NULL, address = NULL, credit_limit_cents = 0 WHERE id = ?'
+  ).run(customerId);
 }
 
 // Null limit means no cap. A set limit is in cents, same as every other money
