@@ -32,6 +32,16 @@
           </p>
           <p>
             <label>
+              <%= t('setup.language') %>
+              <select name="language">
+                <% languages.forEach(function (option) { %>
+                  <option value="<%= option.code %>" <%= option.code === selectedLanguage ? 'selected' : '' %>><%= option.label %></option>
+                <% }); %>
+              </select>
+            </label>
+          </p>
+          <p>
+            <label>
               <%= t('setup.pin') %>
               <input type="password" name="pin" inputmode="numeric" autocomplete="off" required />
             </label>

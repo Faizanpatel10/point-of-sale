@@ -22,6 +22,8 @@ import { Refusal, isRefusal, isRefusalOrConstraint, refusalMessage } from '../li
 
 const BLANK_PRODUCT = {
   name: '',
+  name_gu: '',
+  name_hi: '',
   sell_by: 'EACH',
   category_id: null,
   price_cents: 0,
@@ -35,9 +37,13 @@ function fieldsFromForm(body) {
   if (name === '') throw new Refusal('INVALID', t('products.nameNeeded'));
   const sellBy = String(body.sell_by ?? 'EACH');
   if (sellBy !== 'EACH' && sellBy !== 'WEIGHT') throw new Refusal('INVALID', t('products.sellByNeeded'));
+  const nameGu = String(body.name_gu ?? '').trim() || null;
+  const nameHi = String(body.name_hi ?? '').trim() || null;
 
   return {
     name,
+    name_gu: nameGu,
+    name_hi: nameHi,
     sell_by: sellBy,
     // The products table requires one of STD, ZER or EXE. This shop does not
     // classify tax, so every product is stored as ZER and nothing shows it.
@@ -116,7 +122,9 @@ export function productRoutes(db) {
         product.cost_cents ||
         product.category_id ||
         product.parent_product_id ||
-        product.units_per_parent
+        product.units_per_parent ||
+        product.name_gu ||
+        product.name_hi
     );
 
   // What the category's markup would make the shelf price, from the cost of

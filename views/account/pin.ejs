@@ -17,26 +17,48 @@
     <% if (changed) { %>
       <p class="sale-ok" id="pin-changed"><%= t('account.changed') %></p>
     <% } %>
+    <% if (languageSaved) { %>
+      <p class="sale-ok" id="language-saved"><%= t('account.languageSaved') %></p>
+    <% } %>
 
-    <form method="post" action="/account/pin" class="credit-action">
-      <p>
+    <div class="card">
+      <h2><%= t('account.languageTitle') %></h2>
+      <p class="lead"><%= t('account.languageHelp') %></p>
+      <form method="post" action="/account/language" class="inline">
         <label>
-          <%= t('account.current') %>
-          <input type="password" name="current_pin" inputmode="numeric" autocomplete="current-password" required autofocus />
+          <%= t('account.languageTitle') %>
+          <select name="language">
+            <% languages.forEach(function (option) { %>
+              <option value="<%= option.code %>" <%= option.code === lang ? 'selected' : '' %>><%= option.label %></option>
+            <% }); %>
+          </select>
         </label>
-      </p>
-      <p>
-        <label>
-          <%= t('users.newPin') %>
-          <input type="password" name="pin" inputmode="numeric" autocomplete="new-password" required />
-        </label>
-        <label>
-          <%= t('users.pinAgain') %>
-          <input type="password" name="pin_again" inputmode="numeric" autocomplete="new-password" required />
-        </label>
-      </p>
-      <p><small><%= t('pin.rules') %></small></p>
-      <button type="submit"><%= t('account.save') %></button>
-    </form>
+        <button type="submit"><%= t('account.languageSave') %></button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2><%= t('account.save') %></h2>
+      <form method="post" action="/account/pin" class="credit-action">
+        <p>
+          <label>
+            <%= t('account.current') %>
+            <input type="password" name="current_pin" inputmode="numeric" autocomplete="current-password" required autofocus />
+          </label>
+        </p>
+        <p>
+          <label>
+            <%= t('users.newPin') %>
+            <input type="password" name="pin" inputmode="numeric" autocomplete="new-password" required />
+          </label>
+          <label>
+            <%= t('users.pinAgain') %>
+            <input type="password" name="pin_again" inputmode="numeric" autocomplete="new-password" required />
+          </label>
+        </p>
+        <p><small><%= t('pin.rules') %></small></p>
+        <button type="submit"><%= t('account.save') %></button>
+      </form>
+    </div>
   </body>
 </html>

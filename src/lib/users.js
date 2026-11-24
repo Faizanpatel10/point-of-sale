@@ -1,7 +1,7 @@
 import { NOBODY, hashPin, verifyPin } from './pin.js';
 import { recordAudit } from './audit.js';
 import { isLocked, recordFailure, clearFailures } from './login-throttle.js';
-import { t } from './strings.js';
+import { t, normalizeLanguage } from './strings.js';
 import { Refusal } from './refusal.js';
 
 // A name typed at a till is not a secret — the PIN is. So the name is matched
@@ -71,7 +71,7 @@ export function verifyManager(db, name, pin) {
 // The PIN is hashed here and never held anywhere else. hashPin makes a fresh
 // salt per user, so two people who happen to choose the same PIN do not have
 // matching rows — otherwise the database itself would leak who shares a PIN.
-export function createUser(db, { name, pin, role }) {
+export function createUser(db, { name, pin, role, language = 'en' }) {
   // Sign-in finds a person by name, so two Siphos would be one login.
   const taken = db.prepare('SELECT 1 FROM users WHERE name = ? COLLATE NOCASE').get(typedName(name));
   if (taken) throw new Refusal('NAME_TAKEN', 'That name is already in use.');
@@ -79,12 +79,17 @@ export function createUser(db, { name, pin, role }) {
   const { hash, salt } = hashPin(pin);
 
   return db
-    .prepare('INSERT INTO users (name, pin_hash, pin_salt, role) VALUES (?, ?, ?, ?)')
-    .run(typedName(name), hash, salt, role).lastInsertRowid;
+    .prepare('INSERT INTO users (name, pin_hash, pin_salt, role, language) VALUES (?, ?, ?, ?, ?)')
+    .run(typedName(name), hash, salt, role, normalizeLanguage(language)).lastInsertRowid;
 }
 
 export function listUsers(db) {
-  return db.prepare('SELECT id, name, role, active FROM users ORDER BY active DESC, name').all();
+  return db.prepare('SELECT id, name, role, language, active FROM users ORDER BY active DESC, name').all();
+}
+
+export function setUserLanguage(db, { userId, language }) {
+  userRow(db, userId);
+  db.prepare('UPDATE users SET language = ? WHERE id = ?').run(normalizeLanguage(language), userId);
 }
 
 const userRow = (db, userId) => {

@@ -122,6 +122,20 @@
             </label>
             <small><%= t('products.unitsPerParentHelp') %></small>
           </p>
+
+          <p>
+            <label>
+              <%= t('products.nameGu') %>
+              <input name="name_gu" value="<%= product.name_gu || '' %>" autocomplete="off" />
+            </label>
+          </p>
+
+          <p>
+            <label>
+              <%= t('products.nameHi') %>
+              <input name="name_hi" value="<%= product.name_hi || '' %>" autocomplete="off" />
+            </label>
+          </p>
         </div>
       </details>
 

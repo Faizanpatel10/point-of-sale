@@ -30,7 +30,7 @@ import { checksRoutes } from './routes/checks.js';
 import { backupRoutes } from './routes/backup.js';
 import { setupRoutes } from './routes/setup.js';
 import { healthChecks } from './lib/health.js';
-import { t } from './lib/strings.js';
+import { t, LANGUAGES, normalizeLanguage, detectBrowserLanguage, translator } from './lib/strings.js';
 import { formatRands } from './lib/money.js';
 import { formatWhen, shopDate, shopTime } from './lib/when.js';
 import { listenLoopback } from './lib/listen.js';
@@ -121,17 +121,37 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = 
     next();
   });
 
-  // The bar is on every signed-in page, so the person, the open till and the
-  // health light are known here rather than repeated in each route.
+  // The bar is on every signed-in page, so the person, the open till, the
+  // active language and the health light are known here rather than repeated
+  // in each route.
   app.use((request, response, next) => {
     const user = userFromRequest(db, request);
+    const lang = user
+      ? normalizeLanguage(user.language)
+      : detectBrowserLanguage(request.headers['accept-language']);
+    const translate = translator(lang);
+
     response.locals.currentUser = user;
+    response.locals.lang = lang;
+    response.locals.languages = LANGUAGES;
+    response.locals.t = translate;
     response.locals.isOwner = user?.role === 'owner';
     response.locals.canReport = Boolean(user && (user.role === 'owner' || user.role === 'manager'));
     response.locals.tillOpen = Boolean(user && currentOpenShift(db));
     response.locals.healthOk = Boolean(user && healthChecks({ db, backupDir, dataDir }).ok);
     response.locals.shopName = getSettings(db).shop_name;
     response.locals.currentPath = request.path;
+
+    // Existing routes pass { ..., t } imported from strings.js. Swap that
+    // default translator for the active request's translator so every screen
+    // honours the user's or browser's language without touching every route.
+    const render = response.render.bind(response);
+    response.render = (view, options, callback) => {
+      if (options && typeof options === 'object' && options.t === t) {
+        return render(view, { ...options, t: translate }, callback);
+      }
+      return render(view, options, callback);
+    };
     next();
   });
 

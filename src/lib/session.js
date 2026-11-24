@@ -64,5 +64,5 @@ export function userFromRequest(db, request) {
   const userId = token === null ? null : (getSession(token)?.userId ?? null);
   if (userId === null) return null;
 
-  return db.prepare('SELECT id, name, role FROM users WHERE id = ? AND active = 1').get(userId) ?? null;
+  return db.prepare('SELECT id, name, role, language FROM users WHERE id = ? AND active = 1').get(userId) ?? null;
 }

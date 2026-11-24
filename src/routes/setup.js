@@ -4,7 +4,7 @@ import { createUser } from '../lib/users.js';
 import { saveSettings } from '../lib/settings.js';
 import { MIN_PASSPHRASE } from '../lib/usb-backup.js';
 import { isRefusal } from '../lib/refusal.js';
-import { t } from '../lib/strings.js';
+import { t, normalizeLanguage } from '../lib/strings.js';
 import { newPinError } from './users.js';
 
 // The first screen on a new till: the owner's account and the passphrase that
@@ -14,10 +14,16 @@ export function setupRoutes(db, { envPath, backupDir }) {
   const router = express.Router();
   const nobodyYet = () => !db.prepare('SELECT 1 FROM users').get();
 
-  const show = (response, { error = null, status = 200, name = '', shopName = '' } = {}) =>
-    response
-      .status(status)
-      .render('setup', { error, name, shopName, askPassphrase: !backupPassphraseSet(), minLength: MIN_PASSPHRASE, t });
+  const show = (response, { error = null, status = 200, name = '', shopName = '', language = null } = {}) =>
+    response.status(status).render('setup', {
+      error,
+      name,
+      shopName,
+      selectedLanguage: normalizeLanguage(language ?? response.locals.lang),
+      askPassphrase: !backupPassphraseSet(),
+      minLength: MIN_PASSPHRASE,
+      t,
+    });
 
   router.get('/', (request, response) => (nobodyYet() ? show(response) : response.redirect('/login')));
 
@@ -26,7 +32,8 @@ export function setupRoutes(db, { envPath, backupDir }) {
 
     const shopName = String(request.body.shop_name ?? '').trim();
     const name = String(request.body.name ?? '').trim();
-    const refuse = (error) => show(response, { error, status: 400, name, shopName });
+    const language = normalizeLanguage(request.body.language ?? response.locals.lang);
+    const refuse = (error) => show(response, { error, status: 400, name, shopName, language });
 
     if (name === '') return refuse(t('users.nameNeeded'));
     const pinError = newPinError(request.body.pin, request.body.pin_again);
@@ -44,7 +51,7 @@ export function setupRoutes(db, { envPath, backupDir }) {
     }
 
     if (shopName !== '') saveSettings(db, { shop_name: shopName });
-    createUser(db, { name, pin: String(request.body.pin), role: 'owner' });
+    createUser(db, { name, pin: String(request.body.pin), role: 'owner', language });
     // The first backup: none was taken while the till was empty. A backup
     // that cannot be written must not undo the setup; the hourly one tries
     // again and the light reports it.

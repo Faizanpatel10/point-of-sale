@@ -20,6 +20,7 @@
         <tr>
           <th><%= t('users.name') %></th>
           <th><%= t('users.role') %></th>
+          <th><%= t('users.language') %></th>
           <th><%= t('users.status') %></th>
           <th><%= t('users.resetPin') %></th>
           <th></th>
@@ -34,6 +35,16 @@
                 <select name="role">
                   <% roles.forEach(function (role) { %>
                     <option value="<%= role %>" <%= role === user.role ? 'selected' : '' %>><%= t('users.role_' + role) %></option>
+                  <% }); %>
+                </select>
+                <button type="submit" class="quiet"><%= t('users.save') %></button>
+              </form>
+            </td>
+            <td>
+              <form method="post" action="/users/<%= user.id %>/language">
+                <select name="language">
+                  <% languages.forEach(function (option) { %>
+                    <option value="<%= option.code %>" <%= option.code === (user.language || 'en') ? 'selected' : '' %>><%= option.label %></option>
                   <% }); %>
                 </select>
                 <button type="submit" class="quiet"><%= t('users.save') %></button>
@@ -77,6 +88,16 @@
           <select name="role">
             <% roles.forEach(function (option) { %>
               <option value="<%= option %>" <%= option === role ? 'selected' : '' %>><%= t('users.role_' + option) %></option>
+            <% }); %>
+          </select>
+        </label>
+      </p>
+      <p>
+        <label>
+          <%= t('users.language') %>
+          <select name="language">
+            <% languages.forEach(function (option) { %>
+              <option value="<%= option.code %>" <%= option.code === language ? 'selected' : '' %>><%= option.label %></option>
             <% }); %>
           </select>
         </label>

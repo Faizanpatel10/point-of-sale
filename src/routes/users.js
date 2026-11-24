@@ -1,10 +1,10 @@
 import express from 'express';
-import { createUser, listUsers, setUserRole, setUserPin, setUserActive } from '../lib/users.js';
+import { createUser, listUsers, setUserRole, setUserPin, setUserActive, setUserLanguage } from '../lib/users.js';
 import { pinProblem, verifyPin } from '../lib/pin.js';
 import { userFromRequest, destroySessionsFor, tokenFromRequest } from '../lib/session.js';
 import { isLocked, recordFailure, clearFailures } from '../lib/login-throttle.js';
 import { isRefusal } from '../lib/refusal.js';
-import { t } from '../lib/strings.js';
+import { t, normalizeLanguage } from '../lib/strings.js';
 
 const ROLES = ['cashier', 'manager', 'owner'];
 
@@ -39,8 +39,16 @@ export function userRoutes(db) {
     return user;
   };
 
-  const showList = (response, { error = null, status = 200, name = '', role = 'cashier' } = {}) =>
-    response.status(status).render('users/index', { users: listUsers(db), roles: ROLES, error, name, role, t });
+  const showList = (response, { error = null, status = 200, name = '', role = 'cashier', language = 'en' } = {}) =>
+    response.status(status).render('users/index', {
+      users: listUsers(db),
+      roles: ROLES,
+      error,
+      name,
+      role,
+      language: normalizeLanguage(language),
+      t,
+    });
 
   router.get('/', (request, response) => {
     if (!ownerOr(request, response)) return undefined;
@@ -52,7 +60,8 @@ export function userRoutes(db) {
 
     const name = String(request.body.name ?? '').trim();
     const role = String(request.body.role ?? '');
-    const refuse = (error) => showList(response, { error, status: 400, name, role });
+    const language = normalizeLanguage(request.body.language);
+    const refuse = (error) => showList(response, { error, status: 400, name, role, language });
 
     if (name === '') return refuse(t('users.nameNeeded'));
     if (!ROLES.includes(role)) return refuse(t('users.badRole'));
@@ -60,7 +69,7 @@ export function userRoutes(db) {
     if (pinError) return refuse(pinError);
 
     try {
-      createUser(db, { name, pin: String(request.body.pin), role });
+      createUser(db, { name, pin: String(request.body.pin), role, language });
     } catch (error) {
       if (!isRefusal(error, 'NAME_TAKEN')) throw error;
       return refuse(t('users.nameTaken'));
@@ -105,6 +114,11 @@ export function userRoutes(db) {
     return null;
   });
 
+  ownerAction('language', (userId, body) => {
+    setUserLanguage(db, { userId, language: body.language });
+    return null;
+  });
+
   ownerAction('retire', (userId, body, owner) =>
     lastOwner(() => setUserActive(db, { userId, active: false, byUserId: owner.id }))
   );
@@ -126,10 +140,21 @@ export function accountRoutes(db) {
     userFromRequest(db, request) ? next() : response.redirect('/login')
   );
 
-  const showForm = (response, { error = null, status = 200, changed = false } = {}) =>
-    response.status(status).render('account/pin', { error, changed, t });
+  const showForm = (response, { error = null, status = 200, changed = false, languageSaved = false } = {}) =>
+    response.status(status).render('account/pin', { error, changed, languageSaved, t });
 
-  router.get('/pin', (request, response) => showForm(response, { changed: request.query.changed === '1' }));
+  router.get('/pin', (request, response) =>
+    showForm(response, {
+      changed: request.query.changed === '1',
+      languageSaved: request.query.lang === '1',
+    })
+  );
+
+  router.post('/language', (request, response) => {
+    const user = userFromRequest(db, request);
+    setUserLanguage(db, { userId: user.id, language: request.body.language });
+    return response.redirect('/account/pin?lang=1');
+  });
 
   router.post('/pin', (request, response) => {
     const user = userFromRequest(db, request);
