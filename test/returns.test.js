@@ -245,6 +245,60 @@ test('a card sale coming back must say whether the money goes back as cash or on
   fixture.db.close();
 });
 
+test('a card refund cannot exceed what is left from the card payment', () => {
+  const fixture = shop();
+  const saleId = completeSale(fixture.db, {
+    cart: addLine([], fixture.bread, 2),
+    payments: [
+      { method: 'CASH', amount_cents: 3000 },
+      { method: 'CARD', amount_cents: 500 },
+    ],
+    userId: fixture.cashier,
+  });
+  const [line] = linesOf(fixture.db, saleId);
+
+  assert.throws(
+    () =>
+      returnSale(fixture.db, {
+        saleId,
+        items: [{ saleItemId: line.id, qty: 1 }],
+        reason: 'One loaf stale',
+        userId: fixture.manager,
+        refundMethod: 'CARD',
+      }),
+    /paid by card/i
+  );
+  assert.equal(fixture.db.prepare('SELECT COUNT(*) AS n FROM refunds').get().n, 0);
+  assert.equal(stockLevel(fixture.db, fixture.bread.id), -2, 'nothing came back');
+  fixture.db.close();
+});
+
+test('earlier card refunds reduce what can still go back on the card', () => {
+  const fixture = shop();
+  const saleId = completeSale(fixture.db, {
+    cart: addLine([], fixture.bread, 2),
+    payments: [
+      { method: 'CASH', amount_cents: 1000 },
+      { method: 'CARD', amount_cents: 2500 },
+    ],
+    userId: fixture.cashier,
+  });
+  const [line] = linesOf(fixture.db, saleId);
+  const back = {
+    saleId,
+    items: [{ saleItemId: line.id, qty: 1 }],
+    reason: 'One loaf stale',
+    userId: fixture.manager,
+    refundMethod: 'CARD',
+  };
+
+  returnSale(fixture.db, back);
+  assert.throws(() => returnSale(fixture.db, back), /paid by card/i);
+  assert.equal(fixture.db.prepare('SELECT COUNT(*) AS n FROM refunds').get().n, 1);
+  assert.equal(stockLevel(fixture.db, fixture.bread.id), -1, 'only one loaf came back');
+  fixture.db.close();
+});
+
 test('a card sale can be refunded in cash, and then the drawer pays it', () => {
   const fixture = shop();
   const saleId = sellOnCard(fixture);

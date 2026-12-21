@@ -129,6 +129,21 @@ export function returnSale(db, { saleId, items, reason, userId, refundMethod, no
     }
     const creditCents = creditShares.reduce((sum, row) => sum + row.cents, 0);
     const otherCents = amountCents - creditCents;
+    if (method === 'CARD') {
+      const cardPaid = payments
+        .filter((payment) => payment.method === 'CARD')
+        .reduce((sum, payment) => sum + payment.amount_cents, 0);
+      const cardRefunded = db
+        .prepare(
+          `SELECT COALESCE(SUM(amount_cents), 0) AS n
+             FROM refunds
+            WHERE sale_id = ? AND method = 'CARD'`
+        )
+        .get(saleId).n;
+      if (otherCents > cardPaid - cardRefunded) {
+        throw new Refusal('INVALID', t('returns.cardLimit'));
+      }
+    }
 
     const addRefund = db.prepare(
       `INSERT INTO refunds (sale_id, datetime, user_id, reason, amount_cents, method)

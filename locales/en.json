@@ -513,6 +513,7 @@
   "returns.nothing": "Nothing to return.",
   "returns.refundMethod": "Choose whether the money goes back as cash or on the card.",
   "returns.noCard": "Nothing on this sale was paid by card.",
+  "returns.cardLimit": "That is more than was paid by card. Put only the card part back on the machine.",
   "products.selfParent": "A product cannot be broken out of itself.",
   "products.packIsUnit": "Pack breaking is one level deep: that pack is already a broken unit.",
   "products.hasUnits": "Pack breaking is one level deep: that product is already broken into units.",
