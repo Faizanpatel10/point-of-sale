@@ -1,8 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import { openDatabase } from './lib/db.js';
-import { migrate } from './lib/migrate.js';
-import { startBackupSchedule, sealingPassphrase } from './lib/backup.js';
+import { startBackupSchedule, sealingPassphrase, migrateWithBackup } from './lib/backup.js';
 import { NOBODY, verifyPin } from './lib/pin.js';
 import { findUserByName } from './lib/users.js';
 import { createSession, destroySession, tokenFromRequest, userFromRequest } from './lib/session.js';
@@ -35,6 +34,7 @@ import { formatRands } from './lib/money.js';
 import { formatWhen, shopDate, shopTime } from './lib/when.js';
 import { listenLoopback } from './lib/listen.js';
 import { afterTillBind } from './lib/open-browser.js';
+import { duplicatePosts, DUPLICATE_WINDOW_MS } from './lib/duplicate-posts.js';
 
 const LOCAL_HOSTNAMES = ['127.0.0.1', 'localhost'];
 const MAX_FIELD_LENGTH = 1000;
@@ -52,7 +52,7 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = '.env' } = {}) {
+export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = '.env', duplicateWindowMs = DUPLICATE_WINDOW_MS } = {}) {
   // Each test boots a fresh app; the attempt count must not leak between them.
   // In the shop there is one createApp call for the life of the process.
   resetLoginThrottle();
@@ -165,6 +165,9 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = 
   // /login. There is no home page; the day starts by signing in.
   app.get('/', (request, response) => response.redirect('/login'));
 
+  // The same form twice in a moment is one action (see duplicate-posts.js).
+  app.use(duplicatePosts(db, { windowMs: duplicateWindowMs }));
+
   app.use('/products', productRoutes(db));
   const health = () => healthChecks({ db, backupDir, dataDir });
   app.use('/till', tillRoutes(db, health));
@@ -233,9 +236,20 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = 
     return response.redirect('/login');
   });
 
+  // Express's own 404 replaces the security headers with a bare policy.
+  // A missing page still has to refuse framing and foreign form posts.
+  app.use((request, response) => {
+    response.status(404).type('text').send('Not found');
+  });
+
   // A thrown database error used to dump a stack onto the till PC. The live
   // cart is still in memory; this page is only what they see instead of a crash.
   app.use((error, request, response, next) => {
+    // Refused while the body was still being read, before the bar's details
+    // exist, so the error page cannot be built and Express would print a stack.
+    if (error.type === 'entity.too.large') {
+      return response.status(413).type('text').send(t('security.fieldTooLong'));
+    }
     console.error(error);
     if (response.headersSent) return next(error);
     return response.status(500).render('error', { t });
@@ -246,7 +260,7 @@ export function createApp(db, { backupDir = 'backups', dataDir = '.', envPath = 
 
 if (import.meta.main) {
   const db = openDatabase(process.env.DB_PATH);
-  migrate(db, 'migrations');
+  migrateWithBackup(db, 'migrations', 'backups', sealingPassphrase(process.env.BACKUP_PASSPHRASE));
   startBackupSchedule(db, 'backups', { passphrase: () => sealingPassphrase(process.env.BACKUP_PASSPHRASE) });
   // Loopback only: the till browser runs on this PC. Listening on every
   // interface would put the catalogue and sales on the shop wifi.

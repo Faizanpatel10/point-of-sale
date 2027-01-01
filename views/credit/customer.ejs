@@ -45,7 +45,7 @@
           <input id="amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" autofocus />
         </div>
         <% if (canManage) { %>
-          <label><%= t('credit.paperDate') %> <input type="date" name="date" /></label>
+          <label><%= t('credit.paperDate') %> <input type="text" name="date" inputmode="numeric" autocomplete="off" /></label>
         <% } %>
         <button type="submit" class="pay"><%= t('credit.takePayment') %></button>
       </form>
@@ -59,7 +59,7 @@
           <span class="money-prefix" aria-hidden="true">R</span>
           <input id="charge-amount" class="money-box money-box--large" name="amount" inputmode="decimal" autocomplete="off" />
         </div>
-        <label><%= t('credit.paperDate') %> <input type="date" name="date" /></label>
+        <label><%= t('credit.paperDate') %> <input type="text" name="date" inputmode="numeric" autocomplete="off" /></label>
         <button type="submit" class="pay"><%= t('credit.addCredit') %></button>
       </form>
     </section>

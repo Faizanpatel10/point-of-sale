@@ -1,9 +1,29 @@
 node_modules/
+
+# Secrets and the shop's own data: never published
 .env
+.env.*
+!.env.example
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+*.enc
+*.part
 data/
-scratch/
 backups/
+
+# Generated output, logs and throwaway work
+scratch/
+playwright-report/
+test-results/
+test-results-scratch/
+blob-report/
+coverage/
+*.log
+
+# Local tool and OS files
 .claude/settings.local.json
+.cursor/
+.DS_Store
+Thumbs.db

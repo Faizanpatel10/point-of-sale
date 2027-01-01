@@ -7,6 +7,7 @@ import { createProduct } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
 import { addLine } from '../src/lib/cart.js';
 import { completeSale } from '../src/lib/sales.js';
+import { findOrCreateCustomer, deactivateCustomer, recordPayment } from '../src/lib/credit.js';
 import { receiptData, receiptText, receiptEscPos } from '../src/lib/receipt.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -44,7 +45,7 @@ test('receiptData assembles the whole sale, including who sold it', () => {
   assert.equal(data.cashier, 'Suraya');
   assert.equal(data.totalCents, 3500);
   assert.equal(data.lines.length, 1);
-  assert.deepEqual(data.payments, [{ method: 'CASH', amount_cents: 3500 }]);
+  assert.deepEqual(data.payments, [{ method: 'CASH', amount_cents: 3500, customer_name: null }]);
 });
 
 test('receiptData is null for a sale that never happened', () => {
@@ -195,4 +196,29 @@ test('a long address wraps instead of running off the paper', () => {
   }
   assert.match(text, /Azaadville/, 'and it is all still there');
   assert.match(text, /Gauteng/);
+});
+
+test('a credit sale names the customer, and deleting them keeps the name off the phone', () => {
+  const { db, userId, bread } = shop();
+  findOrCreateCustomer(db, { name: 'Thandi', phone: '0821234567', address: '12 Main Road' });
+  const saleId = completeSale(db, {
+    cart: addLine([], bread, 1),
+    payments: [{ method: 'CREDIT', amount_cents: 1750, customer_name: 'Thandi' }],
+    adjustments: [],
+    userId,
+  });
+
+  const before = receiptText(receiptData(db, saleId));
+  assert.match(before, /Credit Thandi/);
+  assert.doesNotMatch(before, /0821234567/);
+  assert.doesNotMatch(before, /12 Main Road/);
+
+  const customerId = db.prepare("SELECT id FROM customers WHERE name = 'Thandi'").get().id;
+  recordPayment(db, { customerId, amountCents: 1750, userId });
+  deactivateCustomer(db, customerId);
+
+  const after = receiptText(receiptData(db, saleId));
+  assert.match(after, /Credit Thandi/);
+  assert.doesNotMatch(after, /0821234567/);
+  assert.doesNotMatch(after, /12 Main Road/);
 });

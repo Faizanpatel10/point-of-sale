@@ -53,3 +53,21 @@ test('the restore script asks for the passphrase of a sealed USB backup', () => 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a missing sealed backup is refused before a passphrase is asked', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pos-restore-missing-'));
+  const dbPath = join(root, 'pos.db');
+
+  try {
+    const db = openDatabase(dbPath);
+    migrate(db, MIGRATIONS);
+    db.close();
+
+    const missing = run(root, dbPath, 'correct horse battery\n', join(root, 'no-such.db.enc'));
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /There is no backup at/);
+    assert.doesNotMatch(missing.stdout + missing.stderr, /Passphrase for the backup/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

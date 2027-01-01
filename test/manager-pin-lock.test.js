@@ -118,6 +118,7 @@ test('voiding a sale stops after five wrong manager PINs and says why', async ()
 
 test('a return stops after five wrong manager PINs and says why', async () => {
   const fixture = shop();
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 0 });
   const saleId = sold(fixture);
   const line = fixture.db.prepare('SELECT id FROM sale_items WHERE sale_id = ?').get(saleId);
   const { server, post } = await startApp(fixture.db);

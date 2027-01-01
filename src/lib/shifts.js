@@ -6,6 +6,18 @@ export function currentOpenShift(db) {
   return db.prepare('SELECT * FROM shifts WHERE closed_at IS NULL').get() ?? null;
 }
 
+// The cashed-up shift a moment fell inside, or null if it was in the shift
+// that is still open (or before shifts were kept). A cash-up is a signed-off
+// count, so what happened inside one is changed only by a new entry made
+// today, never by rewriting it.
+export function closedShiftAt(db, datetime) {
+  return (
+    db
+      .prepare('SELECT * FROM shifts WHERE closed_at IS NOT NULL AND opened_at <= ? AND closed_at >= ?')
+      .get(datetime, datetime) ?? null
+  );
+}
+
 export function expectedCash(db, { from, to, openingFloatCents }) {
   const cashTaken = db
     .prepare(

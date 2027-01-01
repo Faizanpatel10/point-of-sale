@@ -146,6 +146,11 @@ test('period and price-change report screens render for managers and refuse cash
     assert.match(period, /Gross profit|Gross margin/);
     assert.match(period, /Credit issued/);
     assert.match(period, /Supplier spend/);
+    assert.doesNotMatch(period, /Cash today/, 'a period is not one day');
+    assert.match(period, />Cash</);
+    assert.match(period, />Card</);
+    assert.match(period, />EFT</);
+    assert.match(period, />Credit</);
 
     const priceLog = await (await get(base, '/report/prices', ownerCookie)).text();
     assert.match(priceLog, /Bread/);

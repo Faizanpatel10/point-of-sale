@@ -10,6 +10,7 @@ import { completeSale } from '../src/lib/sales.js';
 import { openShift, closeShift } from '../src/lib/shifts.js';
 import { shopDayBounds } from '../src/lib/when.js';
 import { dailyReport } from '../src/lib/report.js';
+import { findOrCreateCustomer } from '../src/lib/credit.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -111,6 +112,7 @@ test('payments are split by method and adjustments by type', () => {
     userId: owner,
     now: onDay('2026-08-22T11:00:00'),
   });
+  findOrCreateCustomer(db, { name: 'Thandi' });
   completeSale(db, {
     cart: addLine([], MILK, 1),
     payments: [{ method: 'CREDIT', amount_cents: 2000, customer_name: 'Thandi' }],

@@ -184,7 +184,10 @@ export function tillRoutes(db, health) {
       // refuses teaches the cashier to distrust the screen.
       isOwner: userFromRequest(db, request)?.role === 'owner',
       canReport: ['owner', 'manager'].includes(userFromRequest(db, request)?.role),
-      results: search === '' ? [] : searchByName(db, search),
+      // A retired product still owns its barcode, so a scan goes to quick-add.
+      // Name search is how a cashier finds something to sell, and a deactivated
+      // line must not appear there as if it can still be rung up.
+      results: search === '' ? [] : searchByName(db, search).filter((product) => product.active === 1),
       tiles: listTiles(db),
       totalCents: cartTotal(cart),
       itemCount: lastSale && cart.length === 0 ? lastSale.itemCount : cartItemCount(cart),
@@ -609,7 +612,9 @@ export function tillRoutes(db, health) {
         // Cash closes the sale, so the cash amount rounds to the nearest 5c
         // and the difference is recorded as its own line — the drawer then
         // reconciles to the cent at cash-up.
-        payments.push({ method: 'CASH', amount_cents: roundedDue });
+        // Nothing is handed over for the last 1c or 2c: the rounding line
+        // alone closes it, and the database refuses a payment of nothing.
+        if (roundedDue > 0) payments.push({ method: 'CASH', amount_cents: roundedDue });
         if (due !== roundedDue) {
           adjustments.push({
             type: 'ROUNDING',

@@ -23,7 +23,7 @@ function checkedPhone(phone) {
   return phone;
 }
 
-export function findOrCreateCustomer(db, { name, phone = null, address = null, creditLimitCents = null }) {
+export function findOrCreateCustomer(db, { name, phone = null, address = null, creditLimitCents }) {
   const trimmed = String(name ?? '').trim();
   // Credit written against nobody is money the shop can never collect.
   if (trimmed === '') throw new Refusal('NAME_NEEDED', 'A credit sale needs a customer name');
@@ -35,10 +35,11 @@ export function findOrCreateCustomer(db, { name, phone = null, address = null, c
 
   if (existing) {
     // Taken off the book, then opened again: same page, but their old credit
-    // limit does not come back on its own — a cashier starts them at R0.
+    // limit does not come back on its own. Unless the caller says otherwise
+    // they start at R0, never with no ceiling.
     if (existing.active === 0) {
       db.prepare('UPDATE customers SET active = 1, credit_limit_cents = ? WHERE id = ?').run(
-        creditLimitCents,
+        creditLimitCents === undefined ? 0 : creditLimitCents,
         existing.id
       );
     }
@@ -58,7 +59,7 @@ export function findOrCreateCustomer(db, { name, phone = null, address = null, c
       `INSERT INTO customers (name, phone, address, credit_limit_cents, created_at)
        VALUES (?, ?, ?, ?, ?)`
     )
-    .run(trimmed, cleanPhone, cleanAddress, creditLimitCents, new Date().toISOString()).lastInsertRowid;
+    .run(trimmed, cleanPhone, cleanAddress, creditLimitCents ?? null, new Date().toISOString()).lastInsertRowid;
 }
 
 export function customerBalance(db, customerId) {

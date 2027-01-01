@@ -5,6 +5,7 @@ import { userFromRequest, destroySessionsFor, tokenFromRequest } from '../lib/se
 import { isLocked, recordFailure, clearFailures } from '../lib/login-throttle.js';
 import { isRefusal } from '../lib/refusal.js';
 import { t, normalizeLanguage } from '../lib/strings.js';
+import { recordAudit } from '../lib/audit.js';
 
 const ROLES = ['cashier', 'manager', 'owner'];
 
@@ -56,7 +57,8 @@ export function userRoutes(db) {
   });
 
   router.post('/', (request, response) => {
-    if (!ownerOr(request, response)) return undefined;
+    const owner = ownerOr(request, response);
+    if (!owner) return undefined;
 
     const name = String(request.body.name ?? '').trim();
     const role = String(request.body.role ?? '');
@@ -68,12 +70,20 @@ export function userRoutes(db) {
     const pinError = newPinError(request.body.pin, request.body.pin_again);
     if (pinError) return refuse(pinError);
 
+    let id;
     try {
-      createUser(db, { name, pin: String(request.body.pin), role, language });
+      id = createUser(db, { name, pin: String(request.body.pin), role, language });
     } catch (error) {
       if (!isRefusal(error, 'NAME_TAKEN')) throw error;
       return refuse(t('users.nameTaken'));
     }
+    recordAudit(db, {
+      userId: owner.id,
+      action: 'USER_ADDED',
+      entity: 'user',
+      entityId: id,
+      after: { name, role },
+    });
     return response.redirect('/users');
   });
 

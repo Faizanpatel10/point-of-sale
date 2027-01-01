@@ -122,7 +122,7 @@ test('a customer can be added with no phone number', async () => {
   }
 });
 
-test('a name already in the book opens that page rather than adding a second', async () => {
+test('a name already in the book is refused instead of opening a second page', async () => {
   const { db, cashier } = shop();
   const existing = findOrCreateCustomer(db, { name: 'Thandi' });
   recordCharge(db, { customerId: existing, amountCents: 5000, userId: cashier });
@@ -133,9 +133,11 @@ test('a name already in the book opens that page rather than adding a second', a
     const again = await post(base, '/credit', { name: 'thandi' }, cookie);
 
     // A book has one page per person. Two Thandi pages is how money goes
-    // missing.
+    // missing, and opening the old page would hide that the name was refused.
+    assert.equal(again.status, 400);
+    assert.match(await again.text(), /already in the book/);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 1);
-    assert.equal(again.headers.get('location'), `/credit/${existing}`);
+    assert.equal(db.prepare('SELECT SUM(amount_cents) AS n FROM customer_ledger').get().n, 5000);
   } finally {
     await stopApp(server, db);
   }

@@ -388,6 +388,9 @@ test('a manager can write in old paper credit with the day it really happened', 
     const cookie = await signIn(base, 'Nomsa', '2222');
     const page = await get(base, `/credit/${thandi}`, cookie);
     assert.match(page, /name="date"/);
+    // A date box that only accepts real days swallows 2026-02-30 and the
+    // charge is saved as today. The box has to hand that text to the till.
+    assert.match(page, /type="text" name="date"/);
 
     const took = await post(base, `/credit/${thandi}/charge`, { amount: '100.00', date: shopDaysAgo(40) }, cookie);
     const paid = await post(base, `/credit/${thandi}/payment`, { amount: '30.00', date: shopDaysAgo(35) }, cookie);
@@ -425,7 +428,7 @@ test('a date in the future or one that cannot be read is refused', async () => {
   try {
     const cookie = await signIn(base, 'Nomsa', '2222');
     const tomorrow = shopDaysAgo(-1);
-    for (const date of [tomorrow, '2026-13-45', 'last week']) {
+    for (const date of [tomorrow, '2026-02-30', '2026-13-45', 'last week']) {
       const refused = await post(base, `/credit/${thandi}/charge`, { amount: '100.00', date }, cookie);
       assert.equal(refused.status, 400, date);
     }

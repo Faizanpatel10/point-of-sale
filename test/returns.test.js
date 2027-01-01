@@ -11,8 +11,8 @@ import { createUser } from '../src/lib/users.js';
 import { addLine } from '../src/lib/cart.js';
 import { completeSale } from '../src/lib/sales.js';
 import { stockLevel } from '../src/lib/stock.js';
-import { customerBalance } from '../src/lib/credit.js';
-import { expectedCash } from '../src/lib/shifts.js';
+import { customerBalance, findOrCreateCustomer } from '../src/lib/credit.js';
+import { expectedCash, openShift } from '../src/lib/shifts.js';
 import { returnSale } from '../src/lib/returns.js';
 import { createApp } from '../src/server.js';
 
@@ -188,6 +188,7 @@ test('cash back comes out of the drawer; credit comes off the account', () => {
     'the loaf\'s cash went in and came back out'
   );
 
+  findOrCreateCustomer(fixture.db, { name: 'Thandi' });
   const creditId = completeSale(fixture.db, {
     cart: addLine([], fixture.bread, 1),
     payments: [{ method: 'CREDIT', amount_cents: 1750, customer_name: 'Thandi' }],
@@ -440,6 +441,7 @@ async function signIn(base, name, pin) {
 
 test('a manager can take a return at the counter, and a wrong PIN moves nothing', async () => {
   const fixture = shop();
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 0 });
   const saleId = sell(fixture, 2);
   const [line] = linesOf(fixture.db, saleId);
   const { server, base } = await startApp(fixture.db);
@@ -487,6 +489,7 @@ test('a manager can take a return at the counter, and a wrong PIN moves nothing'
 
 test('the return screen asks cash or card only when the sale was paid by card', async () => {
   const fixture = shop();
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 0 });
   const cashSale = sell(fixture, 1);
   const cardSale = sellOnCard(fixture);
   const [line] = linesOf(fixture.db, cardSale);
@@ -526,6 +529,8 @@ test('the return screen asks cash or card only when the sale was paid by card', 
 // hand back, and a wrong guess is a cash-up difference under their name.
 test('after a return the sale page says how much went back, and how', async () => {
   const fixture = shop();
+  openShift(fixture.db, { userId: fixture.cashier, openingFloatCents: 0 });
+  findOrCreateCustomer(fixture.db, { name: 'Thandi' });
   const saleId = completeSale(fixture.db, {
     cart: addLine([], fixture.bread, 2),
     payments: [

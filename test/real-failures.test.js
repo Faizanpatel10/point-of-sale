@@ -9,6 +9,7 @@ import { findOrCreateCustomer } from '../src/lib/credit.js';
 import { createProduct } from '../src/lib/products.js';
 import { addLine } from '../src/lib/cart.js';
 import { completeSale } from '../src/lib/sales.js';
+import { openShift } from '../src/lib/shifts.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -135,6 +136,7 @@ test('a read-only disk during a return is not shown as a typing mistake', async 
   const { db } = shop();
   const bread = createProduct(db, { name: 'Bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 });
   const ayesha = db.prepare("SELECT id FROM users WHERE name = 'Ayesha'").get().id;
+  openShift(db, { userId: ayesha, openingFloatCents: 0 });
   const saleId = completeSale(db, {
     cart: addLine([], { id: bread, name: 'Bread', sell_by: 'EACH', vat_code: 'ZER', price_cents: 1750 }, 1),
     payments: [{ method: 'CASH', amount_cents: 1750 }],

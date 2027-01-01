@@ -37,6 +37,9 @@
                   <%= formatRands(entry.before.price_cents) %> → <%= formatRands(entry.after.price_cents) %>
                 <% } else if (entry.action === 'VOID') { %>
                   <%= entry.after.sale_number %> — <%= entry.after.reason %>
+                <% } else if (entry.action === 'RETURN_CLOSED_SHIFT') { %>
+                  <%= entry.after.sale_number %> — <%= formatRands(entry.after.amount_cents) %> — <%= entry.after.reason %>
+                  — <a href="/shift/<%= entry.after.shift_id %>"><%= t('audit.openCashUp') %></a>
                 <% } else if (entry.action === 'DISCOUNT' || entry.action === 'GIVEAWAY') { %>
                   <%= formatRands(entry.after.amount_cents) %><% if (entry.after.reason) { %> — <%= entry.after.reason %><% } %>
                 <% } else if (entry.action === 'CREDIT_LIMIT') { %>

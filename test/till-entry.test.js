@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { openDatabase } from '../src/lib/db.js';
 import { migrate } from '../src/lib/migrate.js';
-import { createProduct, addBarcode } from '../src/lib/products.js';
+import { createProduct, addBarcode, deactivateProduct } from '../src/lib/products.js';
 import { createUser } from '../src/lib/users.js';
 import { openShift } from '../src/lib/shifts.js';
 import { createApp } from '../src/server.js';
@@ -365,6 +365,50 @@ test('an open-price line can be multiplied too', async () => {
     });
 
     assert.match(await page(base), /id="total"[\s\S]{0,80}?R90\.00/);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('till name search does not offer a deactivated product', async () => {
+  const { db, milk } = shop();
+  deactivateProduct(db, milk);
+  const { server, base } = await startApp(db);
+
+  try {
+    const html = await page(base, '/till?q=milk');
+    assert.doesNotMatch(html, /Milk 1L/, 'a deactivated product is not found when searched');
+    assert.match(await page(base, '/till?q=bread'), /Brown bread/, 'an active match still appears');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// Cash cannot be handed over in 1c or 2c, so the cash line for the last cent or
+// two is R0.00 and the whole of it is the rounding adjustment. That used to
+// reach the database as a payment of nothing, which it refuses, and the
+// cashier saw "could not save" for an ordinary card-plus-cash sale.
+test('cash for the last 1c or 2c closes the sale with a rounding adjustment and no empty payment', async () => {
+  const { db } = shop();
+  const { server, base } = await startApp(db);
+
+  try {
+    const post = (path, fields) =>
+      fetch(`${base}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: signedIn },
+        body: new URLSearchParams(fields),
+        redirect: 'manual',
+      });
+
+    await enter(base, '17.52');
+    await post('/till/pay', { method: 'CARD', amount: '17.50', card_ok: '1' });
+    const response = await post('/till/pay', { method: 'CASH', amount: '1' });
+
+    assert.equal(response.status, 302, 'the sale is saved, not a 500');
+    assert.deepEqual(db.prepare('SELECT total_cents FROM sales').all(), [{ total_cents: 1752 }]);
+    assert.deepEqual(db.prepare('SELECT method, amount_cents FROM payments').all(), [{ method: 'CARD', amount_cents: 1750 }]);
+    assert.deepEqual(db.prepare('SELECT type, amount_cents FROM adjustments').all(), [{ type: 'ROUNDING', amount_cents: 2 }]);
   } finally {
     await stopApp(server, db);
   }

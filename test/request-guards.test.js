@@ -61,6 +61,21 @@ test('pages say nothing about the server and cannot be framed by another site', 
   }
 });
 
+test('a missing page keeps the same framing and form protections as a real page', async () => {
+  const db = shop();
+  const { server, port } = await startApp(db);
+
+  try {
+    const missing = await send(port, { path: '/no-such-page' });
+    assert.equal(missing.status, 404);
+    assert.ok(missing.headers['content-security-policy'].includes("frame-ancestors 'none'"));
+    assert.ok(missing.headers['content-security-policy'].includes("form-action 'self'"));
+    assert.equal(missing.headers['x-frame-options'], 'DENY');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 // A web page opened on the till PC can point its own domain at 127.0.0.1
 // (DNS rebinding) and then talk to the till as if it were that site.
 test('a request addressed to any other site name is refused', async () => {
@@ -245,3 +260,27 @@ test('views have no inline scripts, inline event handlers, or unescaped variable
   }
 });
 
+
+// This used to reach the 500 page before the bar's details had been worked
+// out, so the page itself threw and the browser was handed a stack trace with
+// the server's file paths in it.
+test('a form bigger than the body limit is refused in a sentence, not with a stack trace', async () => {
+  const db = shop();
+  const { server, port } = await startApp(db);
+
+  try {
+    const big = `csv=${'x'.repeat(1_100_000)}`;
+    const response = await send(port, {
+      method: 'POST',
+      path: '/login',
+      headers: { 'content-type': FORM, 'content-length': String(big.length) },
+      body: big,
+    });
+
+    assert.equal(response.status, 413);
+    assert.match(response.text, /far too long/);
+    assert.doesNotMatch(response.text, /node_modules|ReferenceError|\.ejs/);
+  } finally {
+    await stopApp(server, db);
+  }
+});

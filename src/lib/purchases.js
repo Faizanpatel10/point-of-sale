@@ -1,5 +1,5 @@
 import { Refusal } from './refusal.js';
-import { addPercentage } from './money.js';
+import { addPercentage, formatRands } from './money.js';
 import { changeProductPrice } from './prices.js';
 import { shopDayBounds } from './when.js';
 import { t } from './strings.js';
@@ -65,7 +65,27 @@ export function recordPurchase(
   const supplier = db.prepare('SELECT id, name FROM suppliers WHERE id = ?').get(supplierId);
   if (!supplier) throw new Refusal('INVALID', t('purchases.supplierNeeded'));
 
+  // Checked inside the transaction that writes, so two copies of one
+  // invoice cannot both pass. Capitals and spaces are ignored because the
+  // number is copied off paper by different people; another supplier's
+  // invoice with the same number is a different invoice.
+  const sameNumber = (text) => String(text).replace(/\s+/g, '').toLowerCase();
   const write = db.transaction(() => {
+    const earlier = db
+      .prepare(
+        `SELECT purchases.invoice_number, purchases.date, purchases.total_cents, users.name AS user_name
+           FROM purchases JOIN users ON users.id = purchases.captured_by
+          WHERE purchases.supplier_id = ?`
+      )
+      .all(supplier.id)
+      .find((row) => sameNumber(row.invoice_number) === sameNumber(invoice));
+    if (earlier) {
+      throw new Refusal(
+        'INVALID',
+        `${t('purchases.duplicateInvoice')} ${supplier.name}, ${earlier.invoice_number}, ${earlier.date}, ${formatRands(earlier.total_cents)}, ${earlier.user_name}. ${t('purchases.duplicateInvoiceHelp')}`
+      );
+    }
+
     const resolved = items.map((item) => {
       const product = db
         .prepare(

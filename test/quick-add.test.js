@@ -172,7 +172,7 @@ test('a cashier brings a product back at its old price, but cannot change the pr
   addBarcode(db, id, '6009999999999');
   db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
   const { server, base, cookie } = await startApp(db);
-  const fields = { barcode: '6009999999999', name: 'Retired cooldrink', cost: '11.00', vat_code: 'STD' };
+  const fields = { barcode: '6009999999999', name: 'Retired cooldrink', cost: '0.00', vat_code: 'STD' };
 
   try {
     const refused = await quickAdd(base, { ...fields, price: '9.00' }, cookie);
@@ -184,6 +184,55 @@ test('a cashier brings a product back at its old price, but cannot change the pr
     assert.equal(same.status, 302);
     assert.deepEqual(db.prepare('SELECT price_cents, active FROM products').get(), { price_cents: 1500, active: 1 });
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM price_history').get().n, 0);
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// The same second door, for the name and the cost: the edit form is for
+// managers, and the cost is what profit is worked out from.
+test('a cashier bringing a product back cannot rename it or change its cost', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, { name: 'Retired cooldrink', sell_by: 'EACH', vat_code: 'STD', price_cents: 1500, cost_cents: 1100 });
+  addBarcode(db, id, '6009999999999');
+  db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
+  const { server, base, cookie } = await startApp(db);
+  const fields = { barcode: '6009999999999', name: 'Retired cooldrink', cost: '11.00', price: '15.00', vat_code: 'STD' };
+  const row = () => db.prepare('SELECT name, cost_cents, active FROM products').get();
+
+  try {
+    const renamed = await quickAdd(base, { ...fields, name: 'Something else' }, cookie);
+    assert.equal(renamed.status, 400);
+    assert.match(await renamed.text(), /A cashier cannot change the name or cost/);
+    assert.deepEqual({ ...row() }, { name: 'Retired cooldrink', cost_cents: 1100, active: 0 });
+
+    const cheaper = await quickAdd(base, { ...fields, cost: '1.00' }, cookie);
+    assert.equal(cheaper.status, 400);
+    assert.deepEqual({ ...row() }, { name: 'Retired cooldrink', cost_cents: 1100, active: 0 });
+
+    const same = await quickAdd(base, fields, cookie);
+    assert.equal(same.status, 302);
+    assert.deepEqual({ ...row() }, { name: 'Retired cooldrink', cost_cents: 1100, active: 1 });
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+test('a manager bringing a product back can still correct its name and cost', async () => {
+  const db = freshDatabase();
+  const id = createProduct(db, { name: 'Retired cooldrink', sell_by: 'EACH', vat_code: 'STD', price_cents: 1500, cost_cents: 1100 });
+  addBarcode(db, id, '6009999999999');
+  db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
+  const { server, base, cookie } = await startApp(db, ['Nomsa', '2648']);
+
+  try {
+    const response = await quickAdd(
+      base,
+      { barcode: '6009999999999', name: 'Cooldrink 500ml', cost: '12.00', price: '15.00', vat_code: 'STD' },
+      cookie
+    );
+    assert.equal(response.status, 302);
+    assert.deepEqual({ ...db.prepare('SELECT name, cost_cents, active FROM products').get() }, { name: 'Cooldrink 500ml', cost_cents: 1200, active: 1 });
   } finally {
     await stopApp(server, db);
   }
@@ -223,6 +272,45 @@ test('POST /products/quick-add saves a product without a VAT choice', async () =
 
     assert.equal(response.status, 302);
     assert.equal(db.prepare('SELECT vat_code FROM products').get().vat_code, 'ZER');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
+// Bringing a product back at the till shows name, cost and price only. Saving
+// that form must not quietly rewrite the fields it never showed: a weighed
+// product turned into a per-item one would read its grams as units, and the
+// category and translated names would be gone.
+test('bringing a retired product back keeps what the form never showed', async () => {
+  const db = freshDatabase();
+  db.prepare("INSERT INTO categories (name) VALUES ('Fruit and veg')").run();
+  const categoryId = db.prepare("SELECT id FROM categories WHERE name = 'Fruit and veg'").get().id;
+  const id = createProduct(db, {
+    name: 'Tomatoes',
+    name_gu: 'ટામેટા',
+    name_hi: 'टमाटर',
+    category_id: categoryId,
+    sell_by: 'WEIGHT',
+    vat_code: 'ZER',
+    price_cents: 3550,
+    cost_cents: 2000,
+  });
+  addBarcode(db, id, '6008888888888');
+  db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(id);
+  const { server, base, cookie } = await startApp(db, ['Nomsa', '2648']);
+
+  try {
+    const response = await quickAdd(
+      base,
+      { barcode: '6008888888888', name: 'Tomatoes', cost: '20.00', price: '35.50' },
+      cookie
+    );
+    assert.equal(response.status, 302);
+
+    assert.deepEqual(
+      db.prepare('SELECT name_gu, name_hi, category_id, sell_by, price_cents, active FROM products').get(),
+      { name_gu: 'ટામેટા', name_hi: 'टमाटर', category_id: categoryId, sell_by: 'WEIGHT', price_cents: 3550, active: 1 }
+    );
   } finally {
     await stopApp(server, db);
   }

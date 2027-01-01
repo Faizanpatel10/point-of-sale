@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encryptBackup, MIN_PASSPHRASE } from './usb-backup.js';
 import { setEnvValue } from './env-file.js';
+import { migrate } from './migrate.js';
 import { Refusal } from './refusal.js';
 import { t } from './strings.js';
 
@@ -48,6 +49,17 @@ export function backupDatabase(db, directory, now = new Date(), passphrase = nul
   writeFileSync(`${sealedPath}.part`, encryptBackup(plain, passphrase));
   renameSync(`${sealedPath}.part`, sealedPath);
   return sealedPath;
+}
+
+// A migration cannot be undone, so an upgrade of a database that holds a
+// shop's sales is preceded by a copy of it as it stands. The copy goes in its
+// own folder so the hourly schedule and the health light never mistake it for
+// one of theirs. If it cannot be made the upgrade does
+// not run, and the till does not start on a half-known state.
+export function migrateWithBackup(db, directory, backupDirectory, passphrase) {
+  migrate(db, directory, {
+    beforeUpgrade: () => backupDatabase(db, join(backupDirectory, 'pre-upgrade'), new Date(), passphrase),
+  });
 }
 
 // The last scheduled backup that failed, per backup folder, until the next

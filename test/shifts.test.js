@@ -1,3 +1,4 @@
+import { findOrCreateCustomer } from '../src/lib/credit.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -84,6 +85,7 @@ test('card and credit do not count as cash in the drawer', () => {
     userId: fixture.cashier,
     now: new Date('2026-08-22T08:00:00.000Z'),
   });
+  findOrCreateCustomer(fixture.db, { name: 'Thandi' });
   completeSale(fixture.db, {
     cart: addLine([], fixture.bread, 1),
     payments: [

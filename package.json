@@ -10,6 +10,9 @@
     "test": "node --test",
     "dev": "node src/server.js",
     "start": "node src/server.js",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:report": "playwright show-report",
     "install-autostart": "node scripts/install-autostart.mjs",
     "backup-db": "node scripts/backup-db.mjs",
     "restore-db": "node scripts/restore-db.mjs",
@@ -27,5 +30,8 @@
     "dotenv": "^17.4.2",
     "ejs": "^6.0.1",
     "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

@@ -114,7 +114,7 @@ export function breakPack(db, { childProductId, packs, userId, now = new Date() 
   db.transaction(() => {
     addMovement(db, {
       productId: parent.id,
-      type: 'ADJUSTMENT',
+      type: 'BREAK_PACK',
       qtyChange: -count,
       reason: `Opened for ${child.name} (${count} × ${child.units_per_parent})`,
       userId,
@@ -122,7 +122,7 @@ export function breakPack(db, { childProductId, packs, userId, now = new Date() 
     });
     addMovement(db, {
       productId: child.id,
-      type: 'ADJUSTMENT',
+      type: 'BREAK_PACK',
       qtyChange: looseUnits,
       reason: `Opened ${count} × ${parent.name}`,
       userId,

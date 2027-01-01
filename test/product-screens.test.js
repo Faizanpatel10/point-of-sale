@@ -194,6 +194,26 @@ test('the product list shows cost per unit for a linked product', async () => {
   }
 });
 
+test('the product list shows the cost entered on an ordinary product', async () => {
+  const db = freshDatabase();
+  createProduct(db, {
+    name: 'Brown bread',
+    sell_by: 'EACH',
+    vat_code: 'ZER',
+    price_cents: 1750,
+    cost_cents: 1400,
+  });
+  const { server, base, cookie } = await startApp(db);
+
+  try {
+    const html = await (await get(base, `/products`, cookie)).text();
+
+    assert.match(html, /R14\.00/, 'the cost typed on the product form is visible on the list');
+  } finally {
+    await stopApp(server, db);
+  }
+});
+
 // The person entering stock is a shopkeeper, not a developer: the pack field
 // has to read as a question they can answer without knowing the jargon.
 // Everything below the fold on the form, and the marker that opens it.

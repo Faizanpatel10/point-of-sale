@@ -8,6 +8,7 @@
 //   npm run restore-db E:\spaza-backups\pos-2026-08-22-1805.db.enc
 //   npm run restore-db backups/pos-2026-08-22-1510.db.enc
 import 'dotenv/config';
+import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { restoreDatabase } from '../src/lib/restore.js';
 import { sealingPassphrase } from '../src/lib/backup.js';
@@ -31,6 +32,11 @@ if (!backupPath) {
   console.error('Which backup? For example:');
   console.error('  npm run restore-db backups/pos-2026-08-22-1510.db');
   console.error('Close the till before restoring.');
+  process.exit(1);
+}
+
+if (!existsSync(backupPath)) {
+  console.error(`There is no backup at ${backupPath}`);
   process.exit(1);
 }
 

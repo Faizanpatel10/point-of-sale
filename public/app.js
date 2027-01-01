@@ -73,6 +73,28 @@
     }
   }
 
+  // A second tap on a form that is still waiting for its answer would send a
+  // second copy, and the server saves both: a payment taken twice, stock
+  // received twice. The till's own forms are left alone, because a scanner
+  // fires one after another on purpose and those are checked by the server.
+  document.addEventListener('submit', function (event) {
+    var form = event.target;
+    var action = form.getAttribute('action') || '';
+    if (form.method !== 'post' || action.indexOf('/till') === 0) return;
+    if (form.dataset.sending) {
+      event.preventDefault();
+      return;
+    }
+    form.dataset.sending = '1';
+    // A failed request must not leave the form dead until the page is reloaded.
+    setTimeout(function () { delete form.dataset.sending; }, 10000);
+  });
+  window.addEventListener('pageshow', function () {
+    document.querySelectorAll('form[data-sending]').forEach(function (form) {
+      delete form.dataset.sending;
+    });
+  });
+
   // Product form: the units-per-pack field only means anything once a pack is chosen.
   var parentSelect = document.getElementById('parent-select');
   var unitsRow = document.getElementById('units-row');

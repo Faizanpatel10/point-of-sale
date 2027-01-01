@@ -10,7 +10,7 @@ import { openShift } from '../src/lib/shifts.js';
 import { addLine } from '../src/lib/cart.js';
 import { completeSale, voidSale } from '../src/lib/sales.js';
 import { stockLevel } from '../src/lib/stock.js';
-import { customerBalance, customerLedger } from '../src/lib/credit.js';
+import { customerBalance, customerLedger, findOrCreateCustomer } from '../src/lib/credit.js';
 import { createApp } from '../src/server.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', 'migrations');
@@ -38,13 +38,15 @@ const sell = ({ db, cashier, bread }, quantity = 2) =>
   });
 
 // The same two loaves, written to a name in the book instead of paid for.
-const sellOnAccount = ({ db, cashier, bread }, name = 'Thandi') =>
-  completeSale(db, {
+const sellOnAccount = ({ db, cashier, bread }, name = 'Thandi') => {
+  findOrCreateCustomer(db, { name });
+  return completeSale(db, {
     cart: addLine([], bread, 2),
     payments: [{ method: 'CREDIT', amount_cents: 3500, customer_name: name }],
     adjustments: [],
     userId: cashier,
   });
+};
 
 const onlyCustomer = (db) => db.prepare('SELECT id FROM customers').get().id;
 
@@ -176,7 +178,9 @@ test('a sale can only be voided once', async () => {
     const cookie = await signIn(base, 'Suraya', '1111');
     await post(base, `/sales/${saleId}/void`, GOOD, cookie);
 
-    const again = await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+    // From a second sign-in, so it is the database refusing and not the
+    // server's repeated-request guard answering the same screen twice.
+    const again = await post(base, `/sales/${saleId}/void`, GOOD, await signIn(base, 'Suraya', '1111'));
 
     assert.equal(again.status, 400);
     // Twice would return the stock twice and invent goods out of nothing.
@@ -374,7 +378,7 @@ test('a credit sale cannot be reversed twice', async () => {
   try {
     const cookie = await signIn(base, 'Suraya', '1111');
     await post(base, `/sales/${saleId}/void`, GOOD, cookie);
-    const again = await post(base, `/sales/${saleId}/void`, GOOD, cookie);
+    const again = await post(base, `/sales/${saleId}/void`, GOOD, await signIn(base, 'Suraya', '1111'));
 
     assert.equal(again.status, 400);
     // Twice would leave the shop owing the customer money they never paid.
@@ -430,10 +434,13 @@ test('two void requests in flight still reverse the account once', async () => {
   const { server, base } = await startApp(fixture.db);
 
   try {
+    // Two sign-ins: two tills. The same screen tapped twice is answered by the
+    // repeated-request guard before it gets this far.
     const cookie = await signIn(base, 'Suraya', '1111');
+    const other = await signIn(base, 'Suraya', '1111');
     const [first, second] = await Promise.all([
       post(base, `/sales/${saleId}/void`, GOOD, cookie),
-      post(base, `/sales/${saleId}/void`, GOOD, cookie),
+      post(base, `/sales/${saleId}/void`, GOOD, other),
     ]);
 
     const statuses = [first.status, second.status].sort();
@@ -472,6 +479,7 @@ test('a refused void leaves the debt exactly where it was', async () => {
 // credit part comes back off the book.
 test('a split sale reverses only what went on the account', async () => {
   const fixture = shop();
+  findOrCreateCustomer(fixture.db, { name: 'Thandi' });
   const saleId = completeSale(fixture.db, {
     cart: addLine([], fixture.bread, 2),
     payments: [

@@ -40,7 +40,13 @@ export function receiptData(db, saleId) {
       )
       .all(saleId),
     payments: db
-      .prepare('SELECT method, amount_cents FROM payments WHERE sale_id = ? ORDER BY id')
+      .prepare(
+        `SELECT payments.method, payments.amount_cents, customers.name AS customer_name
+           FROM payments
+           LEFT JOIN customers ON customers.id = payments.customer_id
+          WHERE payments.sale_id = ?
+          ORDER BY payments.id`
+      )
       .all(saleId),
     adjustments: db
       .prepare('SELECT type, amount_cents, reason FROM adjustments WHERE sale_id = ? ORDER BY id')
@@ -89,6 +95,10 @@ export function receiptText(rawData, { width = rawData.widthColumns ?? 32, chang
     voidReason: rawData.voidReason && plain(rawData.voidReason),
     cashier: plain(rawData.cashier),
     lines: rawData.lines.map((line) => ({ ...line, description: plain(line.description) })),
+    payments: rawData.payments.map((payment) => ({
+      ...payment,
+      customer_name: payment.customer_name && plain(payment.customer_name),
+    })),
   };
   const divider = '-'.repeat(width);
   const centre = (text) => text.padStart(Math.floor((width + text.length) / 2));
@@ -126,7 +136,10 @@ export function receiptText(rawData, { width = rawData.widthColumns ?? 32, chang
     out.push(row(TYPE_LABELS[adjustment.type], signedRands(adjustment.amount_cents)));
   }
   for (const payment of data.payments) {
-    out.push(row(METHOD_LABELS[payment.method], formatRands(payment.amount_cents)));
+    const label = payment.method === 'CREDIT' && payment.customer_name
+      ? `Credit ${payment.customer_name}`
+      : METHOD_LABELS[payment.method];
+    out.push(row(label, formatRands(payment.amount_cents)));
   }
   if (changeCents !== null) out.push(row('Change', formatRands(changeCents)));
   out.push(divider);

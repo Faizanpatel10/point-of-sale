@@ -100,6 +100,15 @@ test('the owner adds a person, who can then sign in with their own PIN', async (
     assert.equal(added.status, 302);
     const thabo = await post(base, '/login', { name: 'Thabo', pin: '5729' });
     assert.equal(thabo.headers.get('location'), '/till');
+
+    const logged = db.prepare("SELECT action, after FROM audit_log WHERE action = 'USER_ADDED'").get();
+    assert.equal(logged.action, 'USER_ADDED');
+    assert.deepEqual(JSON.parse(logged.after), { name: 'Thabo', role: 'cashier' });
+    assert.doesNotMatch(logged.after, /5729/);
+    const audit = await (await get(base, '/audit', cookie)).text();
+    assert.match(audit, /Person added/);
+    assert.match(audit, /Thabo/);
+    assert.doesNotMatch(audit, /5729/);
   } finally {
     await stopApp(server, db);
   }

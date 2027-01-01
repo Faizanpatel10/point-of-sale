@@ -184,10 +184,13 @@ export function creditRoutes(db) {
       }
     }
 
+    // The till may open a name it already knows. This form is how a second
+    // page for the same person gets started, so an active name stops here.
+    const taken = db.prepare('SELECT id FROM customers WHERE name = ? AND active = 1').get(name);
+    if (taken) return showForm(400, t('credit.nameTaken'));
+
     let customerId;
     try {
-      // The same call the till uses, so a name already in the book opens that
-      // page instead of starting a second one for the same person.
       // Opened by a cashier, the account gives no credit until a manager sets
       // a limit: a blank limit would otherwise be credit with no ceiling.
       customerId = findOrCreateCustomer(db, {

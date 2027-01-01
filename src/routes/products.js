@@ -294,20 +294,25 @@ export function productRoutes(db) {
       // price to be confirmed, so bring it back at the price that was typed.
       // A new price answers to the same rule and record as the edit form.
       const user = userFromRequest(db, request);
-      if (fields.price_cents !== existing.price_cents && user.role === 'cashier') {
+      // The name and cost are the manager's too: the form shows them filled in,
+      // so a cashier who changes one has typed over it on purpose.
+      const detailsChanged = fields.name !== existing.name || fields.cost_cents !== existing.cost_cents;
+      if (user.role === 'cashier' && (fields.price_cents !== existing.price_cents || detailsChanged)) {
         return response.status(400).render('products/quick-add', {
           barcode,
           existing,
           returnTo: request.body.return === 'till' ? 'till' : '',
-          error: t('products.priceLocked'),
+          error: fields.price_cents !== existing.price_cents ? t('products.priceLocked') : t('products.detailsLocked'),
           values: request.body,
           formatRands,
           t,
         });
       }
       db.transaction(() => {
-        const { price_cents, ...rest } = fields;
-        updateProduct(db, existing.id, rest);
+        // Only what the form showed. The rest of the product (weighed or not,
+        // category, translated names) is not on the form and stays as it was.
+        const { price_cents, name, cost_cents } = fields;
+        updateProduct(db, existing.id, { name, cost_cents });
         changeProductPrice(db, existing.id, price_cents, user.id);
         reactivateProduct(db, existing.id);
       })();
@@ -443,8 +448,7 @@ export function productRoutes(db) {
     const includeDeactivated = request.query.deactivated === '1';
     const products = listProducts(db, search, includeDeactivated).map((product) => ({
       ...product,
-      // Only meaningful for a product broken out of a pack.
-      unitCostCents: product.parent_product_id ? costPerChildUnit(db, product.id) : null,
+      unitCostCents: product.parent_product_id ? costPerChildUnit(db, product.id) : product.cost_cents,
     }));
     response.render('products/list', {
       products,

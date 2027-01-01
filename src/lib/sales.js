@@ -3,6 +3,8 @@ import { isBalanced } from './payment.js';
 import { findOrCreateCustomer, recordCharge, recordReversal, customerBalance, wouldExceedLimit } from './credit.js';
 import { recordAudit } from './audit.js';
 import { Refusal } from './refusal.js';
+import { closedShiftAt } from './shifts.js';
+import { t } from './strings.js';
 // The next sale number, zero padded so the receipts sort and read the way a
 // shopkeeper expects. Read inside the same transaction that writes the sale,
 // so two sales cannot pick the same number.
@@ -98,9 +100,12 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
         // The customer is created here rather than when the button was
         // pressed, so a sale that is abandoned leaves no name in the book.
         // findOrCreateCustomer refuses an empty name.
+        // A name that is new, or was taken off the book, opens at R0: the
+        // limit is for a manager to give, not for the till to leave open.
         customerId = findOrCreateCustomer(db, {
           name: payment.customer_name,
           phone: payment.customer_phone,
+          creditLimitCents: 0,
         });
       }
 
@@ -112,7 +117,9 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
       if (customerId !== null) {
         // Checked here, against the balance as this transaction sees it, so a
         // second credit part or a charge made since Credit was pressed counts.
-        if (payment.over_limit_by == null && wouldExceedLimit(db, customerId, payment.amount_cents)) {
+        // The manager who opened the account has already stood at the till for
+        // this charge, so that one entry covers the R0 it starts with.
+        if (payment.over_limit_by == null && payment.new_account_by == null && wouldExceedLimit(db, customerId, payment.amount_cents)) {
           throw new Refusal('OVER_LIMIT', 'A credit charge would pass the customer limit without a manager');
         }
         if (payment.over_limit_by != null) {
@@ -138,7 +145,12 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
             action: 'CREDIT_NEW_ACCOUNT',
             entity: 'sale',
             entityId: saleId,
-            after: { sale_number: saleNumber, name: payment.customer_name, amount_cents: payment.amount_cents },
+            after: {
+              sale_number: saleNumber,
+              name: payment.customer_name,
+              amount_cents: payment.amount_cents,
+              limit_cents: db.prepare('SELECT credit_limit_cents FROM customers WHERE id = ?').get(customerId).credit_limit_cents,
+            },
             now,
           });
         }
@@ -147,6 +159,7 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
           amountCents: payment.amount_cents,
           saleId,
           userId,
+          now,
         });
       }
     }
@@ -189,13 +202,21 @@ export function completeSale(db, { cart, payments, adjustments = [], userId, now
 // UPDATE did not take the row, nothing else may be written either.
 export function voidSale(db, { saleId, reason, userId, now = new Date() }) {
   const when = typeof now === 'string' ? now : now.toISOString();
-  const sale = db.prepare('SELECT id, sale_number FROM sales WHERE id = ?').get(saleId);
+  const sale = db.prepare('SELECT id, sale_number, datetime FROM sales WHERE id = ?').get(saleId);
   if (!sale) return false;
 
   return db.transaction(() => {
     // Goods already brought back were already paid out. A void on top would
     // pay them out again and put the same stock back twice.
     if (db.prepare('SELECT 1 FROM refunds WHERE sale_id = ?').get(sale.id)) return false;
+
+    // A void would take the sale out of a count somebody already signed off,
+    // while the cash that goes back to the customer leaves today's drawer.
+    // A return does both honestly, in today's shift.
+    const stillComplete = db.prepare("SELECT 1 FROM sales WHERE id = ? AND status = 'COMPLETE'").get(sale.id);
+    if (stillComplete && closedShiftAt(db, sale.datetime)) {
+      throw new Refusal('INVALID', t('sales.voidClosedShift'));
+    }
 
     const updated = db
       .prepare(

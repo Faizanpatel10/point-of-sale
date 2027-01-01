@@ -10,6 +10,7 @@ import { formatStockQty } from '../lib/stock.js';
 import { userFromRequest } from '../lib/session.js';
 import { t } from '../lib/strings.js';
 import { shopDate, shopTime, shopDayBounds } from '../lib/when.js';
+import { currentOpenShift } from '../lib/shifts.js';
 
 // Change is passed in the address only for the freshly completed sale, and
 // only digits are accepted: a reprint has no change to show, and a crafted
@@ -156,6 +157,11 @@ export function salesRoutes(db) {
       return showReturn(response, { sale, error: t('sales.returnReasonNeeded'), status: 400 });
     }
 
+    // Cash handed back has to come out of a drawer that is being counted.
+    if (!currentOpenShift(db)) {
+      return showReturn(response, { sale, error: t('sales.returnNoShift'), status: 400 });
+    }
+
     const refundMethod = String(request.body.refund_method ?? '');
     if (paidByCard(sale.id) && refundMethod !== 'CASH' && refundMethod !== 'CARD') {
       return showReturn(response, { sale, error: t('sales.refundMethodNeeded'), status: 400 });
@@ -221,7 +227,14 @@ export function salesRoutes(db) {
 
     // The UPDATE inside voidSale is the gate. A SELECT of VOID here would
     // miss two callers who both still saw COMPLETE.
-    if (!voidSale(db, { saleId: sale.id, reason, userId: managerId })) {
+    let voided;
+    try {
+      voided = voidSale(db, { saleId: sale.id, reason, userId: managerId });
+    } catch (error) {
+      if (!isRefusal(error)) throw error;
+      return response.status(400).render('sales/void-refused', { sale, message: error.message, t });
+    }
+    if (!voided) {
       const returned = db.prepare('SELECT 1 FROM refunds WHERE sale_id = ?').get(sale.id);
       const message = returned ? t('sales.voidAfterReturn') : t('sales.alreadyVoid');
       return response.status(400).render('sales/void-refused', { sale, message, t });

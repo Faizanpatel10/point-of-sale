@@ -1,5 +1,7 @@
 import { lineTotalFor } from './cart.js';
 import { recordReversal } from './credit.js';
+import { recordAudit } from './audit.js';
+import { closedShiftAt } from './shifts.js';
 import { Refusal } from './refusal.js';
 import { t } from './strings.js';
 
@@ -183,6 +185,21 @@ export function returnSale(db, { saleId, items, reason, userId, refundMethod, no
 
     for (const share of creditShares) {
       recordReversal(db, { customerId: share.customerId, amountCents: share.cents, saleId, userId });
+    }
+
+    // The refund belongs to today's shift, the sale to one already cashed up.
+    // This line is the link between them, so a difference between the two
+    // counts can be traced without anyone's closed count being rewritten.
+    const closedShift = closedShiftAt(db, sale.datetime);
+    if (closedShift) {
+      recordAudit(db, {
+        userId,
+        action: 'RETURN_CLOSED_SHIFT',
+        entity: 'sale',
+        entityId: sale.id,
+        after: { sale_number: sale.sale_number, shift_id: closedShift.id, amount_cents: amountCents, reason: why },
+        now: when,
+      });
     }
 
     return { id: refundId, amount_cents: amountCents, method: otherCents > 0 ? method : 'CREDIT' };

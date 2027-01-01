@@ -92,6 +92,10 @@ test('breakPack atomically takes packs off the parent and adds loose units to th
 
   assert.equal(stockLevel(db, packId), 3);
   assert.equal(stockLevel(db, looseId), 40);
+  const types = db.prepare(
+    `SELECT type FROM stock_movements WHERE reason LIKE 'Opened%' ORDER BY product_id`
+  ).all().map((row) => row.type);
+  assert.deepEqual(types, ['BREAK_PACK', 'BREAK_PACK']);
   assert.throws(() => breakPack(db, { childProductId: looseId, packs: 0, userId: owner }));
   assert.throws(() => breakPack(db, { childProductId: packId, packs: 1, userId: owner }));
   db.close();
@@ -117,6 +121,8 @@ test('stock page offers Open packs for a linked child product and records both m
     assert.equal(done.status, 302);
     assert.equal(stockLevel(db, packId), 2);
     assert.equal(stockLevel(db, canId), 24);
+    const after = await (await get(base, `/stock/${canId}`, cookie)).text();
+    assert.match(after, />Broke a pack</);
   } finally {
     await stop();
   }
